@@ -1,0 +1,386 @@
+import AppKit
+import Carbon
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    private var statusItem: NSStatusItem?
+    private let capture = ScreenCapture()
+    private var editors: [EditorWindow] = []
+    private var loginMenuItem: NSMenuItem?
+    private var captureMenuItem: NSMenuItem?
+    private var libraryWindow: LibraryWindow?
+    private var setupWindow: SetupWindow?
+    private let library = Library.shared
+    private var terminationSignal: DispatchSourceSignal?
+    private let quickPreview = QuickPreview()
+
+    private var launchedAsLoginItem: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
+        return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let isLoginLaunch = launchedAsLoginItem
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApp.terminate(nil) }
+        source.resume()
+        terminationSignal = source
+        setupMainMenu()
+        setupStatusItem()
+        connectLibrary()
+        library.start()
+        HotKeyCenter.shared.action = { [weak self] in self?.startCapture(fromHotKey: true) }
+        HotKeyCenter.shared.register()
+        guard SetupModel.isCompleted else {
+            showSetup(at: SetupModel.persistedStep, isRepair: false)
+            return
+        }
+        Task {
+            await SetupHealth.shared.refresh()
+            if let failing = SetupHealth.shared.failingStep {
+                showSetup(at: failing, isRepair: true)
+            } else if !isLoginLaunch {
+                showLibrary()
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let setupWindow {
+            setupWindow.present()
+        } else {
+            showLibrary()
+        }
+        return false
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard libraryWindow != nil else { return }
+        Task { await SetupHealth.shared.refresh() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        editors.forEach { $0.persist() }
+        library.flush()
+    }
+
+    private func connectLibrary() {
+        library.onOpen = { [weak self] items in
+            items.forEach { self?.openEditor(capture: $0.url) }
+        }
+        library.onWillRemove = { [weak self] urls in
+            let paths = Set(urls.map(\.path))
+            self?.editors.filter { paths.contains($0.model.captureURL?.path ?? "") }.forEach { $0.close() }
+        }
+        library.onRelocated = { [weak self] relocations in
+            self?.editors.forEach { editor in
+                guard let path = editor.model.captureURL?.path else { return }
+                for relocation in relocations {
+                    if path == relocation.origin.path {
+                        editor.model.captureURL = relocation.destination
+                    } else if path.hasPrefix(relocation.origin.path + "/") {
+                        let rest = String(path.dropFirst(relocation.origin.path.count + 1))
+                        editor.model.captureURL = relocation.destination.appendingPathComponent(rest, isDirectory: true)
+                    }
+                }
+            }
+        }
+        library.onBackgroundChanged = { [weak self] urls, background in
+            let paths = Set(urls.map(\.path))
+            self?.editors.filter { paths.contains($0.model.captureURL?.path ?? "") }.forEach { $0.model.background = background }
+        }
+    }
+
+    @objc private func showLibrary() {
+        if libraryWindow == nil {
+            libraryWindow = LibraryWindow(library: library) { [weak self] step in
+                self?.showSetup(at: step, isRepair: true)
+            }
+            libraryWindow?.delegate = self
+            library.activate()
+        }
+        libraryWindow?.present()
+    }
+
+    @objc private func showSettings() {
+        showLibrary()
+        library.present(.settings)
+    }
+
+    @objc private func redoSetup() {
+        SetupModel.isCompleted = false
+        showSetup(at: .welcome, isRepair: false)
+    }
+
+    private func showSetup(at step: SetupStep, isRepair: Bool) {
+        if let existing = setupWindow {
+            existing.onClosed = nil
+            existing.close()
+        }
+        let model = SetupModel(step: step, isRepair: isRepair)
+        let window = SetupWindow(model: model)
+        model.onFinish = { [weak self, weak window] in
+            window?.close()
+            self?.showLibrary()
+        }
+        window.onClosed = { [weak self, weak window] in
+            if self?.setupWindow === window {
+                self?.setupWindow = nil
+            }
+            self?.releaseCachesIfIdle()
+        }
+        setupWindow = window
+        window.present()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            let image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Scrunny")
+            image?.isTemplate = true
+            button.image = image
+            button.toolTip = "Scrunny"
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        let captureItem = NSMenuItem(title: "Capturar área", action: #selector(captureFromMenu), keyEquivalent: "")
+        captureItem.target = self
+        menu.addItem(captureItem)
+        captureMenuItem = captureItem
+        let libraryItem = NSMenuItem(title: "Abrir biblioteca", action: #selector(showLibrary), keyEquivalent: "")
+        libraryItem.target = self
+        menu.addItem(libraryItem)
+        menu.addItem(.separator())
+        let loginItem = NSMenuItem(title: "Abrir na inicialização", action: #selector(toggleLoginItem), keyEquivalent: "")
+        loginItem.target = self
+        menu.addItem(loginItem)
+        loginMenuItem = loginItem
+        menu.addItem(.separator())
+        let quitItem = NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quitItem)
+        item.menu = menu
+        statusItem = item
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        loginMenuItem?.state = LoginItem.isEnabled ? .on : .off
+        captureMenuItem?.title = "Capturar área (\(HotKeyCenter.shared.spec.label))"
+    }
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Scrunny")
+        let settingsItem = NSMenuItem(title: "Ajustes…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        let redoItem = NSMenuItem(title: "Refazer configuração", action: #selector(redoSetup), keyEquivalent: "")
+        redoItem.target = self
+        appMenu.addItem(redoItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(NSMenuItem(title: "Ocultar Scrunny", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(NSMenuItem(title: "Sair do Scrunny", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appItem.submenu = appMenu
+        mainMenu.addItem(appItem)
+
+        let fileItem = NSMenuItem()
+        let fileMenu = NSMenu(title: "Arquivo")
+        let libraryItem = NSMenuItem(title: "Abrir biblioteca", action: #selector(showLibrary), keyEquivalent: "0")
+        libraryItem.target = self
+        fileMenu.addItem(libraryItem)
+        fileMenu.addItem(NSMenuItem(title: "Salvar na Mesa", action: #selector(EditorWindow.moldSave(_:)), keyEquivalent: "s"))
+        fileMenu.addItem(NSMenuItem(title: "Fechar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        fileItem.submenu = fileMenu
+        mainMenu.addItem(fileItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Editar")
+        editMenu.addItem(NSMenuItem(title: "Desfazer", action: #selector(EditorWindow.moldUndo(_:)), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: "Refazer", action: #selector(EditorWindow.moldRedo(_:)), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redo)
+        editMenu.addItem(.separator())
+        editMenu.addItem(NSMenuItem(title: "Recortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Copiar", action: #selector(EditorWindow.moldCopy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "Colar", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "Selecionar tudo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editMenu.addItem(NSMenuItem(title: "Buscar", action: #selector(LibraryWindow.moldFind(_:)), keyEquivalent: "k"))
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    @objc private func captureFromMenu() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.startCapture(fromHotKey: false)
+        }
+    }
+
+    @objc private func toggleLoginItem() {
+        SetupHealth.shared.setLogin(!LoginItem.isEnabled)
+        loginMenuItem?.state = LoginItem.isEnabled ? .on : .off
+    }
+
+    private func startCapture(fromHotKey: Bool) {
+        quickPreview.dismiss(animated: false)
+        let frontmost = SystemChecks.frontmostSource()
+        Task { [self] in
+            await SetupHealth.shared.refreshScreen()
+            guard SetupHealth.shared.screenAccess else {
+                if let setupWindow, !setupWindow.model.isRepair {
+                    setupWindow.model.go(to: .screen)
+                    setupWindow.present()
+                } else {
+                    showSetup(at: .screen, isRepair: true)
+                }
+                return
+            }
+            let hidden = [libraryWindow, setupWindow].compactMap { $0 }.filter { $0.isVisible }
+            guard !capture.isRunning else { return }
+            setHidden(true, windows: hidden)
+            if !hidden.isEmpty {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            capture.start { [weak self] url in
+                guard let self else { return }
+                let source = url == nil ? frontmost : SystemChecks.addingWindowUnderMouse(to: frontmost)
+                setHidden(false, windows: hidden)
+                if let url {
+                    receiveCapture(url, source: source, fromHotKey: fromHotKey)
+                }
+            }
+        }
+    }
+
+    private func setHidden(_ hidden: Bool, windows: [NSWindow]) {
+        for window in windows {
+            window.alphaValue = hidden ? 0 : 1
+            window.ignoresMouseEvents = hidden
+        }
+    }
+
+    private func receiveCapture(_ temporary: URL, source origin: CaptureSource, fromHotKey: Bool) {
+        guard let info = ImageLoading.info(temporary), min(info.size.width, info.size.height) >= 4 else {
+            try? FileManager.default.removeItem(at: temporary)
+            return
+        }
+        let visible = NSWindow.visibleFrameUnderMouse
+        library.store(temporary: temporary, pixelScale: info.dpiScale ?? screenScale, source: origin) { [weak self] url, metadata in
+            guard let self else { return }
+            let source = url.map(LibraryDisk.original) ?? temporary
+            if fromHotKey, let model = setupWindow?.model, model.step == .test,
+               let preview = ImageLoading.downsampled(source, maxPixel: 900) {
+                model.receive(SetupModel.TestCapture(image: preview, imageSize: info.size, metadata: metadata, url: url))
+                setupWindow?.present()
+                return
+            }
+            guard let url, library.afterCapture == .preview else {
+                let editor = presentEditor(source: source, metadata: metadata, capture: url)
+                if url == nil {
+                    editor?.model.showToast("Não foi possível guardar na biblioteca. Copie ou salve antes de fechar.")
+                }
+                return
+            }
+            copyAndPreview(capture: url, on: visible)
+        }
+    }
+
+    private func copyAndPreview(capture url: URL, on visible: NSRect) {
+        let disk = LibraryDisk.standard
+        let frame = library.defaultFrame
+        let copiesOriginal = library.copiesOriginal
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result: (framed: Data, copied: Data, tiff: Data?, thumbnail: CGImage)? = autoreleasepool {
+                guard
+                    let scene = disk.scene(for: url, defaultFrame: frame),
+                    let framed = Renderer.renderPNG(scene),
+                    let thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
+                else { return nil }
+                let copied = copiesOriginal ? ((try? Data(contentsOf: LibraryDisk.original(in: url))) ?? framed) : framed
+                return (framed, copied, Exporter.tiff(from: copied), thumbnail)
+            }
+            DispatchQueue.main.async {
+                guard let self, let result else { return }
+                let copied = Exporter.copyImage(result.copied, tiff: result.tiff)
+                let name = url.deletingPathExtension().lastPathComponent
+                let model = QuickPreviewModel(thumbnail: result.thumbnail, framed: result.framed, name: name)
+                model.status = copied ? "Copiado" : "Não copiou"
+                model.onEdit = { [weak self] in
+                    self?.quickPreview.dismiss(animated: true)
+                    self?.openEditor(capture: url)
+                }
+                guard !self.capture.isRunning else { return }
+                self.quickPreview.show(model, on: visible)
+            }
+        }
+    }
+
+    private func openEditor(capture url: URL) {
+        if let existing = editors.first(where: { $0.model.captureURL?.path == url.path }) {
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+        let metadata = LibraryDisk.standard.metadataOrDefault(at: url, defaultFrame: library.defaultFrame)
+        if presentEditor(source: LibraryDisk.original(in: url), metadata: metadata, capture: url) == nil {
+            library.showToast("Não foi possível abrir a captura")
+        }
+    }
+
+    @discardableResult
+    private func presentEditor(source: URL, metadata: CaptureMetadata, capture: URL?) -> EditorWindow? {
+        guard let model = EditorModel(source: source, metadata: metadata, captureURL: capture) else { return nil }
+        let window = EditorWindow(model: model)
+        window.delegate = self
+        editors.append(window)
+        if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            window.previousApp = front
+        }
+        window.present()
+        return window
+    }
+
+    private func releaseCachesIfIdle() {
+        if editors.isEmpty, libraryWindow == nil, setupWindow == nil {
+            BackgroundImages.clearCache()
+        }
+    }
+
+    private var screenScale: CGFloat {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        return screen?.backingScaleFactor ?? 2
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        if let editor = window as? EditorWindow {
+            editor.persist()
+            if let temporary = editor.model.temporaryURL {
+                try? FileManager.default.removeItem(at: temporary)
+            }
+            if NSApp.isActive, let previous = editor.previousApp, !previous.isTerminated {
+                if #available(macOS 14.0, *) {
+                    NSApp.yieldActivation(to: previous)
+                }
+                previous.activate()
+            }
+        }
+        if window === libraryWindow {
+            library.deactivate()
+            libraryWindow = nil
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            window.contentView = NSView()
+            editors.removeAll { $0 === window }
+            releaseCachesIfIdle()
+        }
+    }
+}

@@ -1,0 +1,136 @@
+import AppKit
+import ImageIO
+import SwiftUI
+
+struct BackgroundStyle: Identifiable, Equatable, Codable {
+    let id: String
+    let name: String
+    let hexColors: [UInt32]
+    let imageFile: String?
+
+    init(id: String, name: String, hexColors: [UInt32], imageFile: String? = nil) {
+        self.id = id
+        self.name = name
+        self.hexColors = hexColors
+        self.imageFile = imageFile
+    }
+
+    var isNone: Bool { hexColors.isEmpty && imageFile == nil }
+    var isCustom: Bool { id.hasPrefix("custom-") }
+
+    var colors: [NSColor] {
+        let list = hexColors.map(BackgroundStyle.rgb)
+        return list.count == 1 ? [list[0], list[0]] : list
+    }
+
+    var swiftUIGradient: LinearGradient {
+        LinearGradient(
+            colors: colors.map { Color(nsColor: $0) },
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    var cgGradient: CGGradient? {
+        guard !colors.isEmpty else { return nil }
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        return CGGradient(colorsSpace: space, colors: colors.map { $0.cgColor } as CFArray, locations: nil)
+    }
+
+    static func rgb(_ hex: UInt32) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    static func hex(_ color: NSColor) -> UInt32 {
+        guard let converted = color.usingColorSpace(.sRGB) else { return 0 }
+        let channel = { (value: CGFloat) in UInt32((max(0, min(1, value)) * 255).rounded()) }
+        return channel(converted.redComponent) << 16 | channel(converted.greenComponent) << 8 | channel(converted.blueComponent)
+    }
+
+    static func custom(name: String, hexColors: [UInt32], imageFile: String? = nil) -> BackgroundStyle {
+        BackgroundStyle(id: "custom-\(UUID().uuidString)", name: name, hexColors: hexColors, imageFile: imageFile)
+    }
+
+    static let none = BackgroundStyle(id: "none", name: "Sem moldura", hexColors: [])
+
+    static let all: [BackgroundStyle] = [
+        none,
+        BackgroundStyle(id: "violet", name: "Violeta", hexColors: [0x8E6CFF, 0x4F7BFF]),
+        BackgroundStyle(id: "sunset", name: "Pôr do sol", hexColors: [0xFF9A3C, 0xFF4E8A]),
+        BackgroundStyle(id: "ocean", name: "Oceano", hexColors: [0x1FA2FF, 0x12D8FA, 0x2BE0B5]),
+        BackgroundStyle(id: "mint", name: "Menta", hexColors: [0xA8F0C6, 0x3CC6A4]),
+        BackgroundStyle(id: "candy", name: "Algodão-doce", hexColors: [0xFBC2EB, 0xA6C1EE]),
+        BackgroundStyle(id: "aurora", name: "Aurora", hexColors: [0x00C9A7, 0x6A5CFF, 0xD16BFF]),
+        BackgroundStyle(id: "graphite", name: "Grafite", hexColors: [0x3A3D44, 0x16171B]),
+        BackgroundStyle(id: "clean", name: "Claro", hexColors: [0xF7F7F9, 0xE4E6EB])
+    ]
+
+    static func style(for id: String) -> BackgroundStyle {
+        all.first { $0.id == id } ?? all[1]
+    }
+}
+
+enum BackgroundImages {
+    private final class Box {
+        let image: CGImage
+        init(_ image: CGImage) { self.image = image }
+    }
+
+    private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
+
+    static func clearCache() {
+        cache.removeAllObjects()
+    }
+
+    static func image(named file: String, maxPixel: Int = 3840) -> CGImage? {
+        let name = (file as NSString).lastPathComponent
+        let url = LibraryDisk.standard.backgroundURL(named: name)
+        let key = "\(url.path)|\(maxPixel)" as NSString
+        if let box = cache.object(forKey: key) {
+            return box.image
+        }
+        guard let image = ImageLoading.downsampled(url, maxPixel: maxPixel) else { return nil }
+        cache.setObject(Box(image), forKey: key, cost: image.bytesPerRow * image.height)
+        return image
+    }
+}
+
+enum ImageLoading {
+    static func downsampled(_ url: URL, maxPixel: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    static func full(_ url: URL) -> CGImage? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, options)
+    }
+
+    static func info(_ url: URL) -> (size: CGSize, dpiScale: CGFloat?)? {
+        guard
+            let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Double,
+            let height = properties[kCGImagePropertyPixelHeight] as? Double,
+            width > 0, height > 0
+        else { return nil }
+        let dpi = properties[kCGImagePropertyDPIWidth] as? Double ?? 72
+        return (CGSize(width: width, height: height), dpi > 72 ? max(1, CGFloat(dpi / 72).rounded()) : nil)
+    }
+}

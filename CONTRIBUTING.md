@@ -1,0 +1,38 @@
+# Contributing
+
+Thanks for helping with Scrunny.
+
+## Setup
+
+```sh
+./scripts/create-signing-identity.sh
+SKIP_INSTALL=1 ./build.sh
+open build/Scrunny.app
+```
+
+You need Xcode or the Command Line Tools with the macOS 15 SDK or newer. `SKIP_INSTALL=1` leaves `/Applications` alone. Every build wipes `build/`, so quit the app first.
+
+There is no Xcode project and no package manager. `build.sh` compiles `Sources/*.swift` with `swiftc` for arm64 and x86_64.
+
+## Demos
+
+The animations in `.github/assets/features/` and `.github/assets/library.png` come from `scripts/render-demos.sh`. It builds a separate binary with `-D DEMO`, renders the real views offscreen with sample data in a temporary library and encodes them with `img2webp`. `build.sh` and `make-dmg.sh` leave the demo code out.
+
+## Before opening a PR
+
+There are no automated tests and no CI yet. Build, run the flow you touched and say in the PR what you checked and on which macOS version and chip.
+
+Reports from macOS 13, macOS 14 and Intel Macs are welcome. None of them has been tested.
+
+## Pull requests
+
+- One change per PR. Open an issue first for anything large.
+- Branch names: `feat/...`, `fix/...`, `refactor/...`, `chore/...`, `docs/...`.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org): `fix(library): keep selection after move`.
+- No third-party dependencies and no networking code.
+- Code and commits in English. The interface is in Portuguese until localization lands.
+- When behavior changes, update `README.md` and `README.pt-BR.md`.
+
+## Security
+
+Never open a public issue for a vulnerability. See [SECURITY.md](SECURITY.md).

@@ -1,0 +1,142 @@
+# Scrunny
+
+[English](README.md) · **Português**
+
+App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota e copia já com moldura. Fica no Dock e na barra de menus e guarda tudo numa biblioteca.
+
+## Recursos
+
+<table>
+<tr>
+<td width="45%">
+<h3>Selecionou, já está emoldurado</h3>
+<p>Aperte o atalho e arraste sobre uma área. A imagem emoldurada vai para a área de transferência e aparece uma miniatura no canto, sem tirar o foco. É só colar.</p>
+<p><a href="#depois-da-captura">Detalhes →</a></p>
+</td>
+<td><img src=".github/assets/features/capture.webp" alt="Seleção de uma área de um painel de exemplo, a miniatura com Copiado e a imagem colada num chat" width="100%" /></td>
+</tr>
+<tr>
+<td width="45%">
+<h3>Aponte o que importa</h3>
+<p>Seta, retângulo, elipse, caneta, marca-texto, texto e pixelar. As anotações continuam editáveis depois de fechar o editor.</p>
+<p><a href="#editor">Detalhes →</a></p>
+</td>
+<td><img src=".github/assets/features/editor.webp" alt="Desenhando uma seta e um retângulo e pixelando dois e-mails" width="100%" /></td>
+</tr>
+<tr>
+<td width="45%">
+<h3>Fundo do seu jeito</h3>
+<p>Oito fundos prontos ou o seu, de cor, gradiente ou imagem. Margem e cantos mudam na hora.</p>
+<p><a href="#editor">Detalhes →</a></p>
+</td>
+<td><img src=".github/assets/features/background.webp" alt="Trocando o fundo e mudando margem e cantos nos controles" width="100%" /></td>
+</tr>
+<tr>
+<td width="45%">
+<h3>Toda captura guardada</h3>
+<p>Uma pasta por app, que abre em leque com as capturas mais recentes. Grade ou lista, busca com ⌘K.</p>
+<p><a href="#biblioteca">Detalhes →</a></p>
+</td>
+<td><img src=".github/assets/features/library.webp" alt="Passando o mouse nas pastas, abrindo a pasta Safari e alternando grade e lista" width="100%" /></td>
+</tr>
+<tr>
+<td width="45%">
+<h3>Organiza sozinho</h3>
+<p>Cada captura vai para a pasta do app de origem e, nos navegadores, para a subpasta do site. <b>Organizar agora</b> arruma o resto, com prévia e desfazer.</p>
+<p><a href="#organização-automática">Detalhes →</a></p>
+</td>
+<td><img src=".github/assets/features/organize.webp" alt="Organizar agora mostrando o plano e as novas pastas Safari, Finder e Terminal" width="100%" /></td>
+</tr>
+<tr>
+<td width="45%">
+<h3>Limpe sem medo</h3>
+<p>Apague uma seleção ou tudo que tem mais de 7 ou 30 dias. Vai para o Lixo do macOS, com <b>Desfazer</b>.</p>
+<p><a href="#biblioteca">Detalhes →</a></p>
+</td>
+<td><img src=".github/assets/features/cleanup.webp" alt="Apagando duas capturas selecionadas, depois as com mais de 30 dias, e desfazendo" width="100%" /></td>
+</tr>
+</table>
+
+<p><sub>Renderizado quadro a quadro a partir das próprias telas do app, com dados de exemplo. A área de trabalho, o painel e o chat em volta são simulações.</sub></p>
+
+## Instalar
+
+1. Baixe o [**Scrunny.dmg**](https://github.com/runelay/scrunny/releases/latest/download/Scrunny.dmg), abra e arraste o Scrunny para Aplicativos.
+2. Abra o Scrunny. O macOS bloqueia a primeira abertura, porque o app é assinado com um certificado autoassinado, não com um Apple Developer ID, e não é notarizado.
+   - **macOS 15 ou mais novo:** abra **Ajustes do Sistema → Privacidade e Segurança**, desça até o aviso sobre o Scrunny e clique em **Abrir Mesmo Assim**.
+   - **macOS 13 e 14:** clique com o botão direito no Scrunny em Aplicativos, escolha **Abrir** e depois **Abrir** de novo.
+   - **Ou no Terminal:** `xattr -dr com.apple.quarantine /Applications/Scrunny.app` tira a marca de download que faz o Gatekeeper checar o app.
+
+As releases são assinadas com o certificado local do mantenedor, sempre o mesmo, então a permissão de Gravação de Tela continua depois de atualizar pela release. Um build próprio é assinado com o seu certificado, então trocar entre os dois pede a permissão de novo.
+
+Ainda não há fórmula no Homebrew.
+
+## Compilar
+
+Precisa do Xcode ou das Command Line Tools (`xcode-select -p`) com o SDK do macOS 15 ou mais novo, e da identidade de assinatura **Scrunny Local** no chaveiro de login.
+
+```bash
+./scripts/create-signing-identity.sh
+./build.sh
+open /Applications/Scrunny.app
+```
+
+Para atualizar, saia do Scrunny antes e rode `./build.sh` de novo. `SKIP_INSTALL=1 ./build.sh` só monta `build/Scrunny.app`, e `./scripts/make-dmg.sh` gera o mesmo DMG publicado nas releases.
+
+`create-signing-identity.sh` cria um certificado autoassinado no seu chaveiro de login, uma vez só, sem mexer em confiança do sistema. Na primeira assinatura o macOS pode pedir a senha do chaveiro para o `codesign`. Para remover: `security delete-identity -c "Scrunny Local"`.
+
+O script compila com `swiftc` (arm64 + x86_64), monta `build/Scrunny.app`, assina com `Scrunny Local` e copia para `/Applications`. Sem a identidade ele para com erro em vez de assinar ad-hoc, porque com ad-hoc o macOS esquece a permissão de Gravação de Tela a cada build.
+
+Conferir a assinatura: `codesign -d -r- /Applications/Scrunny.app`.
+
+## Primeira execução
+
+O app abre uma configuração guiada. Cada etapa se confere sozinha e avança:
+
+1. **Início**: liga "Abrir na inicialização".
+2. **Gravação de Tela**: "Permitir" coloca o Scrunny na lista e abre os Ajustes. Só a chave é manual. Se já ligou e não funcionou, "Redefinir e pedir de novo" apaga a permissão só do Scrunny (`tccutil reset ScreenCapture com.andersonbr.scrunny`).
+3. **Atalho**: "Usar ⌘⇧4 no Scrunny" desliga só o ⌘⇧4 do macOS, guardando o valor anterior. Ou grave outro atalho.
+4. **Teste**: uma captura de verdade pelo atalho, e a escolha do fundo padrão.
+5. **Pronto**: abre a biblioteca.
+
+Menu Scrunny → "Refazer configuração" repete tudo. Se algo quebrar depois, o app mostra só a etapa com problema. Em Ajustes (⌘,) ficam o fundo padrão, o atalho e "Devolver ⌘⇧4 ao macOS", que restaura o valor guardado e passa o Scrunny para ⌃⇧4.
+
+O atalho padrão é `HotKeyConfig.standard` em `Sources/HotKey.swift`.
+
+## Depois da captura
+
+A imagem emoldurada já vai para a área de transferência e aparece uma miniatura no canto inferior direito, sem tirar o foco do app em que você está. Dela dá para salvar, editar, fechar ou arrastar. Some em 6 s ou ao clicar fora. Em Ajustes dá para voltar a abrir o editor direto, ou copiar sem a moldura.
+
+## Organização automática
+
+Cada captura vai para a pasta do app de origem. Nos navegadores, para a subpasta do site, deduzido do título da janela. Regras em Ajustes ("título contém", "app") vêm primeiro. O que você moveu à mão não é mexido. "Organizar agora" arruma o que está em Sem pasta, com prévia e desfazer.
+
+## Onde ficam as capturas
+
+```
+~/Pictures/Scrunny/
+  Captura 2026-11-28 15.42.10.scrunny/   uma pasta por captura
+    original.png                         intocado
+    .meta.json                           anotações, fundo, margem, cantos, data, app de origem
+    .thumb-2.jpg                         miniatura emoldurada (640 px)
+  Trabalho/                              pasta sua (até 2 níveis)
+    .scrunny-folder                      cor e app da pasta
+    Captura ….scrunny/
+  .scrunny/                              settings.json, backgrounds/, incoming/
+```
+
+A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.json`, ou com ele corrompido, a captura continua na biblioteca com o fundo padrão. O app e o título da janela de origem ficam só nesse arquivo local.
+
+## Biblioteca
+
+- ⌘K busca. Grade ou lista no topo de Prints. Botão direito na pasta muda cor, nome ou apaga.
+- Clique, ⌘-clique, ⇧-clique e ⌘A selecionam. Duplo clique ou Enter abre o editor.
+- Arraste para uma pasta da barra lateral para mover, ou para outro app para soltar a imagem emoldurada.
+- Delete apaga a seleção. "Limpar" apaga por idade, pasta ou tudo. Nada é apagado de vez: vai para o Lixo do macOS, com "Desfazer" (ou ⌘Z).
+- "Mudar fundo" vale para uma ou várias. Dá para criar fundo de cor, gradiente ou imagem.
+
+## Editor
+
+- Selecionar (V), seta (A), retângulo (R), elipse (O), caneta (P), marca-texto (H), texto (T), pixelar (B). Shift trava a seta em 45° e deixa formas quadradas.
+- ⌘Z / ⌘⇧Z, Delete apaga a anotação selecionada.
+- ⌘C copia e fecha, ⌘S salva na Mesa, a mão arrasta para outro app, o alfinete torna o fundo atual o padrão, Esc fecha. As edições voltam para a biblioteca ao copiar, salvar e fechar.

@@ -1,0 +1,536 @@
+import AppKit
+
+final class ScanCache: @unchecked Sendable {
+    struct Entry {
+        let revision: TimeInterval
+        let createdAt: Date?
+        let appBundleID: String?
+        let appName: String?
+    }
+
+    var entries: [String: Entry] = [:]
+}
+
+struct LibraryDisk {
+    static let captureExtension = "scrunny"
+    static let originalName = "original.png"
+    static let metadataName = ".meta.json"
+    static let thumbnailName = ".thumb-2.jpg"
+    static let staleThumbnailName = ".thumb.jpg"
+    static let folderMarker = ".scrunny-folder"
+    static let supportName = ".scrunny"
+    static let thumbnailPixels: CGFloat = 640
+    static let maxFolderDepth = 2
+
+    static let rootName = "Scrunny"
+
+    static var pictures: URL {
+        FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures")
+    }
+
+    static var standard = LibraryDisk(pictures: pictures)
+
+    static func isCaptureExtension(_ ext: String) -> Bool {
+        let ext = ext.lowercased()
+        return ext == captureExtension || ext == Migration.legacyExtension
+    }
+
+    private static func isExactCaptureExtension(_ ext: String) -> Bool {
+        ext == captureExtension || ext == Migration.legacyExtension
+    }
+
+    init(root: URL) {
+        self.root = root
+    }
+
+    init(pictures: URL) {
+        let current = pictures.appendingPathComponent(Self.rootName, isDirectory: true)
+        let legacy = pictures.appendingPathComponent(Migration.legacyRootName, isDirectory: true)
+        let files = FileManager.default
+        root = !files.fileExists(atPath: current.path) && files.fileExists(atPath: legacy.path) ? legacy : current
+    }
+
+    let root: URL
+
+    private var files: FileManager { .default }
+
+    var supportDirectory: URL { root.appendingPathComponent(Self.supportName, isDirectory: true) }
+    var backgroundsDirectory: URL { supportDirectory.appendingPathComponent("backgrounds", isDirectory: true) }
+    var incomingDirectory: URL { supportDirectory.appendingPathComponent("incoming", isDirectory: true) }
+    var settingsURL: URL { supportDirectory.appendingPathComponent("settings.json") }
+    private var legacySupportDirectory: URL { root.appendingPathComponent(Migration.legacySupportName, isDirectory: true) }
+
+    func backgroundURL(named name: String) -> URL {
+        let url = backgroundsDirectory.appendingPathComponent(name)
+        let legacy = legacySupportDirectory.appendingPathComponent("backgrounds/\(name)")
+        return !files.fileExists(atPath: url.path) && files.fileExists(atPath: legacy.path) ? legacy : url
+    }
+
+    private func hasMarker(_ folder: URL) -> Bool {
+        [Self.folderMarker, Migration.legacyMarker].contains { files.fileExists(atPath: folder.appendingPathComponent($0).path) }
+    }
+
+    static func original(in capture: URL) -> URL { capture.appendingPathComponent(originalName) }
+    static func metadata(in capture: URL) -> URL { capture.appendingPathComponent(metadataName) }
+    static func thumbnail(in capture: URL) -> URL { capture.appendingPathComponent(thumbnailName) }
+
+    private static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        return encoder
+    }
+
+    private static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return decoder
+    }
+
+    func prepare() throws {
+        try files.createDirectory(at: backgroundsDirectory, withIntermediateDirectories: true)
+        try files.createDirectory(at: incomingDirectory, withIntermediateDirectories: true)
+    }
+
+    private func isRealDirectory(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+        return values.isDirectory == true && values.isSymbolicLink != true
+    }
+
+    private func samePath(_ a: URL, _ b: URL) -> Bool {
+        a.resolvingSymlinksInPath().standardizedFileURL.path == b.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    private func depthBelowRoot(_ directory: URL) -> Int? {
+        var current = directory
+        for depth in 0...Self.maxFolderDepth {
+            if samePath(current, root) { return depth }
+            let name = current.lastPathComponent
+            guard !name.hasPrefix("."), !Self.isCaptureExtension(current.pathExtension) else { return nil }
+            current = current.deletingLastPathComponent()
+        }
+        return nil
+    }
+
+    func directory(forFolder folder: String?) -> URL? {
+        guard let folder else { return root }
+        let components = folder.components(separatedBy: "/")
+        guard components.count <= Self.maxFolderDepth else { return nil }
+        var url = root
+        for component in components {
+            guard !component.isEmpty, !component.hasPrefix(".") else { return nil }
+            guard !Self.isCaptureExtension((component as NSString).pathExtension) else { return nil }
+            url.appendPathComponent(component, isDirectory: true)
+            guard isRealDirectory(url) else { return nil }
+        }
+        return url
+    }
+
+    func isOwnedCapture(_ url: URL) -> Bool {
+        guard Self.isExactCaptureExtension(url.pathExtension), !url.lastPathComponent.hasPrefix(".") else { return false }
+        guard isRealDirectory(url), files.fileExists(atPath: Self.original(in: url).path) else { return false }
+        return depthBelowRoot(url.deletingLastPathComponent()) != nil
+    }
+
+    private func isInsideRoot(_ url: URL) -> Bool {
+        depthBelowRoot(url.deletingLastPathComponent()) != nil
+    }
+
+    func scan(cache: ScanCache) -> LibrarySnapshot {
+        var snapshot = LibrarySnapshot()
+        var seen: [String: ScanCache.Entry] = [:]
+        scan(root, folder: nil, depth: 0, cache: cache, seen: &seen, into: &snapshot)
+        snapshot.folders.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        cache.entries = seen
+        return snapshot
+    }
+
+    private func scan(
+        _ directory: URL,
+        folder: String?,
+        depth: Int,
+        cache: ScanCache,
+        seen: inout [String: ScanCache.Entry],
+        into snapshot: inout LibrarySnapshot
+    ) {
+        for name in (try? files.contentsOfDirectory(atPath: directory.path)) ?? [] where !name.hasPrefix(".") {
+            let url = directory.appendingPathComponent(name, isDirectory: true)
+            guard isRealDirectory(url) else { continue }
+            if Self.isExactCaptureExtension(url.pathExtension) {
+                if let item = item(at: url, folder: folder, cache: cache, seen: &seen) {
+                    snapshot.items.append(item)
+                }
+            } else if depth < Self.maxFolderDepth, !Self.isCaptureExtension(url.pathExtension) {
+                let path = folder.map { "\($0)/\(name)" } ?? name
+                snapshot.folders.append(FolderInfo(path: path, marker: readMarker(url) ?? FolderMarker()))
+                scan(url, folder: path, depth: depth + 1, cache: cache, seen: &seen, into: &snapshot)
+            }
+        }
+    }
+
+    private func item(
+        at url: URL,
+        folder: String?,
+        cache: ScanCache,
+        seen: inout [String: ScanCache.Entry]
+    ) -> CaptureItem? {
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        guard let original = try? Self.original(in: url).resourceValues(forKeys: keys) else { return nil }
+        let metadata = try? Self.metadata(in: url).resourceValues(forKeys: keys)
+        let thumbnail = try? Self.thumbnail(in: url).resourceValues(forKeys: keys)
+        let bytes = [original, metadata, thumbnail].reduce(Int64(0)) { total, values in
+            total + Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
+        }
+        let revision = metadata?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let entry: ScanCache.Entry
+        if let cached = cache.entries[url.path], cached.revision == revision {
+            entry = cached
+        } else {
+            let stored = metadata == nil ? nil : readMetadata(at: url)
+            let source = stored?.source
+            entry = ScanCache.Entry(
+                revision: revision,
+                createdAt: stored?.createdAt,
+                appBundleID: source?.windowBundleID ?? source?.appBundleID,
+                appName: source?.windowBundleID == nil ? source?.appName : (source?.windowAppName ?? source?.windowBundleID.flatMap(AppIcons.name))
+            )
+        }
+        seen[url.path] = entry
+        return CaptureItem(
+            url: url,
+            folder: folder,
+            createdAt: entry.createdAt ?? original.creationDate ?? original.contentModificationDate ?? Date(),
+            bytes: bytes,
+            revision: revision,
+            appBundleID: entry.appBundleID,
+            appName: entry.appName
+        )
+    }
+
+    func readMetadata(at capture: URL) -> CaptureMetadata? {
+        guard let data = try? Data(contentsOf: Self.metadata(in: capture)) else { return nil }
+        return try? Self.decoder.decode(CaptureMetadata.self, from: data)
+    }
+
+    func writeMetadata(_ metadata: CaptureMetadata, at capture: URL) throws {
+        guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
+        try Self.encoder.encode(metadata).write(to: Self.metadata(in: capture), options: .atomic)
+    }
+
+    func metadataOrDefault(at capture: URL, defaultFrame: FrameSettings) -> CaptureMetadata {
+        if let metadata = readMetadata(at: capture) {
+            return metadata
+        }
+        let originalURL = Self.original(in: capture)
+        let created = (try? originalURL.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+        let scale = ImageLoading.info(originalURL)?.dpiScale ?? 1
+        return CaptureMetadata(createdAt: created, pixelScale: Double(scale), frame: defaultFrame, annotations: [])
+    }
+
+    func scene(for capture: URL, defaultFrame: FrameSettings, maxPixel: Int? = nil) -> Scene? {
+        let originalURL = Self.original(in: capture)
+        guard let size = ImageLoading.info(originalURL)?.size else { return nil }
+        let image: CGImage?
+        if let maxPixel, CGFloat(maxPixel) < max(size.width, size.height) {
+            image = ImageLoading.downsampled(originalURL, maxPixel: maxPixel)
+        } else {
+            image = ImageLoading.full(originalURL)
+        }
+        guard let image else { return nil }
+        return Scene(image: image, imageSize: size, metadata: metadataOrDefault(at: capture, defaultFrame: defaultFrame))
+    }
+
+    func storeCapture(from temporary: URL, metadata: CaptureMetadata) throws -> URL {
+        try prepare()
+        let staging = incomingDirectory.appendingPathComponent("\(UUID().uuidString).\(Self.captureExtension)", isDirectory: true)
+        try files.createDirectory(at: staging, withIntermediateDirectories: false)
+        try files.moveItem(at: temporary, to: Self.original(in: staging))
+        try? Self.encoder.encode(metadata).write(to: Self.metadata(in: staging), options: .atomic)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let destination = Self.uniqueURL(in: root, base: "Captura \(formatter.string(from: metadata.createdAt))", ext: Self.captureExtension)
+        try files.moveItem(at: staging, to: destination)
+        return destination
+    }
+
+    func recoverIncoming() {
+        for incoming in [incomingDirectory, legacySupportDirectory.appendingPathComponent("incoming", isDirectory: true)] {
+            for name in (try? files.contentsOfDirectory(atPath: incoming.path)) ?? [] {
+                let staging = incoming.appendingPathComponent(name, isDirectory: true)
+                guard Self.isExactCaptureExtension(staging.pathExtension), isRealDirectory(staging) else { continue }
+                guard files.fileExists(atPath: Self.original(in: staging).path) else { continue }
+                try? files.moveItem(at: staging, to: Self.uniqueURL(in: root, base: "Captura recuperada", ext: Self.captureExtension))
+            }
+        }
+    }
+
+    static func uniqueURL(in directory: URL, base: String, ext: String) -> URL {
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        var candidate = directory.appendingPathComponent(base + suffix)
+        var index = 2
+        while (try? candidate.checkResourceIsReachable()) == true {
+            candidate = directory.appendingPathComponent("\(base) \(index)\(suffix)")
+            index += 1
+        }
+        return candidate
+    }
+
+    static func sanitizedFolderName(_ raw: String) -> String? {
+        var name = raw.precomposedStringWithCanonicalMapping
+            .components(separatedBy: CharacterSet.controlCharacters.union(.newlines)).joined(separator: " ")
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespaces)
+        while name.hasPrefix(".") || name.hasPrefix(" ") {
+            name.removeFirst()
+        }
+        name = String(name.prefix(60))
+        while name.utf8.count > 200 {
+            name.removeLast()
+        }
+        if isCaptureExtension((name as NSString).pathExtension) {
+            name = (name as NSString).deletingPathExtension + " \((name as NSString).pathExtension)"
+        }
+        name = name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    private func availableFolderName(_ raw: String, in parent: URL, excluding current: String?) throws -> String {
+        guard let base = Self.sanitizedFolderName(raw) else { throw LibraryError.invalidName }
+        let key = { (name: String) in name.folding(options: [.caseInsensitive], locale: nil) }
+        var taken = Set(((try? files.contentsOfDirectory(atPath: parent.path)) ?? []).map(key))
+        if let current {
+            taken.remove(key(current))
+        }
+        var candidate = base
+        var index = 2
+        while taken.contains(key(candidate)) {
+            candidate = "\(base) \(index)"
+            index += 1
+        }
+        return candidate
+    }
+
+    private func markFolder(_ url: URL, marker: FolderMarker = FolderMarker()) {
+        try? Self.encoder.encode(marker).write(to: url.appendingPathComponent(Self.folderMarker), options: .atomic)
+    }
+
+    private func readMarker(_ url: URL) -> FolderMarker? {
+        for name in [Self.folderMarker, Migration.legacyMarker] {
+            if let data = try? Data(contentsOf: url.appendingPathComponent(name)) {
+                return try? Self.decoder.decode(FolderMarker.self, from: data)
+            }
+        }
+        return nil
+    }
+
+    func setFolderColor(_ color: UInt32?, folder: String) {
+        guard let url = directory(forFolder: folder) else { return }
+        guard hasMarker(url) else { return }
+        var marker = readMarker(url) ?? FolderMarker()
+        marker.color = color ?? marker.bundleID.flatMap(AppIcons.dominantColor)
+        markFolder(url, marker: marker)
+    }
+
+    func ensureFolder(_ destination: OrganizeDestination, created: inout [String]) throws -> String {
+        var path: [String] = []
+        var parent = root
+        for (index, component) in destination.components.enumerated() {
+            let key = { (name: String) in name.folding(options: [.caseInsensitive], locale: nil) }
+            let existing = ((try? files.contentsOfDirectory(atPath: parent.path)) ?? []).first {
+                key($0) == key(component) && directory(forFolder: (path + [$0]).joined(separator: "/")) != nil
+            }
+            if let existing {
+                path.append(existing)
+            } else {
+                let name = try availableFolderName(component, in: parent, excluding: nil)
+                let url = parent.appendingPathComponent(name, isDirectory: true)
+                try files.createDirectory(at: url, withIntermediateDirectories: false)
+                let bundleID = index == 0 ? destination.bundleID : nil
+                markFolder(url, marker: FolderMarker(color: destination.bundleID.flatMap(AppIcons.dominantColor), bundleID: bundleID))
+                path.append(name)
+                created.append(path.joined(separator: "/"))
+            }
+            parent.appendPathComponent(path[index], isDirectory: true)
+        }
+        return path.joined(separator: "/")
+    }
+
+    func organize(_ plan: OrganizePlan) -> (moved: [Relocation], created: [String]) {
+        var created: [String] = []
+        var moved: [Relocation] = []
+        for move in plan.moves {
+            guard let folder = try? ensureFolder(move.destination, created: &created) else { continue }
+            if let relocation = try? moveCapture(move.capture, toFolder: folder, byUser: false) {
+                moved.append(relocation)
+            }
+        }
+        return (moved, created)
+    }
+
+    func organizePlan(for captures: [URL], rules: [OrganizeRule]) -> OrganizePlan {
+        var plan = OrganizePlan()
+        for capture in captures {
+            guard let metadata = readMetadata(at: capture), !metadata.placedByUser else { continue }
+            if let destination = Organizer.destination(for: metadata.source, rules: rules) {
+                plan.moves.append((capture, destination))
+            }
+        }
+        return plan
+    }
+
+    func createFolder(named raw: String) throws -> String {
+        let name = try availableFolderName(raw, in: root, excluding: nil)
+        let url = root.appendingPathComponent(name, isDirectory: true)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        markFolder(url)
+        return name
+    }
+
+    func renameFolder(_ folder: String, to raw: String) throws -> (name: String, relocation: Relocation?) {
+        guard let source = directory(forFolder: folder) else { throw LibraryError.missingFolder }
+        let parent = source.deletingLastPathComponent()
+        let current = source.lastPathComponent
+        let name = try availableFolderName(raw, in: parent, excluding: current)
+        guard name != current else { return (folder, nil) }
+        let destination = parent.appendingPathComponent(name, isDirectory: true)
+        guard rename(source.path, destination.path) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let path = (folder.components(separatedBy: "/").dropLast() + [name]).joined(separator: "/")
+        return (path, Relocation(origin: source, destination: destination))
+    }
+
+    func moveCapture(_ capture: URL, toFolder folder: String?, byUser: Bool = true) throws -> Relocation? {
+        guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
+        guard let target = directory(forFolder: folder) else { throw LibraryError.missingFolder }
+        guard !samePath(capture.deletingLastPathComponent(), target) else { return nil }
+        let base = capture.deletingPathExtension().lastPathComponent
+        let destination = Self.uniqueURL(in: target, base: base, ext: Self.captureExtension)
+        try files.moveItem(at: capture, to: destination)
+        let previous = setPlacedByUser(byUser, at: destination)
+        return Relocation(origin: capture, destination: destination, previouslyPlacedByUser: previous)
+    }
+
+    @discardableResult
+    private func setPlacedByUser(_ placed: Bool, at capture: URL) -> Bool? {
+        guard var metadata = readMetadata(at: capture) else { return nil }
+        let previous = metadata.placedByUser
+        guard previous != placed else { return previous }
+        let revision = metadataRevision(of: capture)
+        metadata.placedByUser = placed
+        guard (try? writeMetadata(metadata, at: capture)) != nil else { return nil }
+        if let revision {
+            try? files.setAttributes([.modificationDate: revision], ofItemAtPath: Self.metadata(in: capture).path)
+        }
+        return previous
+    }
+
+    func updateEdits(frame: FrameSettings, annotations: [Annotation], fallback: CaptureMetadata, at capture: URL) throws {
+        var metadata = readMetadata(at: capture) ?? fallback
+        metadata.frame = frame
+        metadata.annotations = annotations
+        try writeMetadata(metadata, at: capture)
+    }
+
+    func trashCapture(_ capture: URL) throws -> Relocation {
+        guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
+        return try trash(capture)
+    }
+
+    func trashFolderIfEmpty(_ folder: String) -> Relocation? {
+        guard let url = directory(forFolder: folder) else { return nil }
+        guard let contents = try? files.contentsOfDirectory(atPath: url.path) else { return nil }
+        guard hasMarker(url) else { return nil }
+        guard contents.allSatisfy({ [Self.folderMarker, Migration.legacyMarker, ".DS_Store"].contains($0) }) else { return nil }
+        return try? trash(url)
+    }
+
+    private func trash(_ url: URL) throws -> Relocation {
+        var result: NSURL?
+        #if DEMO
+        let bin = files.temporaryDirectory.appendingPathComponent("ScrunnyDemoTrash-\(ProcessInfo.processInfo.processIdentifier)/\(UUID().uuidString)")
+        try files.createDirectory(at: bin, withIntermediateDirectories: true)
+        result = bin.appendingPathComponent(url.lastPathComponent) as NSURL
+        try files.moveItem(at: url, to: bin.appendingPathComponent(url.lastPathComponent))
+        #else
+        try files.trashItem(at: url, resultingItemURL: &result)
+        #endif
+        guard let destination = result as URL? else { throw CocoaError(.fileNoSuchFile) }
+        return Relocation(origin: url, destination: destination)
+    }
+
+    func restore(_ relocation: Relocation) throws -> Relocation {
+        guard isInsideRoot(relocation.origin) else { throw LibraryError.notOwned }
+        let parent = relocation.origin.deletingLastPathComponent()
+        if !files.fileExists(atPath: parent.path) {
+            try files.createDirectory(at: parent, withIntermediateDirectories: true)
+            markFolder(parent)
+        }
+        var target = relocation.origin
+        if (try? target.checkResourceIsReachable()) == true {
+            target = Self.uniqueURL(in: parent, base: target.deletingPathExtension().lastPathComponent, ext: target.pathExtension)
+        }
+        try files.moveItem(at: relocation.destination, to: target)
+        if let placed = relocation.previouslyPlacedByUser {
+            setPlacedByUser(placed, at: target)
+        }
+        return Relocation(origin: relocation.destination, destination: target)
+    }
+
+    func readSettings() -> LibrarySettings? {
+        for url in [settingsURL, legacySupportDirectory.appendingPathComponent("settings.json")] {
+            if let data = try? Data(contentsOf: url) {
+                return try? Self.decoder.decode(LibrarySettings.self, from: data)
+            }
+        }
+        return nil
+    }
+
+    func writeSettings(_ settings: LibrarySettings) throws {
+        try prepare()
+        try Self.encoder.encode(settings).write(to: settingsURL, options: .atomic)
+    }
+
+    func importBackgroundImage(from source: URL) throws -> String {
+        try prepare()
+        guard ImageLoading.downsampled(source, maxPixel: 64) != nil else { throw CocoaError(.fileReadCorruptFile) }
+        let ext = source.pathExtension.isEmpty ? "img" : source.pathExtension.lowercased()
+        let name = "\(UUID().uuidString).\(ext)"
+        try files.copyItem(at: source, to: backgroundsDirectory.appendingPathComponent(name))
+        return name
+    }
+
+    func freshThumbnail(for capture: URL) -> CGImage? {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        let url = Self.thumbnail(in: capture)
+        guard let date = (try? url.resourceValues(forKeys: keys))?.contentModificationDate else { return nil }
+        for source in [Self.metadata(in: capture), Self.original(in: capture)] {
+            if let other = (try? source.resourceValues(forKeys: keys))?.contentModificationDate, other > date {
+                return nil
+            }
+        }
+        return ImageLoading.downsampled(url, maxPixel: Int(Self.thumbnailPixels))
+    }
+
+    @discardableResult
+    func renderThumbnail(for capture: URL, defaultFrame: FrameSettings) -> CGImage? {
+        let revision = metadataRevision(of: capture)
+        guard let scene = scene(for: capture, defaultFrame: defaultFrame, maxPixel: Int(Self.thumbnailPixels)) else { return nil }
+        let size = scene.canvasSize
+        let scale = min(1, Self.thumbnailPixels / max(size.width, size.height, 1))
+        guard let image = Renderer.renderImage(scene, scale: scale, matte: BackgroundStyle.rgb(0x17191D).cgColor) else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.84]),
+           revision == metadataRevision(of: capture), isOwnedCapture(capture) {
+            try? data.write(to: Self.thumbnail(in: capture), options: .atomic)
+            try? files.removeItem(at: capture.appendingPathComponent(Self.staleThumbnailName))
+        }
+        return image
+    }
+
+    private func metadataRevision(of capture: URL) -> Date? {
+        (try? Self.metadata(in: capture).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+}
