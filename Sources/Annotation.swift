@@ -1,7 +1,7 @@
 import AppKit
 
 enum Tool: String, CaseIterable, Identifiable {
-    case select, arrow, rectangle, ellipse, pen, highlighter, text, pixelate
+    case select, arrow, rectangle, ellipse, pen, highlighter, text, pixelate, position
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .highlighter: return "highlighter"
         case .text: return "textformat"
         case .pixelate: return "checkerboard.rectangle"
+        case .position: return "arrow.up.and.down.and.arrow.left.and.right"
         }
     }
 
@@ -28,6 +29,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .highlighter: return "Marca-texto (H)"
         case .text: return "Texto (T)"
         case .pixelate: return "Pixelar (B)"
+        case .position: return "Posição e figuras (M)"
         }
     }
 
@@ -41,12 +43,13 @@ enum Tool: String, CaseIterable, Identifiable {
         case .highlighter: return "h"
         case .text: return "t"
         case .pixelate: return "b"
+        case .position: return "m"
         }
     }
 
     var annotationKind: AnnotationKind? {
         switch self {
-        case .select: return nil
+        case .select, .position: return nil
         case .arrow: return .arrow
         case .rectangle: return .rectangle
         case .ellipse: return .ellipse

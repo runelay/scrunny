@@ -35,11 +35,41 @@ enum Demo {
         case "hero":
             await hero(output, temporary)
             return
+        case "social":
+            social(output, temporary)
+            return
         default: print("unknown demo")
         }
         stage.write(to: output)
         let bin = "ScrunnyDemoTrash-\(ProcessInfo.processInfo.processIdentifier)"
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent(bin))
+    }
+
+    static func social(_ output: String, _ temporary: URL) {
+        let folder = URL(fileURLWithPath: output, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = temporary.appendingPathComponent("social-window.png")
+        DemoMock.writePNG(size: CGSize(width: 1240, height: 700), to: source)
+        let samples: [(name: String, background: String, preset: PlacementPreset)] = [
+            ("graphite-bleed-right", "graphite", .bleedRight),
+            ("violet-large", "violet", .large),
+            ("ocean-bleed-bottom", "ocean", .bleedBottom),
+            ("aurora-corner", "aurora", .corner)
+        ]
+        for sample in samples {
+            let frame = FrameSettings(background: BackgroundStyle.style(for: sample.background), padding: 56, cornerRadius: 12)
+            let metadata = CaptureMetadata(createdAt: Date(), pixelScale: 2, frame: frame, annotations: [])
+            guard let model = EditorModel(source: source, metadata: metadata, captureURL: nil) else { continue }
+            model.setAspect(.xCarousel)
+            model.applyPreset(sample.preset)
+            guard let image = model.renderFullImage() else { continue }
+            let target = folder.appendingPathComponent(sample.name, isDirectory: true)
+            try? FileManager.default.removeItem(at: target)
+            try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            try? Slicer.png(image)?.write(to: target.appendingPathComponent("composition.png"))
+            let slices = Slicer.write(image, count: 3, into: target)
+            print(sample.name, image.width, "x", image.height, "slices", slices.count, slices.first.flatMap { NSImage(contentsOf: $0)?.representations.first.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } } ?? "")
+        }
     }
 
     static func settle(_ seconds: Double) async {

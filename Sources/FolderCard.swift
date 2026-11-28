@@ -263,7 +263,7 @@ struct FolderCard: View {
             }
             .padding(.horizontal, 14)
             .frame(width: Self.width, height: Self.height)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(isLit ? 0.055 : 0)))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isLit ? Theme.hover : Color.clear))
         }
         .buttonStyle(ClickableButtonStyle())
         .onHover { hovering in

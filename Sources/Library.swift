@@ -148,6 +148,7 @@ final class Library: ObservableObject {
     @Published var dropTarget: LibrarySection?
     @Published private(set) var defaultFrame: FrameSettings
     @Published private(set) var customBackgrounds: [BackgroundStyle]
+    @Published private(set) var customStickers: [String]
 
     var draggingIDs: [String] = []
     var onOpen: (([CaptureItem]) -> Void)?
@@ -176,6 +177,7 @@ final class Library: ObservableObject {
             cornerRadius: defaults.object(forKey: "cornerRadius") as? Double ?? FrameSettings.fallback.cornerRadius
         )
         customBackgrounds = settings?.customBackgrounds ?? []
+        customStickers = (settings?.customStickers ?? []).filter { !$0.hasPrefix(StickerFiles.retiredPrefix) }
         autoOrganize = settings?.autoOrganize ?? true
         rules = settings?.rules ?? []
         afterCapture = settings?.afterCapture ?? .preview
@@ -183,6 +185,7 @@ final class Library: ObservableObject {
     }
 
     var backgrounds: [BackgroundStyle] { BackgroundStyle.all + customBackgrounds }
+    var stickers: [String] { customStickers }
     var folders: [String] { folderInfos.map(\.path) }
 
     func subfolders(of parent: String?) -> [FolderInfo] {
@@ -406,7 +409,9 @@ final class Library: ObservableObject {
     func save(_ metadata: CaptureMetadata, at capture: URL) {
         let disk = disk
         perform({
-            try? disk.updateEdits(frame: metadata.frame, annotations: metadata.annotations, fallback: metadata, at: capture)
+            try? disk.updateEdits(
+                frame: metadata.frame, annotations: metadata.annotations, composition: metadata.composition, fallback: metadata, at: capture
+            )
         }, then: { _ in })
     }
 
@@ -672,10 +677,22 @@ final class Library: ObservableObject {
         return background
     }
 
+    func importSticker(from url: URL) -> String? {
+        guard let file = try? disk.importSticker(from: url) else { return nil }
+        withAnimation(Theme.spring) { customStickers.append(file) }
+        persistSettings()
+        return file
+    }
+
+    func removeCustomSticker(_ file: String) {
+        withAnimation(Theme.spring) { customStickers.removeAll { $0 == file } }
+        persistSettings()
+    }
+
     private func persistSettings() {
         let settings = LibrarySettings(defaultFrame: defaultFrame, customBackgrounds: customBackgrounds, autoOrganize: autoOrganize,
             rules: rules,
-            afterCapture: afterCapture, copiesOriginal: copiesOriginal)
+            afterCapture: afterCapture, copiesOriginal: copiesOriginal, customStickers: customStickers)
         let disk = disk
         queue.async { try? disk.writeSettings(settings) }
     }

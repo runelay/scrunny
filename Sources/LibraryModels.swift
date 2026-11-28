@@ -51,9 +51,18 @@ struct CaptureMetadata: Codable {
     var annotations: [Annotation]
     var source: CaptureSource?
     var placedByUser = false
+    var composition: Composition?
 
-    init(createdAt: Date, pixelScale: Double, frame: FrameSettings, annotations: [Annotation], source: CaptureSource? = nil) {
+    init(
+        createdAt: Date,
+        pixelScale: Double,
+        frame: FrameSettings,
+        annotations: [Annotation],
+        source: CaptureSource? = nil,
+        composition: Composition? = nil
+    ) {
         self.source = source
+        self.composition = composition
         self.createdAt = createdAt
         self.pixelScale = pixelScale
         self.frame = frame
@@ -70,6 +79,7 @@ struct CaptureMetadata: Codable {
         annotations = ((try? container.decode([Lenient<Annotation>].self, forKey: .annotations)) ?? []).compactMap(\.value)
         source = try? container.decode(CaptureSource.self, forKey: .source)
         placedByUser = (try? container.decode(Bool.self, forKey: .placedByUser)) ?? false
+        composition = try? container.decode(Composition.self, forKey: .composition)
     }
 }
 
@@ -87,6 +97,7 @@ struct LibrarySettings: Codable {
     var rules: [OrganizeRule] = []
     var afterCapture = AfterCapture.preview
     var copiesOriginal = false
+    var customStickers: [String] = []
 
     init(
         defaultFrame: FrameSettings,
@@ -94,8 +105,10 @@ struct LibrarySettings: Codable {
         autoOrganize: Bool,
         rules: [OrganizeRule],
         afterCapture: AfterCapture,
-        copiesOriginal: Bool
+        copiesOriginal: Bool,
+        customStickers: [String]
     ) {
+        self.customStickers = customStickers
         self.afterCapture = afterCapture
         self.copiesOriginal = copiesOriginal
         self.autoOrganize = autoOrganize
@@ -112,6 +125,7 @@ struct LibrarySettings: Codable {
         rules = ((try? container.decode([Lenient<OrganizeRule>].self, forKey: .rules)) ?? []).compactMap(\.value)
         afterCapture = (try? container.decode(AfterCapture.self, forKey: .afterCapture)) ?? .preview
         copiesOriginal = (try? container.decode(Bool.self, forKey: .copiesOriginal)) ?? false
+        customStickers = (try? container.decode([String].self, forKey: .customStickers)) ?? []
     }
 }
 

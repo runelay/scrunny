@@ -12,21 +12,19 @@ final class CaptureRowView: NSView {
     private let size = NSTextField(labelWithString: "")
     private let date = NSTextField(labelWithString: "")
     private var isLast = false
+    private var isSelected = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        surface.fillColor = Theme.nsTable.cgColor
         highlight.cornerRadius = 8
         highlight.cornerCurve = .continuous
-        separator.backgroundColor = NSColor.white.withAlphaComponent(0.05).cgColor
         preview.cornerRadius = 4
         preview.masksToBounds = true
         preview.contentsGravity = .resizeAspectFill
-        preview.backgroundColor = NSColor.white.withAlphaComponent(0.05).cgColor
         [surface, highlight, separator, preview].forEach { layer?.addSublayer($0) }
         name.font = .systemFont(ofSize: 12.5)
-        name.textColor = NSColor.white.withAlphaComponent(0.92)
+        name.textColor = Theme.nsPrimaryText
         for label in [app, size, date] {
             label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
             label.textColor = Theme.nsSilver
@@ -36,6 +34,23 @@ final class CaptureRowView: NSView {
             addSubview(label)
         }
         addSubview(icon)
+        updateColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors(animated: Bool = false) {
+        let appearance = effectiveAppearance
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        surface.fillColor = Theme.nsTable.resolved(for: appearance)
+        separator.backgroundColor = Theme.nsHairline.resolved(for: appearance)
+        preview.backgroundColor = Theme.nsControl.resolved(for: appearance)
+        highlight.backgroundColor = isSelected ? Theme.nsSelection.resolved(for: appearance) : NSColor.clear.cgColor
+        CATransaction.commit()
     }
 
     required init?(coder: NSCoder) {
@@ -67,7 +82,8 @@ final class CaptureRowView: NSView {
     }
 
     func setSelected(_ selected: Bool) {
-        highlight.backgroundColor = NSColor.white.withAlphaComponent(selected ? 0.1 : 0).cgColor
+        isSelected = selected
+        updateColors(animated: true)
     }
 
     override func layout() {

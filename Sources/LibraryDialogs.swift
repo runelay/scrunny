@@ -6,13 +6,13 @@ struct LibraryDialogView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55)
+            Theme.scrim
                 .contentShape(Rectangle())
                 .onTapGesture { library.dismissDialog() }
             content
                 .padding(18)
                 .frame(width: isSettings ? 440 : 380)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.panel).shadow(color: .black.opacity(0.4), radius: 10, y: 5))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
         }
         .transition(.opacity)
@@ -209,6 +209,7 @@ struct SettingsDialog: View {
     @ObservedObject var library: Library
     @ObservedObject private var hotKey = HotKeyCenter.shared
     @ObservedObject private var health = SetupHealth.shared
+    @ObservedObject private var preferences = AppPreferences.shared
     @State private var message: String?
 
     private var frame: Binding<FrameSettings> {
@@ -219,25 +220,14 @@ struct SettingsDialog: View {
         VStack(alignment: .leading, spacing: 16) {
             ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
+            UpdateCard()
             DialogHeading(title: "Fundo padrão", detail: "Vale para as novas capturas.")
             BackgroundPicker(library: library, selectedID: library.defaultFrame.background.id) { style in
                 frame.wrappedValue.background = style
             }
             FrameSliders(frame: frame)
             DialogHeading(title: "Depois da captura", detail: nil)
-            HStack(spacing: 2) {
-                ForEach(AfterCapture.allCases) { option in
-                    Button(option.title) { library.afterCapture = option }
-                        .buttonStyle(ClickableButtonStyle())
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(library.afterCapture == option ? Theme.primaryText : Theme.secondaryText)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(library.afterCapture == option ? Theme.controlActive : .clear))
-                }
-            }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+            SegmentedChoice(options: AfterCapture.allCases, selection: library.afterCapture, title: \.title) { library.afterCapture = $0 }
             Toggle("Copiar sem a moldura", isOn: $library.copiesOriginal)
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -265,10 +255,27 @@ struct SettingsDialog: View {
                 .foregroundStyle(Theme.primaryText)
                 .clickableCursor()
             RulesEditor(library: library)
+            DialogHeading(title: "Aparência", detail: nil)
+            SegmentedChoice(options: AppearanceMode.allCases, selection: preferences.appearance, title: \.title) { mode in
+                withAnimation(Theme.spring) { preferences.appearance = mode }
+            }
+            Toggle("Mostrar no Dock", isOn: $preferences.showsInDock)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(Theme.silver)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Theme.primaryText)
+                .clickableCursor()
+            Text("Desligado, o Scrunny fica só na barra de menus e aparece no Dock enquanto uma janela dele está aberta.")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.dimText)
+                .fixedSize(horizontal: false, vertical: true)
+            DialogHeading(title: "Atualizações", detail: nil)
+            UpdateSettings()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(height: 430)
+            .frame(height: Inspector.tallSettings ? 1100 : 430)
             HStack {
                 LoginToggle()
                 Spacer(minLength: 0)
@@ -353,5 +360,29 @@ struct LoginToggle: View {
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(Theme.primaryText)
             .clickableCursor()
+    }
+}
+
+struct SegmentedChoice<Option: Hashable & Identifiable>: View {
+    let options: [Option]
+    let selection: Option
+    let title: KeyPath<Option, String>
+    let onSelect: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options) { option in
+                Button(option[keyPath: title]) { onSelect(option) }
+                    .buttonStyle(ClickableButtonStyle())
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(selection == option ? Theme.primaryText : Theme.secondaryText)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection == option ? Theme.controlActive : .clear))
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+        .animation(Theme.spring, value: selection)
     }
 }

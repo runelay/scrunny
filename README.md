@@ -34,35 +34,6 @@
 
 <p align="center"><sub>The library with sample data. The interface is in Portuguese only for now.</sub></p>
 
-## ✨ Why
-
-A raw screenshot looks rough in a chat, a doc or a post, and the file ends up lost on the Desktop. Framing it by hand means opening another tool every time.
-
-Scrunny does it on capture: **select, and the framed image is on the clipboard**. You stay in the app you were using. The original is kept untouched, so background, margin and annotations can change later.
-
-```mermaid
-flowchart LR
-  K[Shortcut] --> S[Select an area]
-  S --> M((Scrunny))
-  M --> C[Framed image on the clipboard]
-  M --> L[Library, sorted by app and site]
-  L --> E[Edit, copy or drag later]
-  classDef hub fill:#f0a050,stroke:#f0a050,color:#111,font-weight:bold
-  class M hub
-```
-
-## 🧩 What you get
-
-| | |
-|---|---|
-| 🖼️ **Framed on capture** | Background, margin and rounded corners applied and copied. Eight built-in backgrounds, or your own color, gradient or image. |
-| 👀 **Quick preview** | A thumbnail in the bottom right corner that does not take focus. Save, edit, close or drag it into another app. |
-| ✏️ **Editor** | Arrow, rectangle, ellipse, pen, highlighter, text and pixelate. Undo and redo. Edits stay editable. |
-| 🗂️ **Sorts itself** | Each capture goes to a folder for its source app. In browsers, to a subfolder for the site. Your own rules come first. |
-| 🔎 **Library** | Grid or list, search, multiple selection, drag to move or to export, one background applied to many captures. |
-| ♻️ **Trash, not delete** | Captures you delete go to the macOS Trash, with undo. |
-| 🏠 **Yours** | Plain folders in `~/Pictures/Scrunny`. No account, no server, no third-party code. MIT. |
-
 ## 🎬 Features
 
 <table>
@@ -86,9 +57,16 @@ flowchart LR
 <td width="45%">
 <h3>A frame that fits</h3>
 <p>Eight built-in backgrounds or your own color, gradient or image. Margin and corners update live.</p>
-<p><a href="#-what-you-get">Docs →</a></p>
+<p><a href="#-after-a-capture">Docs →</a></p>
 </td>
 <td><img src=".github/assets/features/background.webp" alt="Switching backgrounds, then changing margin and corner radius with the sliders" width="100%" /></td>
+</tr>
+<tr>
+<td colspan="2">
+<h3>Ready for a post</h3>
+<p>Pick a canvas (16:9, 4:3, 1:1, 4:5, 9:16 or <b>Carrossel X</b>) and place the screenshot freely: drag, scale or use a preset like <b>Sangrar à direita</b> to push it off an edge. Add your own PNG figures, such as a logo, in front of or behind the window, then move, turn or hide them. <b>Dividir para o X</b> cuts the image into 2, 3 or 4 numbered slices.</p>
+<p><a href="#-shortcuts">Docs →</a></p>
+</td>
 </tr>
 <tr>
 <td width="45%">
@@ -146,7 +124,7 @@ open /Applications/Scrunny.app
 
 `build.sh` compiles with `swiftc` for arm64 and x86_64, assembles `build/Scrunny.app`, signs it and copies it to `/Applications`, replacing any Scrunny already there. To build without installing, run `SKIP_INSTALL=1 ./build.sh`.
 
-To update, quit Scrunny, then run `git pull` and `./build.sh`. `./scripts/make-dmg.sh` builds the same DMG that is published in releases.
+To update a build from source, quit Scrunny, then run `git pull` and `./build.sh`. A downloaded release updates itself, see [Updates](#-updates). `./scripts/make-dmg.sh` builds the same DMG that is published in releases.
 
 ### Why a signing identity
 
@@ -171,7 +149,7 @@ security delete-identity -c "Scrunny Local"
 ### Uninstall
 
 1. If Scrunny uses ⌘⇧4, open **Ajustes** (⌘,) and click **Devolver ⌘⇧4 ao macOS** first. Otherwise the system shortcut stays off.
-2. Turn off **Abrir na inicialização** in the menu bar menu and quit.
+2. Turn off **Abrir na inicialização** in **Ajustes** and quit from the menu bar icon.
 3. Delete `/Applications/Scrunny.app` and remove the certificate as above.
 4. Your captures stay in `~/Pictures/Scrunny`. Delete that folder only if you no longer want them.
 
@@ -208,6 +186,22 @@ A guided setup opens. Each step checks itself and moves on.
 
 If you would rather not touch it, record any other shortcut.
 
+## 🖥️ Menu bar and appearance
+
+Scrunny lives in the menu bar, with no Dock icon. It shows up in the Dock and in ⌘Tab only while the library, an editor, Ajustes, the setup or **Sobre o Scrunny** is open, and goes back to the menu bar when you close the last one. The thumbnail after a capture never brings it to the Dock. **Ajustes → Mostrar no Dock** keeps the icon there all the time. A launch at login stays silent.
+
+The menu bar icon has **Capturar área**, **Abrir biblioteca**, **Ajustes…**, **Sobre o Scrunny**, **Procurar atualizações…** and **Sair**.
+
+**Ajustes → Aparência** follows the system by default, or stays on **Claro** (light) or **Escuro** (dark). It changes every window at once. The background of your captures and the images you copy or save never change with it.
+
+## 🔄 Updates
+
+Once a day at most, Scrunny asks GitHub's public API which release is the latest (`api.github.com/repos/runelay/scrunny/releases/latest`). When there is a newer one, the menu bar menu shows **Atualizar para 0.x.y**, and **Ajustes** and **Sobre o Scrunny** show the release notes with an **Atualizar** button.
+
+**Atualizar** downloads `Scrunny.dmg` from that release and checks it before touching anything: a valid signature (`codesign --verify --strict --deep`), the same bundle identifier, the version of the release, and a signature from the same certificate as the running app. If any check fails it stops and says why. Then it moves the old app to the Trash, puts the new one in `/Applications` and reopens. Open editors are saved first.
+
+**Ajustes → Procurar atualizações automaticamente** turns the daily check off. **Procurar agora** still checks when you click it.
+
 ## 🎯 Shortcuts
 
 | Anywhere | |
@@ -229,9 +223,10 @@ If you would rather not touch it, record any other shortcut.
 |---|---|
 | V · A · R · O | Select · arrow · rectangle · ellipse |
 | P · H · T · B | Pen · highlighter · text · pixelate |
+| M | Position: drag the screenshot or a figure, scroll or pinch to scale, ⌥-scroll or rotate to turn a figure, double click resets |
 | ⇧ while drawing | Arrow snaps to 45°, shapes stay square |
 | ⌘Z · ⌘⇧Z | Undo · redo |
-| Delete | Remove the selected annotation |
+| Delete | Remove the selected annotation or figure |
 | ⌘C | Copy and close |
 | ⌘S | Save to the Desktop |
 | Esc | Close |
@@ -262,7 +257,8 @@ The framed image is rendered when you copy, save or drag. If `.meta.json` is mis
 
 ## 🔒 Privacy
 
-- No networking code. No account, telemetry, crash reports or update checks.
+- One network request: the [update check](#-updates), a GET to GitHub's public API at most once a day, with a plain `Scrunny/<version>` user agent and no cookies. It sends no captures, file names or personal data, only what any HTTPS request carries (your IP address). Turn it off in **Ajustes**. Downloading an update happens only when you click **Atualizar**.
+- No account, telemetry or crash reports.
 - The only permission it asks for is Screen Recording. It does not ask for Accessibility. macOS may ask for access to the Desktop folder when Scrunny saves there.
 - The capture itself is taken by macOS (`/usr/sbin/screencapture`).
 - The source app and its window title are read at capture time to sort the file, and stored only in `.meta.json`. A window title can hold private text, so keep that in mind before sharing a `.scrunny` folder.
@@ -271,14 +267,15 @@ The framed image is rendered when you copy, save or drag. If `.meta.json` is mis
 
 ## ⚡ Performance
 
-Measured on one Apple silicon MacBook Air, before the project was renamed to Scrunny. Expect different numbers on other machines.
+Measured on one Apple silicon MacBook Air. Expect different numbers on other machines.
 
 | | |
 |---|---|
-| App size | 2.9 MB, both architectures |
-| Memory, library open with 6 captures | 43 MB |
-| Memory, test library with 1,200 captures, not scrolled | 83 MB |
-| CPU when idle, over 30 s | 0.0% |
+| App size, 0.1.1 | 3.5 MB, both architectures |
+| CPU when idle, over 30 s, 0.1.1 | 0.0% |
+| Memory when idle in the menu bar, 0.1.1 | 50 MB, after opening and closing the library |
+| Memory, library open with 6 captures | 43 MB, measured before 0.1.1 |
+| Memory, test library with 1,200 captures, not scrolled | 83 MB, measured before 0.1.1 |
 
 ## 🗺️ Roadmap
 

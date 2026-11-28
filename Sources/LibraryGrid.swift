@@ -52,13 +52,13 @@ final class CaptureCellView: NSView {
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private var imageSize = CGSize.zero
+    private var isSelected = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         highlight.cornerRadius = 12
         highlight.cornerCurve = .continuous
-        highlight.backgroundColor = Theme.nsCell.cgColor
         preview.cornerRadius = 6
         preview.cornerCurve = .continuous
         preview.masksToBounds = true
@@ -66,13 +66,26 @@ final class CaptureCellView: NSView {
         layer?.addSublayer(highlight)
         layer?.addSublayer(preview)
         title.font = .systemFont(ofSize: 11.5, weight: .medium)
-        title.textColor = NSColor.white.withAlphaComponent(0.9)
+        title.textColor = Theme.nsPrimaryText
         title.lineBreakMode = .byTruncatingTail
         detail.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         detail.textColor = Theme.nsSilver
         detail.alignment = .right
         addSubview(title)
         addSubview(detail)
+        updateColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors(animated: Bool = false) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        highlight.backgroundColor = (isSelected ? Theme.nsCellSelected : Theme.nsCell).resolved(for: effectiveAppearance)
+        CATransaction.commit()
     }
 
     required init?(coder: NSCoder) {
@@ -102,7 +115,8 @@ final class CaptureCellView: NSView {
     }
 
     func setSelected(_ selected: Bool) {
-        highlight.backgroundColor = (selected ? Theme.nsCellSelected : Theme.nsCell).cgColor
+        isSelected = selected
+        updateColors(animated: true)
     }
 
     override func layout() {

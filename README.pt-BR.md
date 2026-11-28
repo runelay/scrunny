@@ -2,7 +2,7 @@
 
 [English](README.md) · **Português**
 
-App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota e copia já com moldura. Fica no Dock e na barra de menus e guarda tudo numa biblioteca.
+App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota e copia já com moldura. Fica na barra de menus, sem ícone no Dock, e guarda tudo numa biblioteca.
 
 ## Recursos
 
@@ -30,6 +30,13 @@ App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota 
 <p><a href="#editor">Detalhes →</a></p>
 </td>
 <td><img src=".github/assets/features/background.webp" alt="Trocando o fundo e mudando margem e cantos nos controles" width="100%" /></td>
+</tr>
+<tr>
+<td colspan="2">
+<h3>Pronto para o post</h3>
+<p>Escolha o formato (16:9, 4:3, 1:1, 4:5, 9:16 ou <b>Carrossel X</b>) e posicione o print à vontade: arraste, mude o tamanho ou use um atalho como <b>Sangrar à direita</b> para empurrá-lo para fora da borda. Adicione suas figuras em PNG, como um logo, na frente ou atrás da janela, e mova, gire ou oculte cada uma. <b>Dividir para o X</b> corta a imagem em 2, 3 ou 4 fatias numeradas.</p>
+<p><a href="#editor">Detalhes →</a></p>
+</td>
 </tr>
 <tr>
 <td width="45%">
@@ -138,5 +145,28 @@ A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.
 ## Editor
 
 - Selecionar (V), seta (A), retângulo (R), elipse (O), caneta (P), marca-texto (H), texto (T), pixelar (B). Shift trava a seta em 45° e deixa formas quadradas.
-- ⌘Z / ⌘⇧Z, Delete apaga a anotação selecionada.
+- Posição (M): arraste o print ou uma figura, role ou pince para escalar, ⌥ + rolagem ou o gesto de girar gira a figura, duplo clique volta ao centro.
+- Formato, Figuras e Dividir para o X ficam na barra de baixo. Figuras começa vazia: "Adicionar figura" guarda um PNG ou JPEG seu para as próximas capturas. O X só junta as fatias se você anexar na ordem 1, 2, 3…
+- ⌘Z / ⌘⇧Z, Delete apaga a anotação ou figura selecionada.
 - ⌘C copia e fecha, ⌘S salva na Mesa, a mão arrasta para outro app, o alfinete torna o fundo atual o padrão, Esc fecha. As edições voltam para a biblioteca ao copiar, salvar e fechar.
+
+## Barra de menus e aparência
+
+O Scrunny fica na barra de menus, sem ícone no Dock. Ele aparece no Dock e no ⌘Tab só enquanto a biblioteca, um editor, os Ajustes, a configuração ou "Sobre o Scrunny" estão abertos, e volta para a barra de menus quando você fecha o último. A miniatura depois da captura nunca o leva ao Dock. Em Ajustes, "Mostrar no Dock" deixa o ícone lá o tempo todo. Ao abrir no login ele não mostra nada.
+
+O menu do ícone tem "Capturar área", "Abrir biblioteca", "Ajustes…", "Sobre o Scrunny", "Procurar atualizações…" e "Sair".
+
+Em Ajustes → Aparência: "Sistema" (padrão), "Claro" ou "Escuro", aplicado na hora em todas as janelas. O fundo das capturas e as imagens copiadas ou salvas nunca mudam com o tema.
+
+## Atualizações
+
+No máximo uma vez por dia o Scrunny pergunta à API pública do GitHub qual é a release mais nova (`api.github.com/repos/runelay/scrunny/releases/latest`). Se houver uma mais nova, o menu da barra mostra "Atualizar para 0.x.y", e Ajustes e "Sobre o Scrunny" mostram as notas da versão com o botão "Atualizar".
+
+"Atualizar" baixa o `Scrunny.dmg` da release e confere antes de instalar: assinatura válida (`codesign --verify --strict --deep`), o mesmo identificador do app, a versão da release e a assinatura do mesmo certificado do app aberto. Se algo não bate, para e diz o motivo. Depois manda a versão antiga para o Lixo, coloca a nova em `/Applications` e reabre. Editores abertos são salvos antes.
+
+## Privacidade
+
+- A única conexão de rede é a procura por atualizações: um GET na API pública do GitHub, no máximo uma vez por dia, com o user agent `Scrunny/<versão>` e sem cookies. Não envia capturas, nomes de arquivo nem dados pessoais, só o que qualquer requisição HTTPS leva (o seu IP). Desligue em Ajustes → "Procurar atualizações automaticamente"; "Procurar agora" continua procurando quando você clica. O download só acontece ao clicar em "Atualizar".
+- Sem conta, telemetria ou relatório de erros.
+- A única permissão pedida é Gravação de Tela. O macOS pode pedir acesso à Mesa quando o Scrunny salva lá.
+- O app e o título da janela de origem ficam só no `.meta.json` local de cada captura.

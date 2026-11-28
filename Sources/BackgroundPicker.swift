@@ -16,7 +16,7 @@ struct BackgroundSwatch: View {
                 .padding(3)
                 .background(
                     RoundedRectangle(cornerRadius: size * 0.3 + 3, style: .continuous)
-                        .fill(isSelected ? Color.white.opacity(0.32) : Color.clear)
+                        .fill(isSelected ? Theme.ring : Color.clear)
                 )
                 .scaleEffect(isSelected ? 1.04 : 1)
                 .animation(Theme.spring, value: isSelected)

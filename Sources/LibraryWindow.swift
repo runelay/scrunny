@@ -19,7 +19,6 @@ final class LibraryWindow: NSWindow {
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
         isRestorable = false
-        appearance = NSAppearance(named: .darkAqua)
         backgroundColor = Theme.nsWindow
         minSize = NSSize(width: 900, height: 520)
         host(LibraryView(

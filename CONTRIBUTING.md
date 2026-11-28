@@ -29,7 +29,7 @@ Reports from macOS 13, macOS 14 and Intel Macs are welcome. None of them has bee
 - One change per PR. Open an issue first for anything large.
 - Branch names: `feat/...`, `fix/...`, `refactor/...`, `chore/...`, `docs/...`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org): `fix(library): keep selection after move`.
-- No third-party dependencies and no networking code.
+- No third-party dependencies. The only network request is the update check in `Sources/Updates.swift`; do not add others.
 - Code and commits in English. The interface is in Portuguese until localization lands.
 - When behavior changes, update `README.md` and `README.pt-BR.md`.
 

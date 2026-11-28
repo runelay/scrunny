@@ -16,7 +16,11 @@ final class EditorModel: ObservableObject {
     var captureURL: URL?
 
     var annotations: [Annotation] = []
+    var composition: Composition
     var draft: Annotation?
+    @Published var selectedStickerID: UUID?
+    @Published var positionTargetsImage = false
+    @Published var sliceCount = 3
     @Published var selectedID: UUID?
     @Published var tool: Tool = .arrow
     @Published private(set) var color: PaletteColor
@@ -26,11 +30,17 @@ final class EditorModel: ObservableObject {
     @Published var cornerRadius: Double
     @Published var toast: String?
 
-    @Published private var undoStack: [[Annotation]] = []
-    @Published private var redoStack: [[Annotation]] = []
+    struct Snapshot {
+        let annotations: [Annotation]
+        let composition: Composition
+    }
+
+    @Published private var undoStack: [Snapshot] = []
+    @Published private var redoStack: [Snapshot] = []
     private var toastTask: Task<Void, Never>?
     private var savedFrame: FrameSettings
     private var savedAnnotations: [Annotation]
+    private var savedComposition: Composition
 
     init?(source: URL, metadata: CaptureMetadata, captureURL: URL?) {
         guard let size = ImageLoading.info(source)?.size else { return nil }
@@ -48,6 +58,8 @@ final class EditorModel: ObservableObject {
         cornerRadius = metadata.frame.cornerRadius
         savedFrame = metadata.frame
         savedAnnotations = metadata.annotations
+        composition = metadata.composition ?? .standard
+        savedComposition = metadata.composition ?? .standard
         let defaults = UserDefaults.standard
         color = PaletteColor(rawValue: defaults.string(forKey: Keys.color) ?? "") ?? .red
         strokeSize = StrokeSize(rawValue: defaults.integer(forKey: Keys.strokeSize)) ?? .medium
@@ -61,10 +73,17 @@ final class EditorModel: ObservableObject {
     }
 
     func pendingMetadata() -> CaptureMetadata? {
-        guard frame != savedFrame || annotations != savedAnnotations else { return nil }
+        guard frame != savedFrame || annotations != savedAnnotations || composition != savedComposition else { return nil }
         savedFrame = frame
         savedAnnotations = annotations
-        return CaptureMetadata(createdAt: createdAt, pixelScale: Double(pixelScale), frame: frame, annotations: annotations)
+        savedComposition = composition
+        return CaptureMetadata(
+            createdAt: createdAt,
+            pixelScale: Double(pixelScale),
+            frame: frame,
+            annotations: annotations,
+            composition: composition.isStandard ? nil : composition
+        )
     }
 
     var canUndo: Bool { !undoStack.isEmpty }
@@ -82,7 +101,9 @@ final class EditorModel: ObservableObject {
             background: background,
             paddingPoints: CGFloat(padding),
             cornerRadiusPoints: CGFloat(cornerRadius),
-            annotations: items
+            annotations: items,
+            composition: composition,
+            stickerMaxPixel: 1024
         )
     }
 
@@ -95,7 +116,8 @@ final class EditorModel: ObservableObject {
             background: background,
             paddingPoints: CGFloat(padding),
             cornerRadiusPoints: CGFloat(cornerRadius),
-            annotations: annotations
+            annotations: annotations,
+            composition: composition
         )
     }
 
@@ -112,6 +134,10 @@ final class EditorModel: ObservableObject {
         tool = newTool
         if newTool != .select {
             selectedID = nil
+        }
+        if newTool != .position {
+            selectedStickerID = nil
+            positionTargetsImage = false
         }
     }
 
@@ -140,7 +166,7 @@ final class EditorModel: ObservableObject {
     }
 
     func checkpoint() {
-        undoStack.append(annotations)
+        undoStack.append(Snapshot(annotations: annotations, composition: composition))
         if undoStack.count > 60 {
             undoStack.removeFirst()
         }
@@ -159,19 +185,32 @@ final class EditorModel: ObservableObject {
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(annotations)
-        annotations = previous
-        dropStaleSelection()
+        redoStack.append(Snapshot(annotations: annotations, composition: composition))
+        restore(previous)
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(annotations)
-        annotations = next
+        undoStack.append(Snapshot(annotations: annotations, composition: composition))
+        restore(next)
+    }
+
+    private func restore(_ snapshot: Snapshot) {
+        annotations = snapshot.annotations
+        composition = snapshot.composition
         dropStaleSelection()
+        objectWillChange.send()
     }
 
     func deleteSelected() {
+        if let selectedStickerID, composition.stickers.contains(where: { $0.id == selectedStickerID }) {
+            checkpoint()
+            withAnimation(Theme.spring) {
+                composition.stickers.removeAll { $0.id == selectedStickerID }
+                self.selectedStickerID = nil
+            }
+            return
+        }
         guard let selectedID, annotations.contains(where: { $0.id == selectedID }) else { return }
         checkpoint()
         annotations.removeAll { $0.id == selectedID }
@@ -182,10 +221,119 @@ final class EditorModel: ObservableObject {
         if let selectedID, !annotations.contains(where: { $0.id == selectedID }) {
             self.selectedID = nil
         }
+        if let selectedStickerID, !composition.stickers.contains(where: { $0.id == selectedStickerID }) {
+            self.selectedStickerID = nil
+        }
     }
 
     func topAnnotation(at point: CGPoint, tolerance: CGFloat) -> Annotation? {
         annotations.reversed().first { $0.hitTest(point, tolerance: tolerance) }
+    }
+
+    var selectedSticker: Sticker? {
+        guard let selectedStickerID else { return nil }
+        return composition.stickers.first { $0.id == selectedStickerID }
+    }
+
+    func setAspect(_ aspect: CanvasAspect) {
+        guard aspect != composition.aspect else { return }
+        checkpoint()
+        withAnimation(Theme.spring) {
+            composition.aspect = aspect
+            if aspect == .xCarousel {
+                sliceCount = 3
+            }
+            objectWillChange.send()
+        }
+    }
+
+    func applyPreset(_ preset: PlacementPreset) {
+        let scene = scene
+        let target = preset.placement(canvas: scene.canvasSize, fit: scene.fitSize)
+        guard target != composition.placement else { return }
+        checkpoint()
+        composition.placement = target
+        objectWillChange.send()
+    }
+
+    func resetPlacement() {
+        guard composition.placement != .centered else { return }
+        checkpoint()
+        composition.placement = .centered
+        objectWillChange.send()
+    }
+
+    func updatePlacement(_ change: (inout Placement) -> Void) {
+        change(&composition.placement)
+        composition.placement.scale = min(max(composition.placement.scale, Placement.scaleRange.lowerBound), Placement.scaleRange.upperBound)
+    }
+
+    func updateSticker(_ id: UUID, _ change: (inout Sticker) -> Void) {
+        guard let index = composition.stickers.firstIndex(where: { $0.id == id }) else { return }
+        change(&composition.stickers[index])
+        composition.stickers[index].size = min(max(composition.stickers[index].size, Sticker.sizeRange.lowerBound), Sticker.sizeRange.upperBound)
+    }
+
+    func editSticker(_ change: (inout Sticker) -> Void) {
+        guard let selectedStickerID else { return }
+        checkpoint()
+        updateSticker(selectedStickerID, change)
+        objectWillChange.send()
+    }
+
+    func addSticker(_ file: String) {
+        checkpoint()
+        let sticker = Sticker(file: file, x: 0.5, y: 0.5, size: 0.32, front: true)
+        withAnimation(Theme.spring) {
+            composition.stickers.append(sticker)
+            selectTool(.position)
+            selectedStickerID = sticker.id
+            positionTargetsImage = false
+        }
+    }
+
+    func moveSelectedSticker(forward: Bool) {
+        guard let selectedStickerID, let sticker = selectedSticker else { return }
+        checkpoint()
+        var ordered = composition.orderedStickers
+        guard let index = ordered.firstIndex(where: { $0.id == selectedStickerID }) else { return }
+        let sameLayer = ordered.indices.filter { ordered[$0].front == sticker.front }
+        let position = sameLayer.firstIndex(of: index) ?? 0
+        withAnimation(Theme.spring) {
+            if forward {
+                if position + 1 < sameLayer.count {
+                    ordered.swapAt(index, sameLayer[position + 1])
+                } else if !sticker.front {
+                    ordered[index].front = true
+                    let moved = ordered.remove(at: index)
+                    let firstFront = ordered.firstIndex(where: \.front) ?? ordered.count
+                    ordered.insert(moved, at: firstFront)
+                }
+            } else {
+                if position > 0 {
+                    ordered.swapAt(index, sameLayer[position - 1])
+                } else if sticker.front {
+                    ordered[index].front = false
+                    let moved = ordered.remove(at: index)
+                    let firstFront = ordered.firstIndex(where: \.front) ?? ordered.count
+                    ordered.insert(moved, at: firstFront)
+                }
+            }
+            composition.stickers = ordered
+            objectWillChange.send()
+        }
+    }
+
+    func toggleSelectedStickerHidden() {
+        editSticker { $0.hidden.toggle() }
+    }
+
+    func setStickerHidden(_ id: UUID, hidden: Bool) {
+        checkpoint()
+        withAnimation(Theme.spring) {
+            updateSticker(id) { $0.hidden = hidden }
+            objectWillChange.send()
+        }
     }
 
     func renderPNG() -> Data? {
@@ -212,6 +360,36 @@ final class EditorModel: ObservableObject {
     func writeDragFile() -> URL? {
         guard let data = renderPNG() else { return nil }
         return Exporter.temporaryFile(data, name: EditorModel.fileName())
+    }
+
+    func renderFullImage() -> CGImage? {
+        autoreleasepool { exportScene.flatMap { Renderer.renderImage($0) } }
+    }
+
+    static func folderName() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return "Scrunny \(formatter.string(from: Date()))"
+    }
+
+    func exportSlices(into parent: URL? = nil) -> SliceExport? {
+        guard let image = renderFullImage() else { return nil }
+        let desktop = parent ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+        let folder = LibraryDisk.uniqueURL(in: desktop, base: EditorModel.folderName(), ext: "")
+        let files = Slicer.write(image, count: sliceCount, into: folder)
+        guard files.count == sliceCount else { return nil }
+        return SliceExport(folder: folder, files: files)
+    }
+
+    func writeDragSlices() -> [URL] {
+        Exporter.purgeTemporaryFiles(olderThan: 3600)
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScrunnyDrag", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        return exportSlices(into: parent)?.files ?? []
     }
 
     func showToast(_ message: String) {

@@ -158,14 +158,13 @@ struct QuickPreviewView: View {
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Theme.panel)
-                .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+                .shadow(color: Theme.shadow, radius: 8, y: 4)
         )
         .offset(x: model.isShown ? 0 : 36)
         .scaleEffect(model.isShown ? 1 : 0.94, anchor: .bottomTrailing)
         .opacity(model.isShown ? 1 : 0)
         .padding(16)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .bottomTrailing)
-        .preferredColorScheme(.dark)
     }
 
     private func action(_ symbol: String, _ title: String, run: @escaping () -> Void) -> some View {

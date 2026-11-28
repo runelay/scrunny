@@ -5,10 +5,15 @@ struct EditorView: View {
     @ObservedObject var model: EditorModel
     let onCopy: () -> Void
     let onSave: () -> Void
+    let onSlices: () -> Void
     let onKeyCommand: (NSEvent) -> Bool
     let onCanvasCreated: (CanvasView) -> Void
     @ObservedObject private var library = Library.shared
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showsCreator = false
+    @State private var showsStickers = false
+    @State private var showsFormat = false
+    @State private var showsSplit = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,17 +21,27 @@ struct EditorView: View {
             ZStack(alignment: .bottom) {
                 CanvasRepresentable(model: model, onKeyCommand: onKeyCommand, onCreated: onCanvasCreated)
                     .background(Theme.canvas)
+                if model.tool == .position, model.selectedStickerID != nil {
+                    VStack {
+                        StickerBar(model: model)
+                            .padding(.top, 12)
+                        Spacer()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if let toast = model.toast {
                     Text(toast)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.primaryText)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Capsule().fill(Color.black.opacity(0.75)))
+                        .background(Capsule().fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
                         .padding(.bottom, 16)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .animation(Theme.spring, value: model.selectedStickerID)
+            .animation(Theme.spring, value: model.tool)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .inspectFrame("editor.canvas")
             .padding(.horizontal, 10)
@@ -34,7 +49,6 @@ struct EditorView: View {
         }
         .background(Theme.window)
         .ignoresSafeArea()
-        .preferredColorScheme(.dark)
     }
 
     private var topBar: some View {
@@ -63,10 +77,10 @@ struct EditorView: View {
                             .fill(Color(nsColor: color.nsColor))
                             .frame(width: 16, height: 16)
                             .padding(1.5)
-                            .background(Circle().fill(color == .black ? Color.white.opacity(0.34) : Color.clear))
+                            .background(Circle().fill(color == (colorScheme == .dark ? .black : .white) ? Theme.ring : Color.clear))
                             .padding(1.5)
                             .background(
-                                Circle().fill(model.color == color ? Color.white.opacity(0.28) : Color.clear)
+                                Circle().fill(model.color == color ? Theme.ring : Color.clear)
                             )
                             .scaleEffect(model.color == color ? 1.08 : 1)
                             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: model.color)
@@ -152,6 +166,15 @@ struct EditorView: View {
                         .padding(14)
                         .frame(width: 300)
                     }
+                    Rectangle().fill(Theme.hairline).frame(width: 1, height: 18).padding(.horizontal, 4)
+                    BarIconButton(symbol: "cube.transparent", help: "Figuras", isActive: !model.composition.stickers.isEmpty) {
+                        showsStickers.toggle()
+                    }
+                    .popover(isPresented: $showsStickers, arrowEdge: .top) {
+                        StickerShelf(model: model, library: library)
+                            .padding(14)
+                            .frame(width: 300)
+                    }
                 }
             }
             .inspectFrame("editor.bottom.leading")
@@ -176,6 +199,15 @@ struct EditorView: View {
             }
             .buttonStyle(ClickableButtonStyle())
             .help("Usar como fundo padrão")
+
+            BarIconButton(symbol: "aspectratio", help: "Formato e posição", isActive: model.composition.aspect != .auto) {
+                showsFormat.toggle()
+            }
+            .popover(isPresented: $showsFormat, arrowEdge: .top) {
+                FormatPanel(model: model)
+                    .padding(14)
+                    .frame(width: 280)
+            }
             }
             .fixedSize()
             .inspectFrame("editor.bottom.center")
@@ -191,6 +223,18 @@ struct EditorView: View {
             }
             .fixedSize(horizontal: true, vertical: true)
             .help("Arraste a imagem para outro app")
+
+            BarIconButton(symbol: "square.split.3x1", help: "Dividir para o X") {
+                showsSplit.toggle()
+            }
+            .popover(isPresented: $showsSplit, arrowEdge: .top) {
+                SplitPanel(model: model) {
+                    showsSplit = false
+                    onSlices()
+                }
+                .padding(14)
+                .frame(width: 300)
+            }
 
             Button(action: onSave) {
                 Label("Salvar", systemImage: "square.and.arrow.down")

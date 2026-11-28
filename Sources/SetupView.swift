@@ -36,7 +36,6 @@ struct SetupView: View {
         .frame(width: SetupWindow.size.width, height: SetupWindow.size.height)
         .background(Theme.window)
         .ignoresSafeArea()
-        .preferredColorScheme(.dark)
     }
 
     @ViewBuilder
@@ -52,10 +51,16 @@ struct SetupView: View {
 
     private func page<Content: View>(_ symbol: String, _ title: String, _ detail: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 38, weight: .light))
-                .foregroundStyle(Theme.silverGradient)
-                .frame(height: 46)
+            Group {
+                if symbol.isEmpty {
+                    MarkView(size: 40)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 38, weight: .light))
+                        .foregroundStyle(Theme.silverGradient)
+                }
+            }
+            .frame(height: 46)
             Text(title)
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
@@ -78,7 +83,7 @@ struct SetupView: View {
     }
 
     private var welcome: some View {
-        page("camera.viewfinder", "Scrunny", "Capture, emoldure e cole. O app se configura quase sozinho.") {
+        page("", "Scrunny", "Capture, emoldure e cole. O app se configura quase sozinho.") {
             VStack(spacing: 18) {
                 Button("Configurar") { model.advance(from: .welcome) }
                     .buttonStyle(PillButtonStyle(prominent: true))
@@ -250,7 +255,6 @@ struct SetupHelperView: View {
         .padding(12)
         .frame(width: 230, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -275,7 +279,6 @@ final class SetupWindow: NSWindow, NSWindowDelegate {
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
         isRestorable = false
-        appearance = NSAppearance(named: .darkAqua)
         backgroundColor = Theme.nsWindow
         delegate = self
         host(SetupView(model: model))

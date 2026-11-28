@@ -6,8 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var statusItem: NSStatusItem?
     private let capture = ScreenCapture()
     private var editors: [EditorWindow] = []
-    private var loginMenuItem: NSMenuItem?
     private var captureMenuItem: NSMenuItem?
+    private var updateMenuItem: NSMenuItem?
+    private var aboutWindow: AboutWindow?
     private var libraryWindow: LibraryWindow?
     private var setupWindow: SetupWindow?
     private let library = Library.shared
@@ -32,6 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         library.start()
         HotKeyCenter.shared.action = { [weak self] in self?.startCapture(fromHotKey: true) }
         HotKeyCenter.shared.register()
+        UpdateCenter.shared.onWillInstall = { [weak self] in
+            self?.editors.forEach { $0.persist() }
+            self?.library.flush()
+        }
+        UpdateCenter.shared.start()
         guard SetupModel.isCompleted else {
             showSetup(at: SetupModel.persistedStep, isRepair: false)
             return
@@ -100,12 +106,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             libraryWindow?.delegate = self
             library.activate()
         }
-        libraryWindow?.present()
+        if let libraryWindow {
+            Presence.shared.track(libraryWindow)
+            libraryWindow.present()
+        }
     }
 
     @objc private func showSettings() {
         showLibrary()
         library.present(.settings)
+    }
+
+    @objc private func showAbout() {
+        if aboutWindow == nil {
+            let window = AboutWindow()
+            window.delegate = self
+            aboutWindow = window
+        }
+        if let aboutWindow {
+            Presence.shared.track(aboutWindow)
+            aboutWindow.present()
+        }
+    }
+
+    @objc private func checkForUpdates() {
+        showAbout()
+        Task { await UpdateCenter.shared.check(manual: true) }
     }
 
     @objc private func redoSetup() {
@@ -117,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let existing = setupWindow {
             existing.onClosed = nil
             existing.close()
+            Presence.shared.untrack(existing)
         }
         let model = SetupModel(step: step, isRepair: isRepair)
         let window = SetupWindow(model: model)
@@ -128,9 +155,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if self?.setupWindow === window {
                 self?.setupWindow = nil
             }
+            if let window {
+                Presence.shared.untrack(window)
+            }
             self?.releaseCachesIfIdle()
         }
         setupWindow = window
+        Presence.shared.track(window)
         window.present()
     }
 
@@ -141,13 +172,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Scrunny")
-            image?.isTemplate = true
-            button.image = image
+            button.image = ScrunnyMark.menuBarImage
             button.toolTip = "Scrunny"
         }
         let menu = NSMenu()
         menu.delegate = self
+        let updateItem = NSMenuItem(title: "", action: #selector(showAbout), keyEquivalent: "")
+        updateItem.target = self
+        updateItem.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+        updateItem.isHidden = true
+        menu.addItem(updateItem)
+        updateMenuItem = updateItem
         let captureItem = NSMenuItem(title: "Capturar área", action: #selector(captureFromMenu), keyEquivalent: "")
         captureItem.target = self
         menu.addItem(captureItem)
@@ -155,11 +190,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let libraryItem = NSMenuItem(title: "Abrir biblioteca", action: #selector(showLibrary), keyEquivalent: "")
         libraryItem.target = self
         menu.addItem(libraryItem)
+        let settingsItem = NSMenuItem(title: "Ajustes…", action: #selector(showSettings), keyEquivalent: "")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
         menu.addItem(.separator())
-        let loginItem = NSMenuItem(title: "Abrir na inicialização", action: #selector(toggleLoginItem), keyEquivalent: "")
-        loginItem.target = self
-        menu.addItem(loginItem)
-        loginMenuItem = loginItem
+        let aboutItem = NSMenuItem(title: "Sobre o Scrunny", action: #selector(showAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+        let checkItem = NSMenuItem(title: "Procurar atualizações…", action: #selector(checkForUpdates), keyEquivalent: "")
+        checkItem.target = self
+        menu.addItem(checkItem)
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
@@ -168,7 +208,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        loginMenuItem?.state = LoginItem.isEnabled ? .on : .off
+        let available = UpdateCenter.shared.available
+        updateMenuItem?.title = available.map { "Atualizar para \($0.version)" } ?? ""
+        updateMenuItem?.isHidden = available == nil
         captureMenuItem?.title = "Capturar área (\(HotKeyCenter.shared.spec.label))"
     }
 
@@ -177,6 +219,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Scrunny")
+        let aboutItem = NSMenuItem(title: "Sobre o Scrunny", action: #selector(showAbout), keyEquivalent: "")
+        aboutItem.target = self
+        appMenu.addItem(aboutItem)
+        let checkItem = NSMenuItem(title: "Procurar atualizações…", action: #selector(checkForUpdates), keyEquivalent: "")
+        checkItem.target = self
+        appMenu.addItem(checkItem)
+        appMenu.addItem(.separator())
         let settingsItem = NSMenuItem(title: "Ajustes…", action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
@@ -221,11 +270,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.startCapture(fromHotKey: false)
         }
-    }
-
-    @objc private func toggleLoginItem() {
-        SetupHealth.shared.setLogin(!LoginItem.isEnabled)
-        loginMenuItem?.state = LoginItem.isEnabled ? .on : .off
     }
 
     private func startCapture(fromHotKey: Bool) {
@@ -339,6 +383,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let window = EditorWindow(model: model)
         window.delegate = self
         editors.append(window)
+        Presence.shared.track(window)
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             window.previousApp = front
         }
@@ -376,6 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             library.deactivate()
             libraryWindow = nil
         }
+        if window === aboutWindow {
+            aboutWindow = nil
+        }
+        Presence.shared.untrack(window)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             window.contentView = NSView()

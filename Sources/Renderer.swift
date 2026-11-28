@@ -8,6 +8,8 @@ struct Scene {
     let cornerRadiusPoints: CGFloat
     let annotations: [Annotation]
     let imageSize: CGSize
+    let composition: Composition
+    let stickerMaxPixel: Int
 
     init(
         image: CGImage,
@@ -16,7 +18,9 @@ struct Scene {
         background: BackgroundStyle,
         paddingPoints: CGFloat,
         cornerRadiusPoints: CGFloat,
-        annotations: [Annotation]
+        annotations: [Annotation],
+        composition: Composition = .standard,
+        stickerMaxPixel: Int = 4096
     ) {
         self.image = image
         self.imageSize = imageSize
@@ -25,9 +29,11 @@ struct Scene {
         self.paddingPoints = paddingPoints
         self.cornerRadiusPoints = cornerRadiusPoints
         self.annotations = annotations
+        self.composition = composition
+        self.stickerMaxPixel = stickerMaxPixel
     }
 
-    init(image: CGImage, imageSize: CGSize, metadata: CaptureMetadata) {
+    init(image: CGImage, imageSize: CGSize, metadata: CaptureMetadata, stickerMaxPixel: Int = 4096) {
         self.init(
             image: image,
             imageSize: imageSize,
@@ -35,24 +41,80 @@ struct Scene {
             background: metadata.frame.background,
             paddingPoints: CGFloat(metadata.frame.padding),
             cornerRadiusPoints: CGFloat(metadata.frame.cornerRadius),
-            annotations: metadata.annotations
+            annotations: metadata.annotations,
+            composition: metadata.composition ?? .standard,
+            stickerMaxPixel: stickerMaxPixel
         )
     }
 
+    var unit: CGFloat {
+        composition.aspect == .xCarousel ? 2 : pixelScale
+    }
+
     var padding: CGFloat {
-        background.isNone ? 0 : round(paddingPoints * pixelScale)
+        background.isNone ? 0 : round(paddingPoints * unit)
     }
 
     var cornerRadius: CGFloat {
-        background.isNone ? 0 : cornerRadiusPoints * pixelScale
+        background.isNone ? 0 : cornerRadiusPoints * unit * CGFloat(composition.placement.scale)
+    }
+
+    var shadowUnit: CGFloat {
+        unit * CGFloat(composition.placement.scale)
     }
 
     var canvasSize: CGSize {
-        CGSize(width: imageSize.width + padding * 2, height: imageSize.height + padding * 2)
+        let inner = CGSize(width: imageSize.width + padding * 2, height: imageSize.height + padding * 2)
+        switch composition.aspect {
+        case .auto:
+            return inner
+        case .xCarousel:
+            return CanvasAspect.xCarouselPixels
+        default:
+            let ratio = composition.aspect.ratio ?? 1
+            let width = max(inner.width, inner.height * ratio).rounded()
+            return CGSize(width: width, height: (width / ratio).rounded())
+        }
+    }
+
+    var fitSize: CGSize {
+        guard composition.aspect == .xCarousel else { return imageSize }
+        let canvas = canvasSize
+        let available = CGSize(width: max(1, canvas.width - padding * 2), height: max(1, canvas.height - padding * 2))
+        let fit = min(available.width / max(imageSize.width, 1), available.height / max(imageSize.height, 1))
+        return CGSize(width: imageSize.width * fit, height: imageSize.height * fit)
     }
 
     var imageRect: CGRect {
-        CGRect(origin: CGPoint(x: padding, y: padding), size: imageSize)
+        let canvas = canvasSize
+        let fit = fitSize
+        let placement = composition.placement
+        let size = CGSize(width: fit.width * CGFloat(placement.scale), height: fit.height * CGFloat(placement.scale))
+        if composition.isStandard {
+            return CGRect(origin: CGPoint(x: padding, y: padding), size: size)
+        }
+        return CGRect(
+            x: canvas.width * CGFloat(placement.x) - size.width / 2,
+            y: canvas.height * CGFloat(placement.y) - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    var imageScale: CGFloat {
+        imageRect.width / max(imageSize.width, 1)
+    }
+
+    var stickerUnit: CGFloat {
+        let canvas = canvasSize
+        return sqrt(canvas.width * canvas.height)
+    }
+
+    func stickerFrame(_ sticker: Sticker, aspect: CGFloat) -> (center: CGPoint, size: CGSize) {
+        let canvas = canvasSize
+        let width = CGFloat(sticker.size) * stickerUnit
+        let height = width / max(aspect, 0.01)
+        return (CGPoint(x: canvas.width * CGFloat(sticker.x), y: canvas.height * CGFloat(sticker.y)), CGSize(width: width, height: height))
     }
 }
 
@@ -69,37 +131,103 @@ enum Renderer {
 
     static func drawBase(_ scene: Scene, in ctx: CGContext, shadowScale: CGFloat) {
         let canvasRect = CGRect(origin: .zero, size: scene.canvasSize)
-        let imageRect = scene.imageRect
-        let imagePath = CGPath(
-            roundedRect: imageRect,
-            cornerWidth: min(scene.cornerRadius, imageRect.width / 2),
-            cornerHeight: min(scene.cornerRadius, imageRect.height / 2),
+        ctx.saveGState()
+        ctx.clip(to: canvasRect)
+        drawBackdrop(scene, in: ctx, maxPixel: backgroundPixels(for: ctx, canvas: scene.canvasSize))
+        drawStickers(scene, front: false, in: ctx, maxPixel: scene.stickerMaxPixel)
+        drawScreenshot(scene, in: ctx, shadowScale: shadowScale)
+        drawStickers(scene, front: true, in: ctx, maxPixel: scene.stickerMaxPixel)
+        ctx.restoreGState()
+    }
+
+    static func backgroundPixels(for ctx: CGContext, canvas: CGSize) -> Int {
+        let transform = ctx.ctm
+        let scale = max(abs(transform.a), abs(transform.d), 0.01)
+        let needed = max(canvas.width, canvas.height) * scale
+        return needed <= 1100 ? 1024 : (needed <= 2100 ? 2048 : 3840)
+    }
+
+    static func drawBackdrop(_ scene: Scene, in ctx: CGContext, maxPixel: Int = 3840) {
+        guard !scene.background.isNone else { return }
+        let canvasRect = CGRect(origin: .zero, size: scene.canvasSize)
+        ctx.saveGState()
+        ctx.clip(to: canvasRect)
+        drawBackground(scene.background, in: canvasRect, ctx: ctx, maxPixel: maxPixel)
+        ctx.restoreGState()
+    }
+
+    static func imagePath(_ scene: Scene, rect: CGRect) -> CGPath {
+        CGPath(
+            roundedRect: rect,
+            cornerWidth: min(scene.cornerRadius, rect.width / 2),
+            cornerHeight: min(scene.cornerRadius, rect.height / 2),
             transform: nil
         )
+    }
 
+    static func drawScreenshot(_ scene: Scene, in ctx: CGContext, shadowScale: CGFloat, at rect: CGRect? = nil) {
+        let imageRect = rect ?? scene.imageRect
+        let path = imagePath(scene, rect: imageRect)
         if !scene.background.isNone {
             ctx.saveGState()
-            ctx.clip(to: canvasRect)
-            drawBackground(scene.background, in: canvasRect, ctx: ctx)
-            ctx.restoreGState()
-
-            ctx.saveGState()
-            let unit = scene.pixelScale * shadowScale
+            let unit = scene.shadowUnit * shadowScale
             ctx.setShadow(
                 offset: CGSize(width: 0, height: -8 * unit),
                 blur: 32 * unit,
                 color: NSColor.black.withAlphaComponent(0.17).cgColor
             )
-            ctx.addPath(imagePath)
+            ctx.addPath(path)
             ctx.setFillColor(NSColor.black.cgColor)
             ctx.fillPath()
             ctx.restoreGState()
         }
-
         ctx.saveGState()
-        ctx.addPath(imagePath)
+        ctx.addPath(path)
         ctx.clip()
         drawImage(scene.image, in: imageRect, ctx: ctx)
+        ctx.restoreGState()
+    }
+
+    static func shadowMargin(_ scene: Scene) -> CGFloat {
+        scene.background.isNone ? 2 : ceil(48 * scene.shadowUnit)
+    }
+
+    static func screenshotSprite(_ scene: Scene, scale: CGFloat) -> CGImage? {
+        let rect = scene.imageRect
+        let margin = shadowMargin(scene)
+        let size = CGSize(width: rect.width + margin * 2, height: rect.height + margin * 2)
+        let width = max(1, Int((size.width * scale).rounded()))
+        let height = max(1, Int((size.height * scale).rounded()))
+        guard width * height < 40_000_000, let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.translateBy(x: 0, y: CGFloat(height))
+        ctx.scaleBy(x: CGFloat(width) / size.width, y: -CGFloat(height) / size.height)
+        drawScreenshot(scene, in: ctx, shadowScale: scale, at: CGRect(origin: CGPoint(x: margin, y: margin), size: rect.size))
+        return ctx.makeImage()
+    }
+
+    static func drawStickers(_ scene: Scene, front: Bool, in ctx: CGContext, maxPixel: Int, excluding: UUID? = nil) {
+        for sticker in scene.composition.stickers where sticker.front == front && !sticker.hidden && sticker.id != excluding {
+            drawSticker(sticker, scene: scene, in: ctx, maxPixel: maxPixel)
+        }
+    }
+
+    static func drawSticker(_ sticker: Sticker, scene: Scene, in ctx: CGContext, maxPixel: Int) {
+        guard let image = StickerImages.image(sticker.file, maxPixel: maxPixel) else { return }
+        let frame = scene.stickerFrame(sticker, aspect: CGFloat(image.width) / CGFloat(max(image.height, 1)))
+        ctx.saveGState()
+        ctx.interpolationQuality = .high
+        ctx.translateBy(x: frame.center.x, y: frame.center.y)
+        ctx.rotate(by: CGFloat(sticker.rotation) * .pi / 180)
+        drawImage(image, in: CGRect(x: -frame.size.width / 2, y: -frame.size.height / 2, width: frame.size.width, height: frame.size.height), ctx: ctx)
         ctx.restoreGState()
     }
 
@@ -108,18 +236,21 @@ enum Renderer {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
         defer { NSGraphicsContext.restoreGraphicsState() }
         ctx.saveGState()
-        ctx.translateBy(x: scene.padding, y: scene.padding)
+        let imageRect = scene.imageRect
+        let imageScale = scene.imageScale
+        ctx.translateBy(x: imageRect.minX, y: imageRect.minY)
+        ctx.scaleBy(x: imageScale, y: imageScale)
         for annotation in scene.annotations {
-            drawAnnotation(annotation, scene: scene, ctx: ctx, shadowScale: shadowScale)
+            drawAnnotation(annotation, scene: scene, ctx: ctx, shadowScale: shadowScale * imageScale)
         }
         if let overlay, let id = overlay.selectedID, let selected = scene.annotations.first(where: { $0.id == id }) {
-            drawSelection(selected, scene: scene, overlay: overlay, ctx: ctx)
+            drawSelection(selected, scene: scene, overlay: SelectionOverlay(selectedID: id, viewScale: overlay.viewScale * imageScale), ctx: ctx)
         }
         ctx.restoreGState()
     }
 
-    static func drawBackground(_ background: BackgroundStyle, in rect: CGRect, ctx: CGContext) {
-        if let file = background.imageFile, let image = BackgroundImages.image(named: file) {
+    static func drawBackground(_ background: BackgroundStyle, in rect: CGRect, ctx: CGContext, maxPixel: Int = 3840) {
+        if let file = background.imageFile, let image = BackgroundImages.image(named: file, maxPixel: maxPixel) {
             let size = CGSize(width: image.width, height: image.height)
             let fill = max(rect.width / size.width, rect.height / size.height)
             let target = CGSize(width: size.width * fill, height: size.height * fill)
@@ -146,7 +277,18 @@ enum Renderer {
         return rep.representation(using: .png, properties: [:])
     }
 
-    static func renderImage(_ scene: Scene, scale: CGFloat = 1, shadowScale: CGFloat? = nil, matte: CGColor? = nil, baseOnly: Bool = false) -> CGImage? {
+    static func renderBackdrop(_ scene: Scene, scale: CGFloat) -> CGImage? {
+        renderImage(scene, scale: scale, backdropOnly: true)
+    }
+
+    static func renderImage(
+        _ scene: Scene,
+        scale: CGFloat = 1,
+        shadowScale: CGFloat? = nil,
+        matte: CGColor? = nil,
+        baseOnly: Bool = false,
+        backdropOnly: Bool = false
+    ) -> CGImage? {
         let size = scene.canvasSize
         let width = max(1, Int((size.width * scale).rounded()))
         let height = max(1, Int((size.height * scale).rounded()))
@@ -169,6 +311,10 @@ enum Renderer {
         }
         ctx.translateBy(x: 0, y: CGFloat(height))
         ctx.scaleBy(x: CGFloat(width) / size.width, y: -CGFloat(height) / size.height)
+        if backdropOnly {
+            drawBackdrop(scene, in: ctx, maxPixel: backgroundPixels(for: ctx, canvas: size))
+            return ctx.makeImage()
+        }
         drawBase(scene, in: ctx, shadowScale: shadowScale ?? scale)
         if !baseOnly {
             drawAnnotations(scene, in: ctx, shadowScale: shadowScale ?? scale, overlay: nil)

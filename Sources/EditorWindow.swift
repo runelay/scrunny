@@ -22,7 +22,6 @@ final class EditorWindow: NSWindow {
         titlebarAppearsTransparent = true
         isMovableByWindowBackground = false
         isReleasedWhenClosed = false
-        appearance = NSAppearance(named: .darkAqua)
         backgroundColor = Theme.nsWindow
         isRestorable = false
         minSize = NSSize(width: 980, height: 520)
@@ -32,6 +31,7 @@ final class EditorWindow: NSWindow {
             model: model,
             onCopy: { [weak self] in self?.copyAndClose() },
             onSave: { [weak self] in self?.save() },
+            onSlices: { [weak self] in self?.saveSlices() },
             onKeyCommand: { [weak self] event in self?.handleKey(event) ?? false },
             onCanvasCreated: { [weak self] view in
                 self?.canvas = view
@@ -166,6 +166,16 @@ final class EditorWindow: NSWindow {
             close()
         } else {
             model.showToast("Não foi possível copiar a imagem")
+        }
+    }
+
+    func saveSlices() {
+        persist()
+        if let export = model.exportSlices() {
+            NSWorkspace.shared.activateFileViewerSelecting(export.files)
+            model.showToast("\(export.files.count) fatias em \(export.folder.lastPathComponent)")
+        } else {
+            model.showToast("Não foi possível salvar as fatias")
         }
     }
 

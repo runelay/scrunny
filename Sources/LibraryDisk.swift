@@ -57,6 +57,7 @@ struct LibraryDisk {
 
     var supportDirectory: URL { root.appendingPathComponent(Self.supportName, isDirectory: true) }
     var backgroundsDirectory: URL { supportDirectory.appendingPathComponent("backgrounds", isDirectory: true) }
+    var stickersDirectory: URL { supportDirectory.appendingPathComponent("stickers", isDirectory: true) }
     var incomingDirectory: URL { supportDirectory.appendingPathComponent("incoming", isDirectory: true) }
     var settingsURL: URL { supportDirectory.appendingPathComponent("settings.json") }
     private var legacySupportDirectory: URL { root.appendingPathComponent(Migration.legacySupportName, isDirectory: true) }
@@ -65,6 +66,10 @@ struct LibraryDisk {
         let url = backgroundsDirectory.appendingPathComponent(name)
         let legacy = legacySupportDirectory.appendingPathComponent("backgrounds/\(name)")
         return !files.fileExists(atPath: url.path) && files.fileExists(atPath: legacy.path) ? legacy : url
+    }
+
+    func stickerURL(named name: String) -> URL {
+        stickersDirectory.appendingPathComponent(name)
     }
 
     private func hasMarker(_ folder: URL) -> Bool {
@@ -427,10 +432,11 @@ struct LibraryDisk {
         return previous
     }
 
-    func updateEdits(frame: FrameSettings, annotations: [Annotation], fallback: CaptureMetadata, at capture: URL) throws {
+    func updateEdits(frame: FrameSettings, annotations: [Annotation], composition: Composition?, fallback: CaptureMetadata, at capture: URL) throws {
         var metadata = readMetadata(at: capture) ?? fallback
         metadata.frame = frame
         metadata.annotations = annotations
+        metadata.composition = composition
         try writeMetadata(metadata, at: capture)
     }
 
@@ -499,6 +505,16 @@ struct LibraryDisk {
         let ext = source.pathExtension.isEmpty ? "img" : source.pathExtension.lowercased()
         let name = "\(UUID().uuidString).\(ext)"
         try files.copyItem(at: source, to: backgroundsDirectory.appendingPathComponent(name))
+        return name
+    }
+
+    func importSticker(from source: URL) throws -> String {
+        try prepare()
+        guard ImageLoading.downsampled(source, maxPixel: 64) != nil else { throw CocoaError(.fileReadCorruptFile) }
+        try files.createDirectory(at: stickersDirectory, withIntermediateDirectories: true)
+        let ext = source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased()
+        let name = "\(UUID().uuidString).\(ext)"
+        try files.copyItem(at: source, to: stickersDirectory.appendingPathComponent(name))
         return name
     }
 

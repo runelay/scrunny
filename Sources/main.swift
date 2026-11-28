@@ -11,7 +11,8 @@ MainActor.assumeIsolated {
     let application = NSApplication.shared
     let appDelegate = AppDelegate()
     application.delegate = appDelegate
-    application.setActivationPolicy(.regular)
+    application.setActivationPolicy(Presence.shared.initialPolicy)
+    AppPreferences.shared.applyAppearance()
     withExtendedLifetime(appDelegate) {
         application.run()
     }

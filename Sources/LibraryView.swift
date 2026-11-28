@@ -74,7 +74,7 @@ struct Sidebar: View {
                     .resizable()
                     .frame(width: 34, height: 34)
                     .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.1)))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.controlActive))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Scrunny")
                         .font(.system(size: 13, weight: .semibold))
@@ -99,12 +99,12 @@ struct Sidebar: View {
                     .foregroundStyle(Theme.dimText)
                     .padding(.horizontal, 5)
                     .frame(height: 16)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.07)))
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.control))
             }
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 10)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.fill))
             .padding(.bottom, 12)
             .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
 
@@ -151,7 +151,7 @@ struct Sidebar: View {
                             }
                             .background(alignment: .leading) {
                                 Rectangle()
-                                    .fill(Color.white.opacity(0.075))
+                                    .fill(Theme.hairline)
                                     .frame(width: 1)
                                     .padding(.leading, 13)
                                     .padding(.bottom, 4)
@@ -171,7 +171,6 @@ struct Sidebar: View {
         .coordinateSpace(name: "sidebar")
         .ignoresSafeArea()
         .onPreferenceChange(SidebarFramesKey.self, perform: onFrames)
-        .preferredColorScheme(.dark)
     }
 
     private func navLabel(_ title: String, symbol: String, badge: Int) -> some View {
@@ -185,10 +184,10 @@ struct Sidebar: View {
                 Text("\(badge)")
                     .font(.system(size: 9.5, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Color(hex: 0x8FB4FF))
+                    .foregroundStyle(Theme.badgeText)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 18, minHeight: 15)
-                    .background(Capsule().fill(Color(hex: 0x3B6FE0).opacity(0.28)))
+                    .background(Capsule().fill(Theme.badgeFill))
             }
         }
         .font(.system(size: 12.5, weight: .regular))
@@ -265,7 +264,7 @@ struct Sidebar: View {
                 .frame(height: height)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(isTarget ? 0.2 : (isActive ? 0.09 : 0)))
+                        .fill(isTarget ? Theme.rowTarget : (isActive ? Theme.rowActive : Color.clear))
                         .padding(.vertical, 1)
                 )
                 .scaleEffect(isTarget ? 1.02 : 1)
@@ -351,7 +350,6 @@ struct LibraryHeader: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .preferredColorScheme(.dark)
     }
 
     private func title(_ text: String) -> some View {
@@ -380,7 +378,7 @@ struct LibraryHeader: View {
         GeometryReader { proxy in
             let columns = TableColumns(width: proxy.size.width)
             ZStack(alignment: .leading) {
-                UnevenTopShape(radius: 12).fill(Color(nsColor: Theme.nsTable))
+                UnevenTopShape(radius: 12).fill(Theme.table)
                 Rectangle().fill(Theme.hairline).frame(height: 1).frame(maxHeight: .infinity, alignment: .bottom)
                 Text("Nome").offset(x: columns.name)
                 Text("App de origem").offset(x: columns.app)
@@ -410,9 +408,16 @@ struct LibraryHeader: View {
 
     private var emptyState: some View {
         VStack(spacing: 8) {
-            Image(systemName: library.items.isEmpty ? "camera.viewfinder" : "square.dashed")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(Theme.silverGradient)
+            Group {
+                if library.items.isEmpty {
+                    MarkView(size: 32)
+                } else {
+                    Image(systemName: "square.dashed")
+                        .font(.system(size: 34, weight: .light))
+                        .foregroundStyle(Theme.silverGradient)
+                }
+            }
+            .frame(height: 40)
             Text(emptyTitle)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
@@ -515,7 +520,6 @@ struct LibraryView: View {
             }
         }
         .ignoresSafeArea()
-        .preferredColorScheme(.dark)
     }
 
     private var crumbs: [(title: String, section: LibrarySection?)] {
@@ -587,11 +591,11 @@ struct LibraryView: View {
             Button("Cancelar") { library.cancelBackgroundJob() }
                 .buttonStyle(ClickableButtonStyle())
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Theme.emphasis)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(Capsule().fill(Theme.panel))
+        .background(Capsule().fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -604,12 +608,12 @@ struct LibraryView: View {
                 Button("Desfazer") { library.undoLast() }
                     .buttonStyle(ClickableButtonStyle())
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Theme.emphasis)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(Capsule().fill(Theme.panel).shadow(color: .black.opacity(0.35), radius: 6, y: 3))
+        .background(Capsule().fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -644,7 +648,7 @@ struct LibraryView: View {
             barButton("trash", "Apagar") { library.requestTrash(items, title: "Apagar seleção") }
         }
         .padding(5)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.panel).shadow(color: .black.opacity(0.35), radius: 6, y: 3))
+        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 

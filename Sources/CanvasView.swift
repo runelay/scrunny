@@ -15,7 +15,17 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     private let margin: CGFloat = 28
     private var base: CGImage?
     private var baseKey: String?
+    private var sprite: CGImage?
+    private var spriteKey: String?
     private var hoversAnnotation = false
+    private var positionDrag: CGPoint?
+    private var lastGesture = Date.distantPast
+    private var settleWork: DispatchWorkItem?
+
+    enum PositionTarget: Equatable {
+        case image
+        case sticker(UUID)
+    }
 
     init(model: EditorModel) {
         self.model = model
@@ -51,24 +61,43 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         imagePoint(fromView: convert(event.locationInWindow, from: nil))
     }
 
-    private func imagePoint(fromView point: CGPoint) -> CGPoint {
+    private func canvasPoint(fromView point: CGPoint) -> CGPoint {
         let scale = viewScale
         let origin = canvasOrigin
-        let padding = model.scene.padding
-        return CGPoint(
-            x: (point.x - origin.x) / scale - padding,
-            y: (point.y - origin.y) / scale - padding
-        )
+        return CGPoint(x: (point.x - origin.x) / scale, y: (point.y - origin.y) / scale)
+    }
+
+    private func canvasPoint(from event: NSEvent) -> CGPoint {
+        canvasPoint(fromView: convert(event.locationInWindow, from: nil))
+    }
+
+    private func imagePoint(fromView point: CGPoint) -> CGPoint {
+        let scene = model.scene
+        let rect = scene.imageRect
+        let factor = scene.imageScale
+        let canvas = canvasPoint(fromView: point)
+        return CGPoint(x: (canvas.x - rect.minX) / factor, y: (canvas.y - rect.minY) / factor)
     }
 
     private func viewPoint(fromImage point: CGPoint) -> CGPoint {
         let scale = viewScale
         let origin = canvasOrigin
-        let padding = model.scene.padding
+        let scene = model.scene
+        let rect = scene.imageRect
+        let factor = scene.imageScale
         return CGPoint(
-            x: (point.x + padding) * scale + origin.x,
-            y: (point.y + padding) * scale + origin.y
+            x: (point.x * factor + rect.minX) * scale + origin.x,
+            y: (point.y * factor + rect.minY) * scale + origin.y
         )
+    }
+
+    private var annotationTolerance: CGFloat {
+        6 / max(viewScale * model.scene.imageScale, 0.0001)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -76,17 +105,21 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         let scale = viewScale
         let origin = canvasOrigin
         let scene = model.scene
+        let canvasRect = CGRect(origin: origin, size: CGSize(width: scene.canvasSize.width * scale, height: scene.canvasSize.height * scale))
         if scene.background.isNone {
-            drawCheckerboard(in: CGRect(origin: origin, size: CGSize(width: scene.canvasSize.width * scale, height: scene.canvasSize.height * scale)), ctx: ctx)
+            drawCheckerboard(in: canvasRect, ctx: ctx)
         }
-        if let base = baseImage(scene: scene, scale: scale) {
-            let size = CGSize(width: scene.canvasSize.width * scale, height: scene.canvasSize.height * scale)
-            Renderer.drawImage(base, in: CGRect(origin: origin, size: size), ctx: ctx)
+        if let base = backdropImage(scene: scene, scale: scale) {
+            Renderer.drawImage(base, in: canvasRect, ctx: ctx)
         }
         ctx.saveGState()
+        ctx.clip(to: canvasRect)
         ctx.translateBy(x: origin.x, y: origin.y)
         ctx.scaleBy(x: scale, y: scale)
         ctx.interpolationQuality = .medium
+        Renderer.drawStickers(scene, front: false, in: ctx, maxPixel: scene.stickerMaxPixel)
+        drawScreenshot(scene: scene, scale: scale, ctx: ctx)
+        Renderer.drawStickers(scene, front: true, in: ctx, maxPixel: scene.stickerMaxPixel)
         Renderer.drawAnnotations(
             scene,
             in: ctx,
@@ -94,24 +127,195 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             overlay: SelectionOverlay(selectedID: textField == nil ? model.selectedID : nil, viewScale: scale)
         )
         ctx.restoreGState()
+        if model.tool == .position {
+            drawPositionSelection(scene: scene, scale: scale, origin: origin, ctx: ctx)
+        }
     }
 
-    private func baseImage(scene: Scene, scale: CGFloat) -> CGImage? {
+    private func backdropImage(scene: Scene, scale: CGFloat) -> CGImage? {
+        guard !scene.background.isNone else { return nil }
         let backing = window?.backingScaleFactor ?? 2
-        let key = "\(scale)|\(backing)|\(scene.background.id)|\(scene.paddingPoints)|\(scene.cornerRadiusPoints)"
+        let key = "\(scale)|\(backing)|\(scene.background.id)|\(scene.canvasSize)"
         if key != baseKey {
-            base = Renderer.renderImage(scene, scale: scale * backing, baseOnly: true)
+            base = Renderer.renderBackdrop(scene, scale: scale * backing)
             baseKey = key
         }
         return base
     }
 
+    private func drawScreenshot(scene: Scene, scale: CGFloat, ctx: CGContext) {
+        let backing = window?.backingScaleFactor ?? 2
+        let rect = scene.imageRect
+        let margin = Renderer.shadowMargin(scene)
+        let target = rect.insetBy(dx: -margin, dy: -margin)
+        let key = "\(Int(rect.width.rounded()))x\(Int(rect.height.rounded()))|\(scene.cornerRadius)|\(scene.background.isNone)|\(scale * backing)"
+        if key != spriteKey {
+            let gesturing = Date().timeIntervalSince(lastGesture) < 0.18
+            if sprite == nil || !gesturing {
+                sprite = Renderer.screenshotSprite(scene, scale: scale * backing)
+                spriteKey = sprite == nil ? nil : key
+            }
+        }
+        guard let sprite else {
+            Renderer.drawScreenshot(scene, in: ctx, shadowScale: scale)
+            return
+        }
+        Renderer.drawImage(sprite, in: target, ctx: ctx)
+    }
+
+    private func drawPositionSelection(scene: Scene, scale: CGFloat, origin: CGPoint, ctx: CGContext) {
+        var corners: [CGPoint] = []
+        if let sticker = model.selectedSticker, let frame = stickerFrame(sticker, scene: scene) {
+            let angle = CGFloat(sticker.rotation) * .pi / 180
+            let half = CGSize(width: frame.size.width / 2, height: frame.size.height / 2)
+            corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)].map { sx, sy in
+                let x = CGFloat(sx) * half.width, y = CGFloat(sy) * half.height
+                return CGPoint(
+                    x: frame.center.x + x * cos(angle) - y * sin(angle),
+                    y: frame.center.y + x * sin(angle) + y * cos(angle)
+                )
+            }
+        } else if model.positionTargetsImage {
+            let rect = scene.imageRect
+            corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
+        }
+        guard corners.count == 4 else { return }
+        let path = CGMutablePath()
+        path.addLines(between: corners.map { CGPoint(x: origin.x + $0.x * scale, y: origin.y + $0.y * scale) })
+        path.closeSubpath()
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+        ctx.setLineWidth(3)
+        ctx.strokePath()
+        ctx.addPath(path)
+        ctx.setStrokeColor(NSColor.white.cgColor)
+        ctx.setLineWidth(1.5)
+        ctx.setLineDash(phase: 0, lengths: [5, 4])
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    private func stickerFrame(_ sticker: Sticker, scene: Scene) -> (center: CGPoint, size: CGSize)? {
+        guard let image = StickerImages.image(sticker.file, maxPixel: scene.stickerMaxPixel) else { return nil }
+        return scene.stickerFrame(sticker, aspect: CGFloat(image.width) / CGFloat(max(image.height, 1)))
+    }
+
+    private func stickerContains(_ sticker: Sticker, point: CGPoint, scene: Scene) -> Bool {
+        guard let frame = stickerFrame(sticker, scene: scene) else { return false }
+        let angle = -CGFloat(sticker.rotation) * .pi / 180
+        let dx = point.x - frame.center.x, dy = point.y - frame.center.y
+        let x = dx * cos(angle) - dy * sin(angle)
+        let y = dx * sin(angle) + dy * cos(angle)
+        return abs(x) <= frame.size.width / 2 && abs(y) <= frame.size.height / 2
+    }
+
+    private func positionTarget(at point: CGPoint) -> PositionTarget? {
+        let scene = model.scene
+        let stickers = scene.composition.stickers.filter { !$0.hidden }
+        if let hit = stickers.filter(\.front).reversed().first(where: { stickerContains($0, point: point, scene: scene) }) {
+            return .sticker(hit.id)
+        }
+        if scene.imageRect.contains(point) {
+            return .image
+        }
+        if let hit = stickers.filter({ !$0.front }).reversed().first(where: { stickerContains($0, point: point, scene: scene) }) {
+            return .sticker(hit.id)
+        }
+        return nil
+    }
+
+    private var currentPositionTarget: PositionTarget {
+        if let id = model.selectedStickerID {
+            return .sticker(id)
+        }
+        return .image
+    }
+
+    private func select(_ target: PositionTarget?) {
+        switch target {
+        case .image:
+            model.selectedStickerID = nil
+            model.positionTargetsImage = true
+        case let .sticker(id):
+            model.selectedStickerID = id
+            model.positionTargetsImage = false
+        case nil:
+            model.selectedStickerID = nil
+            model.positionTargetsImage = false
+        }
+    }
+
+    private func beginGestureStep() {
+        if Date().timeIntervalSince(lastGesture) > 0.45 {
+            model.checkpoint()
+        }
+        lastGesture = Date()
+        settleWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.needsDisplay = true
+            self?.model.objectWillChange.send()
+        }
+        settleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
+    }
+
+    private func scaleTarget(by factor: CGFloat) {
+        guard factor.isFinite, factor > 0 else { return }
+        beginGestureStep()
+        switch currentPositionTarget {
+        case .image:
+            model.positionTargetsImage = true
+            model.updatePlacement { $0.scale *= Double(factor) }
+        case let .sticker(id):
+            model.updateSticker(id) { $0.size *= Double(factor) }
+        }
+        needsDisplay = true
+    }
+
+    private func rotateTarget(by degrees: CGFloat) {
+        guard case let .sticker(id) = currentPositionTarget else { return }
+        beginGestureStep()
+        model.updateSticker(id) { $0.rotation += Double(degrees) }
+        needsDisplay = true
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard model.tool == .position else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 6
+        guard delta != 0 else { return }
+        if event.modifierFlags.contains(.option) {
+            rotateTarget(by: delta * 0.5)
+        } else {
+            scaleTarget(by: exp(delta * 0.006))
+        }
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard model.tool == .position else {
+            super.magnify(with: event)
+            return
+        }
+        scaleTarget(by: 1 + event.magnification)
+    }
+
+    override func rotate(with event: NSEvent) {
+        guard model.tool == .position else {
+            super.rotate(with: event)
+            return
+        }
+        rotateTarget(by: -CGFloat(event.rotation))
+    }
+
     private func drawCheckerboard(in rect: CGRect, ctx: CGContext) {
         ctx.saveGState()
         ctx.clip(to: rect)
-        ctx.setFillColor(NSColor(white: 0.16, alpha: 1).cgColor)
+        ctx.setFillColor(Theme.nsCheckerLight.resolved(for: effectiveAppearance))
         ctx.fill(rect)
-        ctx.setFillColor(NSColor(white: 0.2, alpha: 1).cgColor)
+        ctx.setFillColor(Theme.nsCheckerDark.resolved(for: effectiveAppearance))
         let size: CGFloat = 10
         var y = rect.minY
         var row = 0
@@ -130,6 +334,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     private var currentCursor: NSCursor {
         switch model.tool {
         case .select: return movingID != nil ? .closedHand : (hoversAnnotation ? .openHand : .arrow)
+        case .position: return positionDrag != nil ? .closedHand : (hoversAnnotation ? .openHand : .arrow)
         case .text: return .iBeam
         default: return .crosshair
         }
@@ -146,12 +351,14 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard model.tool == .select, textField == nil else { return }
+        guard model.tool == .select || model.tool == .position, textField == nil else { return }
         updateHover(with: event)
     }
 
     private func updateHover(with event: NSEvent) {
-        let hovers = model.topAnnotation(at: imagePoint(from: event), tolerance: 6 / viewScale) != nil
+        let hovers = model.tool == .position
+            ? positionTarget(at: canvasPoint(from: event)) != nil
+            : model.topAnnotation(at: imagePoint(from: event), tolerance: annotationTolerance) != nil
         guard hovers != hoversAnnotation else { return }
         hoversAnnotation = hovers
         refreshCursor()
@@ -169,9 +376,28 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         }
         window?.makeFirstResponder(self)
         let point = imagePoint(from: event)
-        let tolerance = 6 / viewScale
+        let tolerance = annotationTolerance
 
         switch model.tool {
+        case .position:
+            let location = canvasPoint(from: event)
+            let target = positionTarget(at: location)
+            select(target)
+            if event.clickCount == 2 {
+                switch target {
+                case .image: model.resetPlacement()
+                case .sticker: model.editSticker { $0.rotation = 0 }
+                case nil: break
+                }
+                needsDisplay = true
+                return
+            }
+            if target != nil {
+                positionDrag = location
+                didCheckpointMove = false
+                hoversAnnotation = true
+                refreshCursor()
+            }
         case .select:
             if let hit = model.topAnnotation(at: point, tolerance: tolerance) {
                 model.selectedID = hit.id
@@ -209,6 +435,25 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let start = positionDrag {
+            let location = canvasPoint(from: event)
+            let canvas = model.scene.canvasSize
+            let dx = Double((location.x - start.x) / max(canvas.width, 1))
+            let dy = Double((location.y - start.y) / max(canvas.height, 1))
+            guard dx != 0 || dy != 0 else { return }
+            if !didCheckpointMove {
+                model.checkpoint()
+                didCheckpointMove = true
+            }
+            if let id = model.selectedStickerID {
+                model.updateSticker(id) { $0.x += dx; $0.y += dy }
+            } else {
+                model.updatePlacement { $0.x += dx; $0.y += dy }
+            }
+            positionDrag = location
+            needsDisplay = true
+            return
+        }
         let point = imagePoint(from: event)
         if let movingID, let origin = dragOrigin, let current = model.annotations.first(where: { $0.id == movingID }) {
             let dx = point.x - origin.x
@@ -239,7 +484,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
-        let wasMoving = movingID != nil
+        let wasMoving = movingID != nil || positionDrag != nil
+        if positionDrag != nil, didCheckpointMove {
+            model.objectWillChange.send()
+        }
+        positionDrag = nil
         movingID = nil
         dragOrigin = nil
         if wasMoving {
@@ -298,13 +547,13 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         field.drawsBackground = false
         field.focusRingType = .none
         field.textColor = color
-        field.font = NSFont.systemFont(ofSize: fontSize * scale, weight: .bold)
+        field.font = NSFont.systemFont(ofSize: fontSize * scale * model.scene.imageScale, weight: .bold)
         field.placeholderString = "Digite aqui"
         field.delegate = self
         field.cell?.wraps = false
         field.cell?.isScrollable = true
         let location = viewPoint(fromImage: origin)
-        let height = ceil(fontSize * scale * 1.3)
+        let height = ceil(fontSize * scale * model.scene.imageScale * 1.3)
         field.frame = NSRect(x: location.x - 2, y: location.y, width: max(160, field.intrinsicContentSize.width + 20), height: height)
         addSubview(field)
         textField = field

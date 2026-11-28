@@ -110,7 +110,7 @@ enum SystemChecks {
     }
 
     @MainActor
-    static func relaunch() {
+    static func relaunch(at bundle: URL = Bundle.main.bundleURL) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [
@@ -118,7 +118,7 @@ enum SystemChecks {
             "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.1; done; /usr/bin/open \"$2\"",
             "scrunny-relaunch",
             String(ProcessInfo.processInfo.processIdentifier),
-            Bundle.main.bundlePath
+            bundle.path
         ]
         do {
             try process.run()

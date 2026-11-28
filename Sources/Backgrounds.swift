@@ -15,6 +15,21 @@ struct BackgroundStyle: Identifiable, Equatable, Codable {
         self.imageFile = imageFile
     }
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let file = try container.decodeIfPresent(String.self, forKey: .imageFile)
+        guard file?.hasPrefix(BackgroundStyle.retiredPrefix) != true else {
+            self = FrameSettings.fallback.background
+            return
+        }
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        hexColors = try container.decode([UInt32].self, forKey: .hexColors)
+        imageFile = file
+    }
+
+    static let retiredPrefix = "scene:"
+
     var isNone: Bool { hexColors.isEmpty && imageFile == nil }
     var isCustom: Bool { id.hasPrefix("custom-") }
 
@@ -93,6 +108,7 @@ enum BackgroundImages {
 
     static func image(named file: String, maxPixel: Int = 3840) -> CGImage? {
         let name = (file as NSString).lastPathComponent
+        guard !file.hasPrefix(BackgroundStyle.retiredPrefix) else { return nil }
         let url = LibraryDisk.standard.backgroundURL(named: name)
         let key = "\(url.path)|\(maxPixel)" as NSString
         if let box = cache.object(forKey: key) {

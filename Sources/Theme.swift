@@ -1,26 +1,68 @@
 import AppKit
 import SwiftUI
 
+extension NSColor {
+    static func adaptive(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        }
+    }
+
+    static func adaptive(light: UInt32, dark: UInt32) -> NSColor {
+        adaptive(light: BackgroundStyle.rgb(light), dark: BackgroundStyle.rgb(dark))
+    }
+
+    static func ink(light: Double, dark: Double) -> NSColor {
+        adaptive(light: NSColor(white: 0, alpha: light), dark: NSColor(white: 1, alpha: dark))
+    }
+
+    func resolved(for appearance: NSAppearance) -> CGColor {
+        var color = cgColor
+        appearance.performAsCurrentDrawingAppearance { color = self.cgColor }
+        return color
+    }
+}
+
 enum Theme {
-    static let nsWindow = BackgroundStyle.rgb(0x0C0D0F)
-    static let nsSilver = BackgroundStyle.rgb(0x9AA1AE)
-    static let nsCell = BackgroundStyle.rgb(0x1E2023)
-    static let nsCellSelected = BackgroundStyle.rgb(0x3A3F48)
+    static let nsWindow = NSColor.adaptive(light: 0xF5F5F7, dark: 0x0C0D0F)
+    static let nsSilver = NSColor.adaptive(light: 0x5A606B, dark: 0x9AA1AE)
+    static let nsCell = NSColor.adaptive(light: 0xF2F2F5, dark: 0x1E2023)
+    static let nsCellSelected = NSColor.adaptive(light: 0xDCDFE5, dark: 0x3A3F48)
+    static let nsTable = NSColor.adaptive(light: 0xF4F4F6, dark: 0x1E2023)
+    static let nsPrimaryText = NSColor.adaptive(light: BackgroundStyle.rgb(0x1D1D1F), dark: NSColor(white: 1, alpha: 0.92))
+    static let nsHairline = NSColor.ink(light: 0.07, dark: 0.055)
+    static let nsSelection = NSColor.ink(light: 0.07, dark: 0.1)
+    static let nsControl = NSColor.ink(light: 0.05, dark: 0.06)
+    static let nsCheckerLight = NSColor.adaptive(light: NSColor(white: 0.94, alpha: 1), dark: NSColor(white: 0.16, alpha: 1))
+    static let nsCheckerDark = NSColor.adaptive(light: NSColor(white: 0.87, alpha: 1), dark: NSColor(white: 0.2, alpha: 1))
 
     static let window = Color(nsColor: nsWindow)
-    static let canvas = Color(nsColor: BackgroundStyle.rgb(0x08090A))
-    static let panel = Color(nsColor: BackgroundStyle.rgb(0x22252A))
+    static let canvas = Color(nsColor: .adaptive(light: 0xE8E8EC, dark: 0x08090A))
+    static let panel = Color(nsColor: .adaptive(light: 0xFFFFFF, dark: 0x22252A))
     static let silver = Color(nsColor: nsSilver)
-    static let control = Color.white.opacity(0.06)
-    static let controlActive = Color.white.opacity(0.16)
-    static let primaryText = Color.white.opacity(0.92)
+    static let control = Color(nsColor: nsControl)
+    static let controlActive = Color(nsColor: .ink(light: 0.1, dark: 0.16))
+    static let primaryText = Color(nsColor: nsPrimaryText)
     static let secondaryText = silver
-    static let dimText = Color.white.opacity(0.38)
-    static let sidebar = Color(nsColor: BackgroundStyle.rgb(0x131416))
-    static let content = Color(nsColor: BackgroundStyle.rgb(0x181A1D))
-    static let hairline = Color.white.opacity(0.055)
-    static let nsTable = BackgroundStyle.rgb(0x1E2023)
-    static let silverGradient = LinearGradient(colors: [.white, silver], startPoint: .top, endPoint: .bottom)
+    static let dimText = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x6A6D75), dark: NSColor(white: 1, alpha: 0.5)))
+    static let sidebar = Color(nsColor: .adaptive(light: 0xF5F5F7, dark: 0x131416))
+    static let content = Color(nsColor: .adaptive(light: 0xFFFFFF, dark: 0x181A1D))
+    static let hairline = Color(nsColor: nsHairline)
+    static let table = Color(nsColor: nsTable)
+    static let fill = Color(nsColor: .ink(light: 0.04, dark: 0.05))
+    static let rowActive = Color(nsColor: .ink(light: 0.065, dark: 0.09))
+    static let rowTarget = Color(nsColor: .ink(light: 0.12, dark: 0.2))
+    static let hover = Color(nsColor: .ink(light: 0.04, dark: 0.055))
+    static let ring = Color(nsColor: .ink(light: 0.22, dark: 0.32))
+    static let emphasis = Color(nsColor: .adaptive(light: .black, dark: .white))
+    static let scrim = Color(nsColor: .adaptive(light: NSColor(white: 0, alpha: 0.22), dark: NSColor(white: 0, alpha: 0.55)))
+    static let shadow = Color(nsColor: .adaptive(light: NSColor(white: 0, alpha: 0.14), dark: NSColor(white: 0, alpha: 0.4)))
+    static let floating = Color(nsColor: .adaptive(light: NSColor(white: 1, alpha: 0.94), dark: NSColor(white: 0, alpha: 0.72)))
+    static let badgeText = Color(nsColor: .adaptive(light: 0x1F56C8, dark: 0x8FB4FF))
+    static let badgeFill = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.13), dark: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.28)))
+    static let silverTop = Color(nsColor: .adaptive(light: 0x4D535D, dark: 0xFFFFFF))
+    static let silverBottom = Color(nsColor: .adaptive(light: 0x2A2D33, dark: 0x9AA1AE))
+    static let silverGradient = LinearGradient(colors: [silverTop, silverBottom], startPoint: .top, endPoint: .bottom)
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.84)
 }
 

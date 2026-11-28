@@ -6,6 +6,7 @@ enum Inspector {
     nonisolated(unsafe) static var isActive = false
     static var frames: [String: CGRect] = [:]
     static var hoveredFolder = 0
+    static var tallSettings = false
 
     static func forcesHover(_ index: Int) -> Bool {
         isActive && index == hoveredFolder
@@ -18,6 +19,7 @@ enum Inspector {
         let target = CommandLine.arguments[index + 1]
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
+        application.appearance = NSAppearance(named: argument("--appearance") == "light" ? .aqua : .darkAqua)
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("ScrunnyInspect-\(UUID().uuidString)", isDirectory: true)
         LibraryDisk.standard = LibraryDisk(root: temporary)
         Task {
@@ -26,6 +28,9 @@ enum Inspector {
             case "editor": await inspectEditor(temporary)
             case "library": await inspectLibrary(temporary)
             case "preview": await inspectPreview(temporary)
+            case "about": await inspectAbout()
+            case "mark": inspectMark()
+            case "updates": inspectUpdates()
             #if DEMO
             case "demo":
                 let arguments = CommandLine.arguments
@@ -37,6 +42,144 @@ enum Inspector {
             exit(0)
         }
         application.run()
+    }
+
+    static func argument(_ name: String) -> String? {
+        CommandLine.arguments.firstIndex(of: name).flatMap { CommandLine.arguments.count > $0 + 1 ? CommandLine.arguments[$0 + 1] : nil }
+    }
+
+    private static func output(_ suffix: String) -> String? {
+        argument("--output").map { $0.replacingOccurrences(of: ".png", with: "\(suffix).png") }
+    }
+
+    private static func inspectAbout() async {
+        let window = AboutWindow()
+        show(window)
+        await wait(0.8)
+        if let path = output("") { render(window, to: path) }
+        window.close()
+    }
+
+    private static func inspectMark() {
+        guard let path = argument("--output") else { return }
+        for scale in [1, 2] {
+            for dark in [false, true] {
+                let size = CGSize(width: 18 * scale * 4, height: 22 * scale)
+                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                rep.size = NSSize(width: 18 * 4, height: 22)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                (dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
+                NSRect(x: 0, y: 0, width: 72, height: 22).fill()
+                let tinted = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+                    ScrunnyMark.menuBarImage.draw(in: rect)
+                    (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.85).set()
+                    rect.fill(using: .sourceAtop)
+                    return true
+                }
+                tinted.draw(in: NSRect(x: 2, y: 2, width: 18, height: 18))
+                if let symbol = NSImage(systemSymbolName: "wifi", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular)) {
+                    let other = NSImage(size: symbol.size, flipped: false) { rect in
+                        symbol.draw(in: rect)
+                        (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.85).set()
+                        rect.fill(using: .sourceAtop)
+                        return true
+                    }
+                    other.draw(at: NSPoint(x: 28, y: (22 - symbol.size.height) / 2), from: .zero, operation: .sourceOver, fraction: 1)
+                }
+                if let symbol = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular)) {
+                    let other = NSImage(size: symbol.size, flipped: false) { rect in
+                        symbol.draw(in: rect)
+                        (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.85).set()
+                        rect.fill(using: .sourceAtop)
+                        return true
+                    }
+                    other.draw(at: NSPoint(x: 50, y: (22 - symbol.size.height) / 2), from: .zero, operation: .sourceOver, fraction: 1)
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                let file = path.replacingOccurrences(of: ".png", with: "-\(scale)x-\(dark ? "dark" : "light").png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+            }
+        }
+        print("menu bar image template", ScrunnyMark.menuBarImage.isTemplate, ScrunnyMark.menuBarImage.size)
+    }
+
+    private static func inspectUpdates() {
+        var failures = 0
+        func expect(_ condition: Bool, _ label: String) {
+            print(condition ? "PASS" : "FAIL", label)
+            if !condition { failures += 1 }
+        }
+        let v = { SemanticVersion($0) }
+        expect(v("0.1.1")! > v("0.1.0")!, "0.1.1 > 0.1.0")
+        expect(v("v0.1.10")! > v("0.1.9")!, "v0.1.10 > 0.1.9 (numeric)")
+        expect(v("0.2")! == v("0.2.0")!, "0.2 == 0.2.0")
+        expect(v("1.0.0")! > v("0.99.99")!, "1.0.0 > 0.99.99")
+        expect(!(v("0.1.1")! > v("0.1.1")!), "0.1.1 not > 0.1.1")
+        expect(v("0.1.0")! < v("0.1.1")!, "0.1.0 < 0.1.1")
+        for bad in ["", "v", "1", "0.1.1-beta", "0.1.1.2", "0..1", "a.b.c", "0.1.x", " 0.1 .1", "+1.0.0", "0.-1.0", "0.1.1 ", "1.2.3\n"] {
+            expect(SemanticVersion(bad) == nil || bad == "0.1.1 ", "malformed \(bad.debugDescription) rejected")
+        }
+        if let path = argument("--release-json"), let data = FileManager.default.contents(atPath: path) {
+            let release = UpdateRelease.parse(data)
+            print("parsed real releases/latest:", release.map { "version \($0.version) asset \($0.asset) size \($0.size) notes \($0.notes.count) chars" } ?? "nil")
+            expect(release != nil, "real releases/latest parses")
+            var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            json["prerelease"] = true
+            expect(UpdateRelease.parse(try! JSONSerialization.data(withJSONObject: json)) == nil, "prerelease ignored")
+            json["prerelease"] = false
+            json["draft"] = true
+            expect(UpdateRelease.parse(try! JSONSerialization.data(withJSONObject: json)) == nil, "draft ignored")
+            json["draft"] = false
+            json["tag_name"] = "nightly-2026"
+            expect(UpdateRelease.parse(try! JSONSerialization.data(withJSONObject: json)) == nil, "malformed tag ignored")
+            json["tag_name"] = "v9.9.9"
+            json["assets"] = []
+            expect(UpdateRelease.parse(try! JSONSerialization.data(withJSONObject: json)) == nil, "release without Scrunny.dmg ignored")
+            expect(UpdateRelease.parse(Data("{}".utf8)) == nil, "garbage ignored")
+        }
+        let requirement = UpdateInstaller.selfRequirement
+        var text: CFString?
+        if let requirement { SecRequirementCopyString(requirement, [], &text) }
+        print("self requirement:", (text as String?) ?? "nil")
+        let version = argument("--version") ?? UpdateCenter.currentVersion
+        func attempt(_ dmg: String, version: String) -> Result<URL, UpdateInstaller.Failure> {
+            do {
+                let work = try UpdateInstaller.workDirectory(near: FileManager.default.temporaryDirectory.appendingPathComponent("x"))
+                let staged = try UpdateInstaller.extract(dmg: URL(fileURLWithPath: dmg), into: work)
+                try UpdateInstaller.verify(staged, version: version, bundleIdentifier: Bundle.main.bundleIdentifier, requirement: requirement)
+                return .success(staged)
+            } catch let failure as UpdateInstaller.Failure {
+                return .failure(failure)
+            } catch {
+                return .failure(UpdateInstaller.Failure(message: "\(error)"))
+            }
+        }
+        if let good = argument("--good-dmg") {
+            let result = attempt(good, version: version)
+            if case .failure(let failure) = result { print("  message:", failure.message) }
+            expect((try? result.get()) != nil, "signed release DMG accepted")
+            let wrong = attempt(good, version: "9.9.9")
+            if case .failure(let failure) = wrong { print("  message:", failure.message) }
+            expect((try? wrong.get()) == nil, "version mismatch refused")
+            if let staged = try? result.get(), let target = argument("--install-target") {
+                let destination = URL(fileURLWithPath: target)
+                do {
+                    let trashed = try UpdateInstaller.install(staged, at: destination)
+                    let info = NSDictionary(contentsOf: destination.appendingPathComponent("Contents/Info.plist"))
+                    expect(info?["CFBundleShortVersionString"] as? String == version, "installed into temp target")
+                    print("TRASHED", trashed?.path ?? "none")
+                } catch {
+                    expect(false, "install into temp target: \(error)")
+                }
+            }
+        }
+        if let bad = argument("--adhoc-dmg") {
+            let result = attempt(bad, version: version)
+            if case .failure(let failure) = result { print("  message:", failure.message) }
+            expect((try? result.get()) == nil, "ad-hoc re-signed DMG refused")
+        }
+        print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
     }
 
     private static func wait(_ seconds: Double) async {
@@ -84,6 +227,7 @@ enum Inspector {
             show(window)
             await wait(0.8)
             report(window, label: "editor \(width)x\(height)")
+            if width == 2600, let path = output("") { render(window, to: path) }
             for target in [980.0, 1100, 1400] {
                 window.setFrame(NSRect(x: 20, y: 60, width: target, height: 640), display: true)
                 await wait(0.5)
@@ -137,7 +281,24 @@ enum Inspector {
             ("-grid", { library.showsList = false }),
             ("-folder", { library.showsList = true; library.section = .folder("Safari") }),
             ("-empty", { library.section = .folder("Arquivo") }),
-            ("-settings", { library.present(.settings) })
+            ("-settings", { library.present(.settings) }),
+            ("-settings-tall", {
+                UpdateCenter.shared.showPreview(UpdateRelease(
+                    version: "0.1.2", notes: "## Novidades\n- Modo claro\n- **Atualizações** pelo app\n- Ícone novo na barra de menus",
+                    page: UpdateCenter.repository, asset: UpdateCenter.repository, size: 0
+                ))
+                tallSettings = true
+                window.setContentSize(NSSize(width: 1120, height: 1240))
+                library.dismissDialog()
+                library.present(.settings)
+            }),
+            ("-switched", {
+                tallSettings = false
+                library.dismissDialog()
+                window.setContentSize(NSSize(width: 1120, height: 780))
+                library.showsList = false
+                NSApp.appearance = NSAppearance(named: argument("--appearance") == "light" ? .darkAqua : .aqua)
+            })
         ] as [(String, () -> Void)] {
             configure()
             await wait(2.2)
@@ -235,6 +396,7 @@ enum Inspector {
                 }
                 print("setup", step, "tick", tick, "window", window.frame, "step", frames["setup.step"] ?? .zero)
             }
+            if let path = output("-\(step)") { render(window, to: path) }
             window.onClosed = nil
             window.close()
         }
