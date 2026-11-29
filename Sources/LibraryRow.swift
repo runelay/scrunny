@@ -11,6 +11,7 @@ final class CaptureRowView: NSView {
     private let app = NSTextField(labelWithString: "")
     private let size = NSTextField(labelWithString: "")
     private let date = NSTextField(labelWithString: "")
+    private let cloud = CloudBadgeView(overlay: false)
     private var isLast = false
     private var isSelected = false
 
@@ -34,6 +35,7 @@ final class CaptureRowView: NSView {
             addSubview(label)
         }
         addSubview(icon)
+        addSubview(cloud)
         updateColors()
     }
 
@@ -68,9 +70,15 @@ final class CaptureRowView: NSView {
         name.stringValue = item.name
         app.stringValue = item.appName ?? "—"
         icon.image = item.appBundleID.flatMap(AppIcons.icon)
-        size.stringValue = Format.bytes(item.bytes)
+        size.stringValue = item.duration.map { "\(Format.duration($0)) · \(Format.bytes(item.bytes))" } ?? Format.bytes(item.bytes)
         date.stringValue = Format.date(item.createdAt)
         setAccessibilityLabel("\(item.name), \(app.stringValue), \(size.stringValue), \(date.stringValue)")
+        needsLayout = true
+    }
+
+    func setCloud(_ badge: CloudBadge?) {
+        guard cloud.badge != badge else { return }
+        cloud.badge = badge
         needsLayout = true
     }
 
@@ -108,7 +116,10 @@ final class CaptureRowView: NSView {
         preview.frame = CGRect(x: columns.thumbnail, y: (bounds.height - 32) / 2, width: 48, height: 32)
         CATransaction.commit()
         let y = (bounds.height - 17) / 2
-        name.frame = NSRect(x: columns.name - 2, y: y, width: columns.app - columns.name - 16, height: 17)
+        let cloudWidth = cloud.isHidden ? 0 : cloud.fittingWidth
+        let nameWidth = columns.app - columns.name - 16 - (cloudWidth > 0 ? cloudWidth + 6 : 0)
+        name.frame = NSRect(x: columns.name - 2, y: y, width: max(0, min(nameWidth, ceil(name.intrinsicContentSize.width) + 4)), height: 17)
+        cloud.frame = NSRect(x: name.frame.maxX + 4, y: (bounds.height - 16) / 2, width: cloudWidth, height: 16)
         icon.isHidden = icon.image == nil
         icon.frame = NSRect(x: columns.app, y: (bounds.height - 18) / 2, width: 18, height: 18)
         let appX = columns.app + (icon.image == nil ? -2 : 24)
@@ -136,6 +147,7 @@ final class CaptureRow: NSCollectionViewItem {
 
     func configure(_ item: CaptureItem, isLast: Bool, defaultFrame: FrameSettings) {
         row.configure(item, isLast: isLast)
+        row.setCloud(Cloud.shared.badge(for: item))
         row.setSelected(isSelected)
         guard key != item.thumbnailKey else { return }
         key = item.thumbnailKey

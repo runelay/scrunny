@@ -51,6 +51,8 @@ final class CaptureCellView: NSView {
     private let preview = CALayer()
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
+    private let badge = NSTextField(labelWithString: "")
+    private let cloud = CloudBadgeView(overlay: true)
     private var imageSize = CGSize.zero
     private var isSelected = false
 
@@ -71,8 +73,18 @@ final class CaptureCellView: NSView {
         detail.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         detail.textColor = Theme.nsSilver
         detail.alignment = .right
+        badge.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
+        badge.textColor = .white
+        badge.alignment = .center
+        badge.wantsLayer = true
+        badge.layer?.backgroundColor = NSColor(white: 0, alpha: 0.62).cgColor
+        badge.layer?.cornerRadius = 5
+        badge.layer?.cornerCurve = .continuous
+        badge.isHidden = true
         addSubview(title)
         addSubview(detail)
+        addSubview(badge)
+        addSubview(cloud)
         updateColors()
     }
 
@@ -98,10 +110,18 @@ final class CaptureCellView: NSView {
         addCursorRect(bounds, cursor: .pointingHand)
     }
 
-    func setTexts(title: String, detail: String) {
+    func setTexts(title: String, detail: String, duration: String? = nil) {
         self.title.stringValue = title
         self.detail.stringValue = detail
-        setAccessibilityLabel("\(title), \(detail)")
+        badge.stringValue = duration.map { "▶ \($0)" } ?? ""
+        badge.isHidden = duration == nil
+        setAccessibilityLabel([duration, title, detail].compactMap { $0 }.joined(separator: ", "))
+        needsLayout = true
+    }
+
+    func setCloud(_ badge: CloudBadge?) {
+        guard cloud.badge != badge else { return }
+        cloud.badge = badge
         needsLayout = true
     }
 
@@ -133,6 +153,14 @@ final class CaptureCellView: NSView {
             preview.frame = area
         }
         CATransaction.commit()
+        if !badge.isHidden {
+            let width = ceil(badge.intrinsicContentSize.width) + 10
+            badge.frame = NSRect(x: preview.frame.maxX - width - 6, y: preview.frame.maxY - 22, width: width, height: 16)
+        }
+        if !cloud.isHidden {
+            let width = cloud.fittingWidth
+            cloud.frame = NSRect(x: preview.frame.maxX - width - 6, y: preview.frame.minY + 6, width: width, height: 16)
+        }
         let detailWidth = min(ceil(detail.intrinsicContentSize.width) + 4, 84)
         let y = bounds.height - 27
         detail.frame = NSRect(x: bounds.width - 12 - detailWidth, y: y, width: detailWidth, height: 16)
@@ -158,8 +186,9 @@ final class CaptureCell: NSCollectionViewItem {
     }
 
     func configure(_ item: CaptureItem, defaultFrame: FrameSettings) {
-        cell.setTexts(title: Format.date(item.createdAt), detail: Format.bytes(item.bytes))
+        cell.setTexts(title: Format.date(item.createdAt), detail: Format.bytes(item.bytes), duration: item.duration.map(Format.duration))
         cell.toolTip = item.name
+        cell.setCloud(Cloud.shared.badge(for: item))
         cell.setSelected(isSelected)
         guard key != item.thumbnailKey else { return }
         let samePath = path == item.id
@@ -297,6 +326,17 @@ final class GridCollectionView: NSCollectionView {
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.copy"), symbol: "doc.on.doc") { library.copy(items) })
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.save_desktop"), symbol: "square.and.arrow.down") { library.saveToDesktop(items) })
         menu.addItem(.separator())
+        let cloud = Cloud.shared
+        menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.copy_link"), symbol: "link") { cloud.copyLinks(items) })
+        if items.count == 1, let item = items.first, let link = cloud.link(of: item) {
+            let anchor = self.item(at: hit)?.view ?? self
+            menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.open_link"), symbol: "safari") { cloud.open(link) })
+            menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.link_settings"), symbol: "slider.horizontal.3") {
+                CloudLinkPopover.show(capture: item.url, link: link, relativeTo: anchor)
+            })
+            menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.remove"), symbol: "icloud.slash") { cloud.remove(item) })
+        }
+        menu.addItem(.separator())
         let move = NSMenuItem(title: L10n.tr("library.action.move_to"), action: nil, keyEquivalent: "")
         move.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
         let moveMenu = NSMenu()
@@ -318,6 +358,7 @@ final class GridCollectionView: NSCollectionView {
 
 struct LibraryGrid: NSViewRepresentable {
     @ObservedObject var library: Library
+    @ObservedObject private var cloud = Cloud.shared
     let onCreated: (NSView) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -372,6 +413,7 @@ struct LibraryGrid: NSViewRepresentable {
         private var isApplying = false
         private var showsList = false
         private var headerHeight: CGFloat = 0
+        private var cloudStamp = 0
 
         init(library: Library) {
             self.library = library
@@ -436,7 +478,10 @@ struct LibraryGrid: NSViewRepresentable {
                     isApplying = false
                 }
                 reconfigureVisible()
+            } else if Cloud.shared.stamp != cloudStamp {
+                reconfigureVisible()
             }
+            cloudStamp = Cloud.shared.stamp
             syncSelection()
         }
 

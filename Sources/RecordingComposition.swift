@@ -1,0 +1,271 @@
+import AVFoundation
+import AppKit
+import CoreImage
+
+enum VideoFiles {
+    private final class Box: @unchecked Sendable {
+        var image: CGImage?
+    }
+
+    static func firstFrame(_ url: URL, maxPixel: CGFloat) -> CGImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        generator.generateCGImageAsynchronously(for: .zero) { image, _, _ in
+            box.image = image
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 10) == .success else {
+            generator.cancelAllCGImageGeneration()
+            return nil
+        }
+        return box.image
+    }
+
+    static func duration(_ url: URL) async -> Double? {
+        guard let time = try? await AVURLAsset(url: url).load(.duration), time.isNumeric else { return nil }
+        return time.seconds
+    }
+}
+
+enum RecordingMediaError: LocalizedError {
+    case missingVideo
+    case renderFailed
+    case exportFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .missingVideo: return L10n.tr("video.error.missing")
+        case .renderFailed, .exportFailed: return L10n.tr("video.error.export")
+        }
+    }
+}
+
+struct RecordingMedia: @unchecked Sendable {
+    struct Source {
+        let asset: AVURLAsset
+        let track: AVAssetTrack
+        let range: CMTimeRange
+    }
+
+    let screen: Source
+    let audio: [Source]
+    let webcam: Source?
+    let webcamOffset: Double
+    let videoSize: CGSize
+    let duration: Double
+    let events: RecordingEventsFile?
+    let pixelScale: Double
+
+    static func load(bundle: URL, fallbackScale: Double) async throws -> RecordingMedia {
+        let asset = AVURLAsset(url: LibraryDisk.video(in: bundle))
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw RecordingMediaError.missingVideo }
+        let (size, range) = try await track.load(.naturalSize, .timeRange)
+        guard size.width > 1, size.height > 1, range.duration.seconds > 0 else { throw RecordingMediaError.missingVideo }
+        var audio: [Source] = []
+        for source in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] {
+            if let range = try? await source.load(.timeRange), range.duration.seconds > 0 {
+                audio.append(Source(asset: asset, track: source, range: range))
+            }
+        }
+        let events = (try? Data(contentsOf: LibraryDisk.events(in: bundle))).flatMap { try? JSONDecoder().decode(RecordingEventsFile.self, from: $0) }
+        var webcam: Source?
+        let webcamURL = LibraryDisk.webcam(in: bundle)
+        if FileManager.default.fileExists(atPath: webcamURL.path) {
+            let webcamAsset = AVURLAsset(url: webcamURL)
+            if let webcamTrack = try? await webcamAsset.loadTracks(withMediaType: .video).first,
+               let webcamRange = try? await webcamTrack.load(.timeRange), webcamRange.duration.seconds > 0 {
+                webcam = Source(asset: webcamAsset, track: webcamTrack, range: webcamRange)
+            }
+        }
+        var offset = 0.0
+        if let events, let start = events.webcamStartHostTime {
+            offset = start - (events.firstFrameHostTime ?? events.recordingStartHostTime ?? events.logStartHostTime)
+        }
+        let scale = events?.pixelScale ?? fallbackScale
+        return RecordingMedia(
+            screen: Source(asset: asset, track: track, range: range),
+            audio: audio,
+            webcam: webcam,
+            webcamOffset: offset.isFinite ? offset : 0,
+            videoSize: size,
+            duration: range.duration.seconds,
+            events: events,
+            pixelScale: scale.isFinite ? min(max(scale, 1), 4) : 2
+        )
+    }
+}
+
+final class RecordingComposition: @unchecked Sendable {
+    let asset: AVMutableComposition
+    let screenID: CMPersistentTrackID
+    let webcamID: CMPersistentTrackID?
+    let duration: CMTime
+
+    init(media: RecordingMedia, timeMap: TimeMap) throws {
+        let composition = AVMutableComposition()
+        guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw RecordingMediaError.missingVideo
+        }
+        let audio = media.audio.compactMap { source in
+            composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid).map { ($0, source) }
+        }
+        let webcam = media.webcam == nil ? nil : composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+        let screen = media.screen
+        let webcamShift = Self.time(media.webcamOffset)
+        var cursor = CMTime.zero
+        var webcamFilled = false
+        var audioFilled = Set<CMPersistentTrackID>()
+        for piece in timeMap.pieces {
+            let wanted = CMTimeRange(start: screen.range.start + Self.time(piece.start), duration: Self.time(piece.end - piece.start))
+            let range = wanted.intersection(screen.range)
+            guard range.duration > Self.time(1.0 / 240) else { continue }
+            try video.insertTimeRange(range, of: screen.track, at: cursor)
+            for (track, source) in audio {
+                let part = range.intersection(source.range)
+                guard part.duration > Self.time(1.0 / 240) else { continue }
+                if (try? track.insertTimeRange(part, of: source.track, at: cursor + (part.start - range.start))) != nil {
+                    audioFilled.insert(track.trackID)
+                }
+            }
+            if let webcam, let source = media.webcam {
+                let shifted = CMTimeRange(start: range.start - screen.range.start - webcamShift + source.range.start, duration: range.duration)
+                let part = shifted.intersection(source.range)
+                if part.duration > Self.time(1.0 / 30),
+                   (try? webcam.insertTimeRange(part, of: source.track, at: cursor + (part.start - shifted.start))) != nil {
+                    webcamFilled = true
+                }
+            }
+            if abs(piece.rate - 1) > 0.001 {
+                let scaled = Self.time(range.duration.seconds / piece.rate)
+                composition.scaleTimeRange(CMTimeRange(start: cursor, duration: range.duration), toDuration: scaled)
+                cursor = cursor + scaled
+            } else {
+                cursor = cursor + range.duration
+            }
+        }
+        guard cursor > .zero else { throw RecordingMediaError.missingVideo }
+        for (track, _) in audio where !audioFilled.contains(track.trackID) {
+            composition.removeTrack(track)
+        }
+        if let webcam, !webcamFilled {
+            composition.removeTrack(webcam)
+        }
+        asset = composition
+        screenID = video.trackID
+        webcamID = webcamFilled ? webcam?.trackID : nil
+        duration = cursor
+    }
+
+    static func time(_ seconds: Double) -> CMTime {
+        CMTime(seconds: seconds, preferredTimescale: 60000)
+    }
+
+    func videoComposition(plan: RenderPlan, fps: Int) -> AVMutableVideoComposition {
+        let composition = AVMutableVideoComposition()
+        composition.customVideoCompositorClass = RecordingCompositor.self
+        composition.renderSize = plan.renderSize
+        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, fps)))
+        composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+        composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+        composition.instructions = [
+            RecordingInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), plan: plan, screenID: screenID, webcamID: webcamID)
+        ]
+        return composition
+    }
+}
+
+final class RecordingInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
+    let timeRange: CMTimeRange
+    let enablePostProcessing = false
+    let containsTweening = true
+    let requiredSourceTrackIDs: [NSValue]?
+    let passthroughTrackID = kCMPersistentTrackID_Invalid
+    let plan: RenderPlan
+    let screenID: CMPersistentTrackID
+    let webcamID: CMPersistentTrackID?
+
+    init(timeRange: CMTimeRange, plan: RenderPlan, screenID: CMPersistentTrackID, webcamID: CMPersistentTrackID?) {
+        self.timeRange = timeRange
+        self.plan = plan
+        self.screenID = screenID
+        self.webcamID = webcamID
+        requiredSourceTrackIDs = ([screenID] + (webcamID.map { [$0] } ?? [])).map { NSNumber(value: $0) }
+        super.init()
+    }
+}
+
+final class RecordingCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
+    private static let attributes: [String: any Sendable] = [
+        kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+        kCVPixelBufferIOSurfacePropertiesKey as String: [String: Int]()
+    ]
+    static let videoColorAttachments: [String: String] = [
+        kCVImageBufferColorPrimariesKey as String: kCVImageBufferColorPrimaries_ITU_R_709_2 as String,
+        kCVImageBufferTransferFunctionKey as String: kCVImageBufferTransferFunction_ITU_R_709_2 as String,
+        kCVImageBufferYCbCrMatrixKey as String: kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String
+    ]
+    private static let outputSpace = CVImageBufferCreateColorSpaceFromAttachments(videoColorAttachments as CFDictionary)?.takeRetainedValue()
+        ?? RecordingRenderer.colorSpace
+
+    private let queue = DispatchQueue(label: "com.andersonbr.scrunny.compositor", qos: .userInitiated)
+    private let context = CIContext(options: [.cacheIntermediates: false, .name: "ScrunnyCompositor"])
+    private let lock = NSLock()
+    private var generation = 0
+
+    var sourcePixelBufferAttributes: [String: any Sendable]? { Self.attributes }
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] { Self.attributes }
+
+    func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+
+    func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+        lock.lock()
+        let started = generation
+        lock.unlock()
+        queue.async { [self] in
+            lock.lock()
+            let cancelled = started != generation
+            lock.unlock()
+            if cancelled {
+                request.finishCancelledRequest()
+                return
+            }
+            autoreleasepool { render(request) }
+        }
+    }
+
+    func cancelAllPendingVideoCompositionRequests() {
+        lock.lock()
+        generation += 1
+        lock.unlock()
+    }
+
+    private func render(_ request: AVAsynchronousVideoCompositionRequest) {
+        guard
+            let instruction = request.videoCompositionInstruction as? RecordingInstruction,
+            let output = request.renderContext.newPixelBuffer()
+        else {
+            request.finish(with: RecordingMediaError.renderFailed)
+            return
+        }
+        let plan = instruction.plan
+        let screen = request.sourceFrame(byTrackID: instruction.screenID).map { CIImage(cvPixelBuffer: $0) }
+        let webcam = instruction.webcamID.flatMap { request.sourceFrame(byTrackID: $0) }.map { CIImage(cvPixelBuffer: $0) }
+        let composed = request.compositionTime.seconds
+        let time = plan.timeMap.source(at: composed)
+        var image = RecordingRenderer.render(time: time, rate: plan.timeMap.rate(at: composed), screen: screen, webcam: webcam, plan: plan)
+        let width = CGFloat(CVPixelBufferGetWidth(output))
+        let height = CGFloat(CVPixelBufferGetHeight(output))
+        if abs(width - plan.renderSize.width) > 0.5 || abs(height - plan.renderSize.height) > 0.5 {
+            image = image.transformed(by: CGAffineTransform(scaleX: width / plan.renderSize.width, y: height / plan.renderSize.height), highQualityDownsample: true)
+        }
+        CVBufferSetAttachments(output, Self.videoColorAttachments as CFDictionary, .shouldPropagate)
+        context.render(image, to: output, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: Self.outputSpace)
+        request.finish(withComposedVideoFrame: output)
+    }
+}

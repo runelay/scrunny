@@ -42,27 +42,36 @@ struct HotKeySpec: Codable, Equatable {
 enum HotKeyConfig {
     static let standard = HotKeySpec(keyCode: UInt32(kVK_ANSI_4), modifiers: UInt32(cmdKey | shiftKey), label: "⌘⇧4")
     static let alternative = HotKeySpec(keyCode: UInt32(kVK_ANSI_4), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧4")
+    static let recording = HotKeySpec(keyCode: UInt32(kVK_ANSI_6), modifiers: UInt32(cmdKey | shiftKey), label: "⌘⇧6")
 }
 
 @MainActor
 final class HotKeyCenter: ObservableObject {
-    static let shared = HotKeyCenter()
+    static let shared = HotKeyCenter(key: "hotKeySpec", fallback: HotKeyConfig.standard)
+    static let recording = HotKeyCenter(key: "recordingHotKeySpec", fallback: HotKeyConfig.recording)
 
-    private static let key = "hotKeySpec"
+    static var all: [HotKeyCenter] { [shared, recording] }
+
+    private let key: String
 
     @Published private(set) var spec: HotKeySpec
     @Published private(set) var isRegistered = false
     var action: (() -> Void)?
     private var hotKey: HotKey?
 
-    private init() {
-        let stored = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(HotKeySpec.self, from: $0) }
-        spec = stored ?? HotKeyConfig.standard
+    private init(key: String, fallback: HotKeySpec) {
+        self.key = key
+        let stored = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(HotKeySpec.self, from: $0) }
+        spec = stored ?? fallback
     }
 
     @discardableResult
     func register() -> Bool {
         hotKey = nil
+        guard action != nil else {
+            isRegistered = false
+            return false
+        }
         hotKey = HotKey(keyCode: spec.keyCode, modifiers: spec.modifiers) { [weak self] in
             MainActor.assumeIsolated { self?.action?() }
         }
@@ -83,7 +92,7 @@ final class HotKeyCenter: ObservableObject {
             register()
             return false
         }
-        UserDefaults.standard.set(try? JSONEncoder().encode(newSpec), forKey: Self.key)
+        UserDefaults.standard.set(try? JSONEncoder().encode(newSpec), forKey: key)
         return true
     }
 }

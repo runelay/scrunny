@@ -25,6 +25,17 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.4</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.andersonbr.scrunny</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>scrunny</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>5</string>
 	<key>LSApplicationCategoryType</key>
@@ -33,12 +44,16 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scrunny records your camera when you turn on the webcam for a screen recording.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Scrunny saves captures to your Desktop.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Scrunny</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Scrunny records your microphone when you turn it on for a screen recording.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
