@@ -5,7 +5,7 @@ struct OrganizeRule: Codable, Identifiable, Equatable {
         case titleContains, app
 
         var id: String { rawValue }
-        var title: String { self == .app ? "App" : "Título contém" }
+        var title: String { self == .app ? L10n.tr("organizer.kind.app") : L10n.tr("organizer.kind.title_contains") }
     }
 
     var id = UUID()

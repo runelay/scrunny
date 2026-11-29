@@ -23,11 +23,11 @@ struct BackgroundSwatch: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(ClickableButtonStyle())
-        .help(style.name)
-        .accessibilityLabel(style.name)
+        .help(style.displayName)
+        .accessibilityLabel(style.displayName)
         .contextMenu {
             if style.isCustom {
-                Button("Remover da lista") { Library.shared.removeCustomBackground(style) }
+                Button(L10n.tr("background.remove")) { Library.shared.removeCustomBackground(style) }
             }
         }
     }
@@ -77,7 +77,7 @@ struct BackgroundPicker: View {
                         .padding(3)
                 }
                 .buttonStyle(ClickableButtonStyle())
-                .help("Criar fundo")
+                .help(L10n.tr("background.create"))
             }
             if showsCreator {
                 BackgroundCreator { style in
@@ -97,6 +97,14 @@ struct BackgroundCreator: View {
         case image = "Imagem"
 
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .solid: return L10n.tr("background.mode.solid")
+            case .gradient: return L10n.tr("background.mode.gradient")
+            case .image: return L10n.tr("background.mode.image")
+            }
+        }
     }
 
     let onCreate: (BackgroundStyle) -> Void
@@ -109,7 +117,7 @@ struct BackgroundCreator: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 2) {
                 ForEach(Mode.allCases) { item in
-                    Button(item.rawValue) {
+                    Button(item.title) {
                         withAnimation(Theme.spring) { mode = item }
                     }
                     .buttonStyle(ClickableButtonStyle())
@@ -131,12 +139,12 @@ struct BackgroundCreator: View {
                     ColorPicker("", selection: $first, supportsOpacity: false).labelsHidden().clickableCursor()
                     ColorPicker("", selection: $second, supportsOpacity: false).labelsHidden().clickableCursor()
                 case .image:
-                    Text(failed ? "Essa imagem não abriu" : "Uma cópia fica na biblioteca")
+                    Text(failed ? L10n.tr("background.open_failed") : L10n.tr("background.image_note"))
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.secondaryText)
                 }
                 Spacer(minLength: 0)
-                Button(mode == .image ? "Escolher imagem" : "Adicionar", action: create)
+                Button(mode == .image ? L10n.tr("background.choose_image") : L10n.tr("background.add"), action: create)
                     .buttonStyle(PillButtonStyle())
             }
         }
@@ -145,14 +153,14 @@ struct BackgroundCreator: View {
     private func create() {
         switch mode {
         case .solid:
-            add(BackgroundStyle.custom(name: "Cor", hexColors: [BackgroundStyle.hex(NSColor(first))]))
+            add(BackgroundStyle.custom(name: BackgroundStyle.solidName, hexColors: [BackgroundStyle.hex(NSColor(first))]))
         case .gradient:
-            add(BackgroundStyle.custom(name: "Gradiente", hexColors: [NSColor(first), NSColor(second)].map(BackgroundStyle.hex)))
+            add(BackgroundStyle.custom(name: BackgroundStyle.gradientName, hexColors: [NSColor(first), NSColor(second)].map(BackgroundStyle.hex)))
         case .image:
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.image]
             panel.allowsMultipleSelection = false
-            panel.prompt = "Usar"
+            panel.prompt = L10n.tr("background.use")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             if let style = Library.shared.importBackgroundImage(from: url) {
                 failed = false
@@ -174,8 +182,8 @@ struct FrameSliders: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            row("Margem", value: $frame.padding, range: 0...160)
-            row("Cantos", value: $frame.cornerRadius, range: 0...40)
+            row(L10n.tr("background.frame.padding"), value: $frame.padding, range: 0...160)
+            row(L10n.tr("background.frame.corners"), value: $frame.cornerRadius, range: 0...40)
         }
         .disabled(frame.background.isNone)
         .opacity(frame.background.isNone ? 0.4 : 1)
@@ -202,11 +210,11 @@ struct HotKeyRecorder: View {
         Button {
             monitor == nil ? start() : stop()
         } label: {
-            Text(monitor == nil ? center.spec.label : (hint ? "Use ⌘, ⌥ ou ⌃" : "Aperte as teclas"))
+            Text(monitor == nil ? center.spec.label : (hint ? L10n.tr("setup.hotkey.hint") : L10n.tr("setup.hotkey.prompt")))
                 .frame(minWidth: 96)
         }
         .buttonStyle(PillButtonStyle())
-        .help("Clique e aperte o novo atalho. Esc cancela.")
+        .help(L10n.tr("setup.hotkey.help"))
         .onDisappear(perform: stop)
     }
 

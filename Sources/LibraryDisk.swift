@@ -254,7 +254,7 @@ struct LibraryDisk {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let destination = Self.uniqueURL(in: root, base: "Captura \(formatter.string(from: metadata.createdAt))", ext: Self.captureExtension)
+        let destination = Self.uniqueURL(in: root, base: L10n.tr("library.capture_name", formatter.string(from: metadata.createdAt)), ext: Self.captureExtension)
         try files.moveItem(at: staging, to: destination)
         return destination
     }
@@ -265,7 +265,7 @@ struct LibraryDisk {
                 let staging = incoming.appendingPathComponent(name, isDirectory: true)
                 guard Self.isExactCaptureExtension(staging.pathExtension), isRealDirectory(staging) else { continue }
                 guard files.fileExists(atPath: Self.original(in: staging).path) else { continue }
-                try? files.moveItem(at: staging, to: Self.uniqueURL(in: root, base: "Captura recuperada", ext: Self.captureExtension))
+                try? files.moveItem(at: staging, to: Self.uniqueURL(in: root, base: L10n.tr("library.capture_name.recovered"), ext: Self.captureExtension))
             }
         }
     }
@@ -416,6 +416,32 @@ struct LibraryDisk {
         try files.moveItem(at: capture, to: destination)
         let previous = setPlacedByUser(byUser, at: destination)
         return Relocation(origin: capture, destination: destination, previouslyPlacedByUser: previous)
+    }
+
+    func renameCapture(_ capture: URL, to raw: String) throws -> Relocation? {
+        guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
+        guard let base = Self.sanitizedFolderName(raw) else { throw LibraryError.invalidName }
+        let current = capture.deletingPathExtension().lastPathComponent
+        guard base != current else { return nil }
+        let parent = capture.deletingLastPathComponent()
+        let destination: URL
+        if base.folding(options: [.caseInsensitive], locale: nil) == current.folding(options: [.caseInsensitive], locale: nil) {
+            destination = parent.appendingPathComponent("\(base).\(Self.captureExtension)", isDirectory: true)
+        } else {
+            destination = Self.uniqueURL(in: parent, base: base, ext: Self.captureExtension)
+        }
+        guard rename(capture.path, destination.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        return Relocation(origin: capture, destination: destination)
+    }
+
+    func storeText(_ text: String, at capture: URL) {
+        guard var metadata = readMetadata(at: capture), metadata.text != text else { return }
+        let revision = metadataRevision(of: capture)
+        metadata.text = text
+        guard (try? writeMetadata(metadata, at: capture)) != nil else { return }
+        if let revision {
+            try? files.setAttributes([.modificationDate: revision], ofItemAtPath: Self.metadata(in: capture).path)
+        }
     }
 
     @discardableResult

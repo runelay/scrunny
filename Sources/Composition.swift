@@ -7,13 +7,13 @@ enum CanvasAspect: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .auto: return "Automático"
+        case .auto: return L10n.tr("editor.aspect.auto")
         case .wide: return "16:9"
         case .classic: return "4:3"
         case .square: return "1:1"
         case .portrait: return "4:5"
         case .story: return "9:16"
-        case .xCarousel: return "Carrossel X"
+        case .xCarousel: return L10n.tr("editor.aspect.x_carousel")
         }
     }
 
@@ -129,11 +129,11 @@ enum PlacementPreset: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .center: return "Centro"
-        case .large: return "Grande"
-        case .bleedRight: return "Sangrar à direita"
-        case .bleedBottom: return "Sangrar embaixo"
-        case .corner: return "Canto"
+        case .center: return L10n.tr("editor.placement.center")
+        case .large: return L10n.tr("editor.placement.large")
+        case .bleedRight: return L10n.tr("editor.placement.bleed_right")
+        case .bleedBottom: return L10n.tr("editor.placement.bleed_bottom")
+        case .corner: return L10n.tr("editor.placement.corner")
         }
     }
 

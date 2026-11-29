@@ -548,7 +548,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         field.focusRingType = .none
         field.textColor = color
         field.font = NSFont.systemFont(ofSize: fontSize * scale * model.scene.imageScale, weight: .bold)
-        field.placeholderString = "Digite aqui"
+        field.placeholderString = L10n.tr("annotation.text.placeholder")
         field.delegate = self
         field.cell?.wraps = false
         field.cell?.isScrollable = true

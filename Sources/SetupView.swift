@@ -28,7 +28,7 @@ struct SetupView: View {
                     }
                 }
                 .padding(.bottom, 22)
-                .accessibilityLabel("Etapa \(model.step.rawValue + 1) de \(SetupStep.allCases.count)")
+                .accessibilityLabel(L10n.tr("setup.progress", model.step.rawValue + 1, SetupStep.allCases.count))
             }
         }
         .padding(.horizontal, 44)
@@ -83,9 +83,9 @@ struct SetupView: View {
     }
 
     private var welcome: some View {
-        page("", "Scrunny", "Capture, emoldure e cole. O app se configura quase sozinho.") {
+        page("", "Scrunny", L10n.tr("setup.welcome.detail")) {
             VStack(spacing: 18) {
-                Button("Configurar") { model.advance(from: .welcome) }
+                Button(L10n.tr("setup.welcome.start")) { model.advance(from: .welcome) }
                     .buttonStyle(PillButtonStyle(prominent: true))
                 LoginToggle()
             }
@@ -101,25 +101,25 @@ struct SetupView: View {
     private var screen: some View {
         page(
             "rectangle.dashed.badge.record",
-            "Gravação de Tela",
-            "O macOS exige que você ligue essa chave. O Scrunny já aparece na lista e segue sozinho depois."
+            L10n.tr("setup.screen.title"),
+            L10n.tr("setup.screen.detail")
         ) {
             VStack(spacing: 12) {
                 HStack(spacing: 8) {
-                    Button("Permitir") { model.requestScreenAccess() }
+                    Button(L10n.tr("setup.screen.allow")) { model.requestScreenAccess() }
                         .buttonStyle(PillButtonStyle(prominent: true))
                     if model.isRepair || model.requestedScreenAccess {
-                        Button(model.isRepair ? "Reabrir Scrunny" : "Reabrir e continuar") { model.reopenAndContinue() }
+                        Button(model.isRepair ? L10n.tr("setup.screen.relaunch") : L10n.tr("setup.screen.relaunch_continue")) { model.reopenAndContinue() }
                             .buttonStyle(PillButtonStyle())
                             .transition(.opacity)
                     }
                 }
                 if model.showsResetHelp {
-                    note("O macOS às vezes guarda a permissão de uma versão antiga do app. Redefinir apaga só a do Scrunny e pede de novo.")
-                    Button("Redefinir e pedir de novo") { model.resetScreenAccess() }
+                    note(L10n.tr("setup.screen.reset_note"))
+                    Button(L10n.tr("setup.screen.reset")) { model.resetScreenAccess() }
                         .buttonStyle(PillButtonStyle())
                 } else if model.requestedScreenAccess || model.isRepair {
-                    Button("Já liguei e não funcionou") {
+                    Button(L10n.tr("setup.screen.not_working")) {
                         withAnimation(Theme.spring) { model.showsResetHelp = true }
                     }
                     .buttonStyle(ClickableButtonStyle())
@@ -134,16 +134,16 @@ struct SetupView: View {
     private var shortcut: some View {
         page(
             "command",
-            "Atalho",
+            L10n.tr("setup.shortcut.title"),
             health.systemOwnsShortcut
-                ? "O ⌘⇧4 ainda é do macOS. Passe ele para o Scrunny ou escolha outro."
-                : "Escolha o atalho que abre a captura."
+                ? L10n.tr("setup.shortcut.detail_system")
+                : L10n.tr("setup.shortcut.detail")
         ) {
             VStack(spacing: 12) {
-                Button("Usar ⌘⇧4 no Scrunny") { model.takeSystemShortcut() }
+                Button(L10n.tr("setup.shortcut.use_standard")) { model.takeSystemShortcut() }
                     .buttonStyle(PillButtonStyle(prominent: true))
                 HStack(spacing: 8) {
-                    note("ou outro atalho:")
+                    note(L10n.tr("setup.shortcut.or_other"))
                     HotKeyRecorder { model.useRecorded($0) }
                 }
                 if let message = model.shortcutMessage {
@@ -160,7 +160,7 @@ struct SetupView: View {
             VStack(spacing: 14) {
                 SetupPreview(capture: capture, frame: library.defaultFrame)
                     .frame(maxWidth: .infinity, maxHeight: 180)
-                Text("Escolha o fundo padrão")
+                Text(L10n.tr("setup.test.pick_background"))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
                 ScrollView(showsIndicators: false) {
@@ -174,30 +174,30 @@ struct SetupView: View {
                     }
                 }
                 .frame(height: 176)
-                Button("Continuar") { model.advance(from: .test) }
+                Button(L10n.tr("setup.test.continue")) { model.advance(from: .test) }
                     .buttonStyle(PillButtonStyle(prominent: true))
             }
             .transition(.scale(scale: 0.96).combined(with: .opacity))
         } else {
-            page("hand.tap", "Aperte \(hotKey.spec.label)", "Depois selecione qualquer área da tela.") {
+            page("hand.tap", L10n.tr("setup.test.title", hotKey.spec.label), L10n.tr("setup.test.detail")) {
                 VStack(spacing: 12) {
                     if model.testStalled {
                         switch health.failingStep {
                         case .screen:
-                            note("Falta a permissão de Gravação de Tela.")
-                            Button("Permitir") { model.go(to: .screen) }.buttonStyle(PillButtonStyle(prominent: true))
+                            note(L10n.tr("setup.test.missing_screen"))
+                            Button(L10n.tr("setup.screen.allow")) { model.go(to: .screen) }.buttonStyle(PillButtonStyle(prominent: true))
                         case .shortcut:
-                            note("O atalho \(hotKey.spec.label) não está chegando no Scrunny.")
-                            Button("Arrumar atalho") { model.go(to: .shortcut) }.buttonStyle(PillButtonStyle(prominent: true))
+                            note(L10n.tr("setup.test.shortcut_missing", hotKey.spec.label))
+                            Button(L10n.tr("setup.test.fix_shortcut")) { model.go(to: .shortcut) }.buttonStyle(PillButtonStyle(prominent: true))
                         default:
-                            note("Permissão e atalho estão certos. Tente de novo ou escolha outro atalho.")
+                            note(L10n.tr("setup.test.all_good"))
                             HotKeyRecorder { model.useRecorded($0) }
                             if let message = model.shortcutMessage {
                                 note(message)
                             }
                         }
                     }
-                    Button("Pular") { model.advance(from: .test) }
+                    Button(L10n.tr("setup.test.skip")) { model.advance(from: .test) }
                         .buttonStyle(ClickableButtonStyle())
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
@@ -208,8 +208,8 @@ struct SetupView: View {
     }
 
     private var done: some View {
-        page("checkmark.circle", "Tudo pronto", "Cada captura fica guardada na biblioteca.") {
-            Button("Abrir biblioteca") { model.finish() }
+        page("checkmark.circle", L10n.tr("setup.done.title"), L10n.tr("setup.done.detail")) {
+            Button(L10n.tr("setup.done.open_library")) { model.finish() }
                 .buttonStyle(PillButtonStyle(prominent: true))
         }
     }
@@ -244,10 +244,10 @@ struct SetupHelperView: View {
                 .resizable()
                 .frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Ligue o Scrunny na lista")
+                Text(L10n.tr("setup.helper.title"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.primaryText)
-                Text("O resto continua sozinho.")
+                Text(L10n.tr("setup.helper.detail"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -274,7 +274,7 @@ final class SetupWindow: NSWindow, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        title = "Configurar o Scrunny"
+        title = L10n.tr("setup.window.title")
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false

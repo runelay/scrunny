@@ -165,7 +165,7 @@ final class EditorWindow: NSWindow {
         if model.copyToPasteboard() {
             close()
         } else {
-            model.showToast("Não foi possível copiar a imagem")
+            model.showToast(L10n.tr("editor.toast.copy_failed"))
         }
     }
 
@@ -173,18 +173,18 @@ final class EditorWindow: NSWindow {
         persist()
         if let export = model.exportSlices() {
             NSWorkspace.shared.activateFileViewerSelecting(export.files)
-            model.showToast("\(export.files.count) fatias em \(export.folder.lastPathComponent)")
+            model.showToast(L10n.tr("editor.toast.slices_saved", export.files.count, export.folder.lastPathComponent))
         } else {
-            model.showToast("Não foi possível salvar as fatias")
+            model.showToast(L10n.tr("editor.toast.slices_failed"))
         }
     }
 
     func save() {
         persist()
         if let url = model.saveToDesktop() {
-            model.showToast("Salvo na Mesa como \(url.lastPathComponent)")
+            model.showToast(L10n.tr("editor.toast.saved", url.lastPathComponent))
         } else {
-            model.showToast("Não foi possível salvar a imagem")
+            model.showToast(L10n.tr("editor.toast.save_failed"))
         }
     }
 }

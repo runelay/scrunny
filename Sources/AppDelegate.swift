@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private let library = Library.shared
     private var terminationSignal: DispatchSourceSignal?
     private let quickPreview = QuickPreview()
+    private var languageObserver: NSObjectProtocol?
 
     private var launchedAsLoginItem: Bool {
         guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
@@ -21,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let isLoginLaunch = launchedAsLoginItem
+        let isLoginLaunch = launchedAsLoginItem || AgentServer.launchedByAgent
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { NSApp.terminate(nil) }
@@ -29,8 +30,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         terminationSignal = source
         setupMainMenu()
         setupStatusItem()
+        languageObserver = NotificationCenter.default.addObserver(forName: L10n.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.setupMainMenu()
+                self?.statusItem?.menu = self?.makeStatusMenu()
+            }
+        }
         connectLibrary()
         library.start()
+        AgentServer.shared.start()
         HotKeyCenter.shared.action = { [weak self] in self?.startCapture(fromHotKey: true) }
         HotKeyCenter.shared.register()
         UpdateCenter.shared.onWillInstall = { [weak self] in
@@ -67,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        AgentServer.shared.stop()
         editors.forEach { $0.persist() }
         library.flush()
     }
@@ -113,8 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func showSettings() {
-        showLibrary()
-        library.present(.settings)
+        SettingsWindowController.shared.show(library: library)
     }
 
     @objc private func showAbout() {
@@ -175,6 +183,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             button.image = ScrunnyMark.menuBarImage
             button.toolTip = "Scrunny"
         }
+        item.menu = makeStatusMenu()
+        statusItem = item
+    }
+
+    private func makeStatusMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
         let updateItem = NSMenuItem(title: "", action: #selector(showAbout), keyEquivalent: "")
@@ -183,35 +196,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         updateItem.isHidden = true
         menu.addItem(updateItem)
         updateMenuItem = updateItem
-        let captureItem = NSMenuItem(title: "Capturar área", action: #selector(captureFromMenu), keyEquivalent: "")
+        let captureItem = NSMenuItem(title: L10n.tr("menu.capture"), action: #selector(captureFromMenu), keyEquivalent: "")
         captureItem.target = self
         menu.addItem(captureItem)
         captureMenuItem = captureItem
-        let libraryItem = NSMenuItem(title: "Abrir biblioteca", action: #selector(showLibrary), keyEquivalent: "")
+        let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "")
         libraryItem.target = self
         menu.addItem(libraryItem)
-        let settingsItem = NSMenuItem(title: "Ajustes…", action: #selector(showSettings), keyEquivalent: "")
+        let settingsItem = NSMenuItem(title: L10n.tr("menu.settings"), action: #selector(showSettings), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(.separator())
-        let aboutItem = NSMenuItem(title: "Sobre o Scrunny", action: #selector(showAbout), keyEquivalent: "")
+        let aboutItem = NSMenuItem(title: L10n.tr("menu.about"), action: #selector(showAbout), keyEquivalent: "")
         aboutItem.target = self
         menu.addItem(aboutItem)
-        let checkItem = NSMenuItem(title: "Procurar atualizações…", action: #selector(checkForUpdates), keyEquivalent: "")
+        let checkItem = NSMenuItem(title: L10n.tr("menu.check_updates"), action: #selector(checkForUpdates), keyEquivalent: "")
         checkItem.target = self
         menu.addItem(checkItem)
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: L10n.tr("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
-        item.menu = menu
-        statusItem = item
+        return menu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         let available = UpdateCenter.shared.available
-        updateMenuItem?.title = available.map { "Atualizar para \($0.version)" } ?? ""
+        updateMenuItem?.title = available.map { L10n.tr("menu.update_to", $0.version) } ?? ""
         updateMenuItem?.isHidden = available == nil
-        captureMenuItem?.title = "Capturar área (\(HotKeyCenter.shared.spec.label))"
+        captureMenuItem?.title = L10n.tr("menu.capture_with_shortcut", HotKeyCenter.shared.spec.label)
     }
 
     private func setupMainMenu() {
@@ -219,47 +231,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Scrunny")
-        let aboutItem = NSMenuItem(title: "Sobre o Scrunny", action: #selector(showAbout), keyEquivalent: "")
+        let aboutItem = NSMenuItem(title: L10n.tr("menu.about"), action: #selector(showAbout), keyEquivalent: "")
         aboutItem.target = self
         appMenu.addItem(aboutItem)
-        let checkItem = NSMenuItem(title: "Procurar atualizações…", action: #selector(checkForUpdates), keyEquivalent: "")
+        let checkItem = NSMenuItem(title: L10n.tr("menu.check_updates"), action: #selector(checkForUpdates), keyEquivalent: "")
         checkItem.target = self
         appMenu.addItem(checkItem)
         appMenu.addItem(.separator())
-        let settingsItem = NSMenuItem(title: "Ajustes…", action: #selector(showSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L10n.tr("menu.settings"), action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
-        let redoItem = NSMenuItem(title: "Refazer configuração", action: #selector(redoSetup), keyEquivalent: "")
+        let redoItem = NSMenuItem(title: L10n.tr("menu.redo_setup"), action: #selector(redoSetup), keyEquivalent: "")
         redoItem.target = self
         appMenu.addItem(redoItem)
         appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Ocultar Scrunny", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
-        appMenu.addItem(NSMenuItem(title: "Sair do Scrunny", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: L10n.tr("menu.hide"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(NSMenuItem(title: L10n.tr("menu.quit_app"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
         let fileItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "Arquivo")
-        let libraryItem = NSMenuItem(title: "Abrir biblioteca", action: #selector(showLibrary), keyEquivalent: "0")
+        let fileMenu = NSMenu(title: L10n.tr("menu.file"))
+        let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "0")
         libraryItem.target = self
         fileMenu.addItem(libraryItem)
-        fileMenu.addItem(NSMenuItem(title: "Salvar na Mesa", action: #selector(EditorWindow.moldSave(_:)), keyEquivalent: "s"))
-        fileMenu.addItem(NSMenuItem(title: "Fechar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        fileMenu.addItem(NSMenuItem(title: L10n.tr("menu.save_to_desktop"), action: #selector(EditorWindow.moldSave(_:)), keyEquivalent: "s"))
+        fileMenu.addItem(NSMenuItem(title: L10n.tr("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
         fileItem.submenu = fileMenu
         mainMenu.addItem(fileItem)
 
         let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Editar")
-        editMenu.addItem(NSMenuItem(title: "Desfazer", action: #selector(EditorWindow.moldUndo(_:)), keyEquivalent: "z"))
-        let redo = NSMenuItem(title: "Refazer", action: #selector(EditorWindow.moldRedo(_:)), keyEquivalent: "z")
+        let editMenu = NSMenu(title: L10n.tr("menu.edit"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("menu.undo"), action: #selector(EditorWindow.moldUndo(_:)), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: L10n.tr("menu.redo"), action: #selector(EditorWindow.moldRedo(_:)), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(redo)
         editMenu.addItem(.separator())
-        editMenu.addItem(NSMenuItem(title: "Recortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        editMenu.addItem(NSMenuItem(title: "Copiar", action: #selector(EditorWindow.moldCopy(_:)), keyEquivalent: "c"))
-        editMenu.addItem(NSMenuItem(title: "Colar", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        editMenu.addItem(NSMenuItem(title: "Selecionar tudo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
-        editMenu.addItem(NSMenuItem(title: "Buscar", action: #selector(LibraryWindow.moldFind(_:)), keyEquivalent: "k"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("menu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("menu.copy"), action: #selector(EditorWindow.moldCopy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("menu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("menu.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("menu.find"), action: #selector(LibraryWindow.moldFind(_:)), keyEquivalent: "k"))
         editItem.submenu = editMenu
         mainMenu.addItem(editItem)
 
@@ -328,7 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let url, library.afterCapture == .preview else {
                 let editor = presentEditor(source: source, metadata: metadata, capture: url)
                 if url == nil {
-                    editor?.model.showToast("Não foi possível guardar na biblioteca. Copie ou salve antes de fechar.")
+                    editor?.model.showToast(L10n.tr("menu.toast.store_failed"))
                 }
                 return
             }
@@ -355,7 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let copied = Exporter.copyImage(result.copied, tiff: result.tiff)
                 let name = url.deletingPathExtension().lastPathComponent
                 let model = QuickPreviewModel(thumbnail: result.thumbnail, framed: result.framed, name: name)
-                model.status = copied ? "Copiado" : "Não copiou"
+                model.status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("menu.preview.copy_failed")
                 model.onEdit = { [weak self] in
                     self?.quickPreview.dismiss(animated: true)
                     self?.openEditor(capture: url)
@@ -373,7 +385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         let metadata = LibraryDisk.standard.metadataOrDefault(at: url, defaultFrame: library.defaultFrame)
         if presentEditor(source: LibraryDisk.original(in: url), metadata: metadata, capture: url) == nil {
-            library.showToast("Não foi possível abrir a captura")
+            library.showToast(L10n.tr("menu.toast.open_failed"))
         }
     }
 

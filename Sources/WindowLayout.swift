@@ -3,7 +3,7 @@ import SwiftUI
 
 extension NSWindow {
     func host<Content: View>(_ view: Content) {
-        let hosting = NSHostingView(rootView: view.demoPace())
+        let hosting = NSHostingView(rootView: view.localizedRoot().demoPace())
         hosting.sizingOptions = []
         hosting.translatesAutoresizingMaskIntoConstraints = false
         let container = NSView(frame: NSRect(origin: .zero, size: contentRect(forFrameRect: frame).size))

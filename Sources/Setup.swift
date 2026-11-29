@@ -196,10 +196,10 @@ enum ShortcutActions {
         defer { SetupHealth.shared.refreshLocal() }
         guard SymbolicHotKeys.disableSystemShortcut() else {
             SystemChecks.openKeyboardSettings()
-            return "Não consegui mudar sozinho. Em Atalhos de Teclado → Capturas de Tela, desmarque a opção com ⇧⌘4."
+            return L10n.tr("setup.shortcut.error.disable_failed")
         }
         guard HotKeyCenter.shared.use(HotKeyConfig.standard) else {
-            return "O macOS recusou o ⌘⇧4. Escolha outro atalho."
+            return L10n.tr("setup.shortcut.error.standard_refused")
         }
         return nil
     }
@@ -207,18 +207,18 @@ enum ShortcutActions {
     static func use(_ spec: HotKeySpec) -> String? {
         defer { SetupHealth.shared.refreshLocal() }
         if spec == HotKeyConfig.standard, SymbolicHotKeys.isSystemShortcutEnabled {
-            return "O macOS ainda usa o ⌘⇧4. Escolha outro ou passe ele para o Scrunny."
+            return L10n.tr("setup.shortcut.error.system_owns")
         }
-        return HotKeyCenter.shared.use(spec) ? nil : "Esse atalho já está em uso. Tente outro."
+        return HotKeyCenter.shared.use(spec) ? nil : L10n.tr("setup.shortcut.error.in_use")
     }
 
     static func returnStandardToSystem() -> String? {
         defer { SetupHealth.shared.refreshLocal() }
         guard SymbolicHotKeys.restoreSystemShortcut() else {
             SystemChecks.openKeyboardSettings()
-            return "Não consegui devolver sozinho. Em Atalhos de Teclado → Capturas de Tela, marque a opção com ⇧⌘4."
+            return L10n.tr("setup.shortcut.error.restore_failed")
         }
         guard HotKeyCenter.shared.spec == HotKeyConfig.standard else { return nil }
-        return HotKeyCenter.shared.use(HotKeyConfig.alternative) ? nil : "Escolha outro atalho para o Scrunny."
+        return HotKeyCenter.shared.use(HotKeyConfig.alternative) ? nil : L10n.tr("setup.shortcut.error.choose_other")
     }
 }

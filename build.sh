@@ -45,6 +45,10 @@ if [ ! -f Resources/AppIcon.icns ]; then
   xcrun swift Tools/MakeIcon.swift "$PWD"
 fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+for LPROJ in Resources/*.lproj; do
+  cp -R "$LPROJ" "$APP/Contents/Resources/"
+done
+cp -R Resources/Logos "$APP/Contents/Resources/Logos"
 printf "APPL????" > "$APP/Contents/PkgInfo"
 
 echo "Assinando com $IDENTITY..."

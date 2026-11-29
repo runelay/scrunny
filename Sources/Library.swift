@@ -13,9 +13,9 @@ enum SortOrder: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .newest: return "Mais recentes"
-        case .oldest: return "Mais antigas"
-        case .largest: return "Maiores"
+        case .newest: return L10n.tr("library.sort.newest")
+        case .oldest: return L10n.tr("library.sort.oldest")
+        case .largest: return L10n.tr("library.sort.largest")
         }
     }
 }
@@ -27,11 +27,10 @@ enum LibraryDialog {
     case confirmTrash(String, [CaptureItem])
     case background([CaptureItem])
     case organize(OrganizePlan)
-    case settings
 
     var acceptsTyping: Bool {
         switch self {
-        case .newFolder, .renameFolder, .settings, .background: return true
+        case .newFolder, .renameFolder, .background: return true
         case .deleteFolder, .confirmTrash, .organize: return false
         }
     }
@@ -66,24 +65,42 @@ struct LibraryToast: Equatable {
 }
 
 enum Format {
-    private static let day: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "pt_BR")
-        formatter.dateFormat = "d MMM yyyy, HH:mm"
-        return formatter
-    }()
+    private struct Formatters {
+        let language: AppLanguage
+        let day: DateFormatter
+        let time: DateFormatter
+    }
 
-    private static let time: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "pt_BR")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
+    nonisolated(unsafe) private static var cached: Formatters?
+    private static let lock = NSLock()
+
+    private static var formatters: Formatters {
+        lock.lock()
+        defer { lock.unlock() }
+        let language = L10n.language
+        if let cached, cached.language == language { return cached }
+        let day = DateFormatter()
+        let time = DateFormatter()
+        day.locale = L10n.locale
+        time.locale = L10n.locale
+        if language == .portuguese {
+            day.dateFormat = "d MMM yyyy, HH:mm"
+            time.dateFormat = "HH:mm"
+        } else {
+            day.setLocalizedDateFormatFromTemplate("MMM d yyyy jmm")
+            time.setLocalizedDateFormatFromTemplate("jmm")
+        }
+        let made = Formatters(language: language, day: day, time: time)
+        cached = made
+        return made
+    }
 
     static func date(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "Hoje, \(time.string(from: date))" }
-        if Calendar.current.isDateInYesterday(date) { return "Ontem, \(time.string(from: date))" }
-        return day.string(from: date).replacingOccurrences(of: ".", with: "")
+        let formatters = formatters
+        if Calendar.current.isDateInToday(date) { return L10n.tr("format.today_at", formatters.time.string(from: date)) }
+        if Calendar.current.isDateInYesterday(date) { return L10n.tr("format.yesterday_at", formatters.time.string(from: date)) }
+        let text = formatters.day.string(from: date)
+        return formatters.language == .portuguese ? text.replacingOccurrences(of: ".", with: "") : text
     }
 
     static func bytes(_ bytes: Int64) -> String {
@@ -91,23 +108,23 @@ enum Format {
     }
 
     static func prints(_ count: Int) -> String {
-        count == 1 ? "1 print" : "\(count) prints"
+        count == 1 ? L10n.tr("format.prints.one") : L10n.tr("format.prints.other", count)
     }
 
     static func age(_ date: Date) -> String {
         let seconds = max(0, Date().timeIntervalSince(date))
-        if seconds < 3600 { return "Há \(max(1, Int(seconds / 60)))min" }
-        if seconds < 86400 { return "Há \(Int(seconds / 3600))h" }
-        if seconds < 86400 * 60 { return "Há \(Int(seconds / 86400))d" }
-        return "Há \(Int(seconds / 86400 / 30)) meses"
+        if seconds < 3600 { return L10n.tr("format.age.minutes", max(1, Int(seconds / 60))) }
+        if seconds < 86400 { return L10n.tr("format.age.hours", Int(seconds / 3600)) }
+        if seconds < 86400 * 60 { return L10n.tr("format.age.days", Int(seconds / 86400)) }
+        return L10n.tr("format.age.months", Int(seconds / 86400 / 30))
     }
 
     static func captures(_ count: Int) -> String {
-        count == 1 ? "1 captura" : "\(count) capturas"
+        count == 1 ? L10n.tr("format.captures.one") : L10n.tr("format.captures.other", count)
     }
 
     static func summary(_ items: [CaptureItem]) -> String {
-        "\(captures(items.count)) (\(bytes(items.reduce(0) { $0 + $1.bytes })))"
+        L10n.tr("format.summary", captures(items.count), bytes(items.reduce(0) { $0 + $1.bytes }))
     }
 }
 
@@ -208,9 +225,9 @@ final class Library: ObservableObject {
 
     var sectionTitle: String {
         switch section {
-        case .all: return "Todas"
-        case .today: return "Hoje"
-        case .unfiled: return "Sem pasta"
+        case .all: return L10n.tr("library.section.all")
+        case .today: return L10n.tr("library.section.today")
+        case .unfiled: return L10n.tr("library.section.unfiled")
         case .folder(let name): return (name as NSString).lastPathComponent
         }
     }
@@ -286,7 +303,7 @@ final class Library: ObservableObject {
         queue.sync {}
     }
 
-    private func perform<Result>(_ work: @escaping () -> Result, then: @escaping @MainActor (Result) -> Void) {
+    func perform<Result>(_ work: @escaping () -> Result, then: @escaping @MainActor (Result) -> Void) {
         token += 1
         let current = token
         let disk = disk
@@ -395,7 +412,13 @@ final class Library: ObservableObject {
         items.filter { $0.folder == folder || $0.folder?.hasPrefix(folder + "/") == true }
     }
 
-    func store(temporary: URL, pixelScale: CGFloat, source: CaptureSource?, completion: @escaping @MainActor (URL?, CaptureMetadata) -> Void) {
+    func store(
+        temporary: URL,
+        pixelScale: CGFloat,
+        source: CaptureSource?,
+        recognizesText: Bool = true,
+        completion: @escaping @MainActor (URL?, CaptureMetadata) -> Void
+    ) {
         let metadata = CaptureMetadata(createdAt: Date(), pixelScale: Double(pixelScale), frame: defaultFrame, annotations: [], source: source)
         let disk = disk
         let rules = autoOrganize ? rules : nil
@@ -403,7 +426,12 @@ final class Library: ObservableObject {
             guard let stored = try? disk.storeCapture(from: temporary, metadata: metadata) else { return nil }
             guard let rules else { return stored }
             return disk.organize(disk.organizePlan(for: [stored], rules: rules)).moved.first?.destination ?? stored
-        }, then: { completion($0, metadata) })
+        }, then: { url in
+            if recognizesText, let url {
+                TextRecognition.schedule(url)
+            }
+            completion(url, metadata)
+        })
     }
 
     func save(_ metadata: CaptureMetadata, at capture: URL) {
@@ -429,12 +457,12 @@ final class Library: ObservableObject {
         }, then: { [weak self] folder, moved in
             guard let self else { return }
             guard let folder else {
-                showToast("Não foi possível criar a pasta")
+                showToast(L10n.tr("library.toast.create_folder_failed"))
                 return
             }
             onRelocated?(moved)
             if !urls.isEmpty {
-                showToast("\(Format.captures(moved.count)) em \(folder)", undo: moved)
+                showToast(L10n.tr("library.toast.moved_to", Format.captures(moved.count), folder), undo: moved)
             }
         })
     }
@@ -444,7 +472,7 @@ final class Library: ObservableObject {
         perform({ try? disk.renameFolder(folder, to: name) }, then: { [weak self] result in
             guard let self else { return }
             guard let result else {
-                showToast("Não foi possível renomear a pasta")
+                showToast(L10n.tr("library.toast.rename_folder_failed"))
                 return
             }
             if let relocation = result.relocation {
@@ -471,8 +499,8 @@ final class Library: ObservableObject {
             guard let self else { return }
             onRelocated?(relocations)
             let failed = urls.count - relocations.count
-            let suffix = failed > 0 ? ", \(failed) não puderam ser movidas" : ""
-            showToast("\(Format.captures(relocations.count)) em \(folder ?? "Sem pasta")\(suffix)", undo: relocations)
+            let suffix = failed > 0 ? L10n.tr("library.toast.move_failed_suffix", failed) : ""
+            showToast(L10n.tr("library.toast.moved_to", Format.captures(relocations.count), folder ?? L10n.tr("library.section.unfiled")) + suffix, undo: relocations)
         })
     }
 
@@ -488,7 +516,7 @@ final class Library: ObservableObject {
 
     func requestTrash(_ targets: [CaptureItem], title: String) {
         guard !targets.isEmpty else {
-            showToast("Nada para apagar")
+            showToast(L10n.tr("library.toast.nothing_to_delete"))
             return
         }
         dialog = .confirmTrash(title, targets)
@@ -496,7 +524,7 @@ final class Library: ObservableObject {
 
     func requestCleanup(olderThanDays days: Int) {
         let limit = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? .distantPast
-        requestTrash(items.filter { $0.createdAt < limit }, title: "Mais antigas que \(days) dias")
+        requestTrash(items.filter { $0.createdAt < limit }, title: L10n.tr("library.cleanup.older_than_title", days))
     }
 
     func trash(_ targets: [CaptureItem]) {
@@ -507,8 +535,8 @@ final class Library: ObservableObject {
         let disk = disk
         perform({ urls.compactMap { try? disk.trashCapture($0) } }, then: { [weak self] relocations in
             let failed = urls.count - relocations.count
-            let suffix = failed > 0 ? ", \(failed) não puderam ser apagadas" : ""
-            self?.showToast("\(Format.captures(relocations.count)) no Lixo\(suffix)", undo: relocations)
+            let suffix = failed > 0 ? L10n.tr("library.toast.trash_failed_suffix", failed) : ""
+            self?.showToast(L10n.tr("library.toast.trashed", Format.captures(relocations.count)) + suffix, undo: relocations)
         })
     }
 
@@ -530,11 +558,12 @@ final class Library: ObservableObject {
                 onRelocated?(result.done)
             }
             let undo = result.done + result.nested + [result.folder].compactMap { $0 }
-            let where_ = trashingCaptures ? "no Lixo" : "em Sem pasta"
+            let count = Format.captures(result.done.count)
+            let deleted = trashingCaptures ? L10n.tr("library.toast.folder_deleted_trashed", count) : L10n.tr("library.toast.folder_deleted_unfiled", count)
             if result.folder != nil {
-                showToast(urls.isEmpty ? "Pasta \(folder) no Lixo" : "Pasta apagada, \(Format.captures(result.done.count)) \(where_)", undo: undo)
+                showToast(urls.isEmpty ? L10n.tr("library.toast.folder_trashed", folder) : deleted, undo: undo)
             } else {
-                showToast("A pasta \(folder) tem arquivos que não são do Scrunny e continua no disco", undo: undo)
+                showToast(L10n.tr("library.toast.folder_kept", folder), undo: undo)
             }
         })
     }
@@ -555,7 +584,7 @@ final class Library: ObservableObject {
             guard let self else { return }
             onRelocated?(restored)
             let failed = relocations.count - restored.count
-            showToast(failed == 0 ? "Desfeito" : "\(failed) de \(relocations.count) itens não puderam ser restaurados. Procure no Lixo do macOS.")
+            showToast(failed == 0 ? L10n.tr("library.toast.undone") : L10n.tr("library.toast.restore_failed", failed, relocations.count))
         })
     }
 
@@ -596,7 +625,7 @@ final class Library: ObservableObject {
                 }
                 self.rescan()
                 if failed > 0 {
-                    self.showToast("O fundo não mudou em \(Format.captures(failed))")
+                    self.showToast(L10n.tr("library.toast.background_failed", Format.captures(failed)))
                 }
             }
         }
@@ -633,7 +662,7 @@ final class Library: ObservableObject {
                 let urls = rendered.compactMap { Exporter.temporaryFile($0.data, name: $0.name) }
                 copied = !urls.isEmpty && Exporter.copyFiles(urls)
             }
-            self?.showToast(copied ? "\(Format.captures(rendered.count)) na área de transferência" : "Não foi possível copiar")
+            self?.showToast(copied ? L10n.tr("library.toast.copied", Format.captures(rendered.count)) : L10n.tr("library.toast.copy_failed"))
         }
     }
 
@@ -641,7 +670,7 @@ final class Library: ObservableObject {
         guard !targets.isEmpty else { return }
         export(targets) { [weak self] rendered in
             let saved = rendered.compactMap { Exporter.saveToDesktop($0.data, name: $0.name) }
-            self?.showToast(saved.isEmpty ? "Não foi possível salvar" : "\(Format.captures(saved.count)) na Mesa")
+            self?.showToast(saved.isEmpty ? L10n.tr("library.toast.save_failed") : L10n.tr("library.toast.saved_desktop", Format.captures(saved.count)))
         }
     }
 
@@ -720,7 +749,7 @@ final class Library: ObservableObject {
             let plan = disk.organizePlan(for: captures, rules: rules)
             DispatchQueue.main.async {
                 if plan.moves.isEmpty {
-                    self.showToast("Nada para organizar em Sem pasta")
+                    self.showToast(L10n.tr("library.toast.nothing_to_organize"))
                 } else {
                     self.present(.organize(plan))
                 }
@@ -733,7 +762,7 @@ final class Library: ObservableObject {
         perform({ disk.organize(plan) }, then: { [weak self] result in
             guard let self else { return }
             onRelocated?(result.moved)
-            showToast("\(Format.captures(result.moved.count)) organizadas", undo: result.moved, createdFolders: result.created)
+            showToast(L10n.tr("library.toast.organized", Format.captures(result.moved.count)), undo: result.moved, createdFolders: result.created)
         })
     }
 

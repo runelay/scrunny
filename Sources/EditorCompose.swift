@@ -58,14 +58,15 @@ struct FormatPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ComposeTitle(text: "Formato")
+            ComposeTitle(text: L10n.tr("editor.format.title"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 6)], alignment: .leading, spacing: 6) {
                 ForEach(CanvasAspect.allCases) { aspect in
                     Button(aspect.title) { model.setAspect(aspect) }
                         .buttonStyle(ChipButtonStyle(isActive: model.composition.aspect == aspect))
+                        .inspectFrame("format.\(aspect.rawValue)")
                 }
             }
-            ComposeTitle(text: "Posição")
+            ComposeTitle(text: L10n.tr("editor.position.title"))
             VStack(spacing: 2) {
                 ForEach(PlacementPreset.allCases) { preset in
                     Button {
@@ -87,7 +88,7 @@ struct FormatPanel: View {
                     .buttonStyle(RowButtonStyle())
                 }
             }
-            Text("Na ferramenta Posição (M): arraste para mover, role ou pince para escalar, duplo clique centraliza.")
+            Text(L10n.tr("editor.position.hint"))
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -139,16 +140,16 @@ struct StickerShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ComposeTitle(text: "Figuras")
+            ComposeTitle(text: L10n.tr("editor.stickers"))
             if library.stickers.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 22, weight: .light))
                         .foregroundStyle(Theme.secondaryText)
-                    Text("Nenhuma figura ainda")
+                    Text(L10n.tr("editor.stickers.empty.title"))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(Theme.primaryText)
-                    Text("Adicione um PNG com fundo transparente, como um logo ou um ícone. Ele fica guardado aqui para as próximas capturas.")
+                    Text(L10n.tr("editor.stickers.empty.detail"))
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.secondaryText)
                         .multilineTextAlignment(.center)
@@ -168,22 +169,22 @@ struct StickerShelf: View {
                         StickerThumb(file: file)
                     }
                     .buttonStyle(PressScaleButtonStyle())
-                    .help("Adicionar à imagem")
+                    .help(L10n.tr("editor.stickers.add_to_image"))
                     .contextMenu {
-                        Button("Remover da lista") { library.removeCustomSticker(file) }
+                        Button(L10n.tr("editor.stickers.remove")) { library.removeCustomSticker(file) }
                     }
                 }
             }
             HStack {
-                Text(failed ? "Essa imagem não abriu" : "PNG com transparência ou JPEG")
+                Text(failed ? L10n.tr("editor.stickers.open_failed") : L10n.tr("editor.stickers.formats"))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.dimText)
                 Spacer(minLength: 0)
-                Button("Adicionar figura", action: pick)
+                Button(L10n.tr("editor.stickers.add"), action: pick)
                     .buttonStyle(PillButtonStyle(height: 26, fontSize: 12))
             }
             if !model.composition.stickers.isEmpty {
-                ComposeTitle(text: "Nesta imagem")
+                ComposeTitle(text: L10n.tr("editor.stickers.in_image"))
                 VStack(spacing: 2) {
                     ForEach(model.composition.orderedStickers.reversed()) { sticker in
                         layerRow(sticker)
@@ -196,7 +197,7 @@ struct StickerShelf: View {
     private func layerRow(_ sticker: Sticker) -> some View {
         HStack(spacing: 8) {
             StickerThumb(file: sticker.file, size: 26)
-            Text(sticker.front ? "Na frente" : "Atrás")
+            Text(sticker.front ? L10n.tr("editor.stickers.front") : L10n.tr("editor.stickers.behind"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(sticker.hidden ? Theme.dimText : Theme.primaryText)
             Spacer(minLength: 0)
@@ -210,7 +211,7 @@ struct StickerShelf: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(ClickableButtonStyle())
-            .help(sticker.hidden ? "Mostrar" : "Ocultar")
+            .help(sticker.hidden ? L10n.tr("editor.stickers.show") : L10n.tr("editor.stickers.hide"))
         }
         .padding(.horizontal, 6)
         .frame(height: 32)
@@ -230,7 +231,7 @@ struct StickerShelf: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png, .jpeg]
         panel.allowsMultipleSelection = false
-        panel.prompt = "Adicionar"
+        panel.prompt = L10n.tr("editor.stickers.prompt")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if let file = library.importSticker(from: url) {
             failed = false
@@ -246,14 +247,14 @@ struct StickerBar: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            button("rotate.left", "Girar 15° para a esquerda") { model.editSticker { $0.rotation -= 15 } }
-            button("rotate.right", "Girar 15° para a direita") { model.editSticker { $0.rotation += 15 } }
+            button("rotate.left", L10n.tr("editor.sticker.rotate_left")) { model.editSticker { $0.rotation -= 15 } }
+            button("rotate.right", L10n.tr("editor.sticker.rotate_right")) { model.editSticker { $0.rotation += 15 } }
             divider
-            button("square.3.layers.3d.top.filled", "Trazer para frente") { model.moveSelectedSticker(forward: true) }
-            button("square.3.layers.3d.bottom.filled", "Enviar para trás") { model.moveSelectedSticker(forward: false) }
+            button("square.3.layers.3d.top.filled", L10n.tr("editor.sticker.bring_front")) { model.moveSelectedSticker(forward: true) }
+            button("square.3.layers.3d.bottom.filled", L10n.tr("editor.sticker.send_back")) { model.moveSelectedSticker(forward: false) }
             divider
-            button(model.selectedSticker?.hidden == true ? "eye.slash" : "eye", "Ocultar") { model.toggleSelectedStickerHidden() }
-            button("trash", "Apagar figura (⌫)") { model.deleteSelected() }
+            button(model.selectedSticker?.hidden == true ? "eye.slash" : "eye", L10n.tr("editor.stickers.hide")) { model.toggleSelectedStickerHidden() }
+            button("trash", L10n.tr("editor.sticker.delete")) { model.deleteSelected() }
         }
         .padding(3)
         .background(Capsule().fill(Theme.floating).shadow(color: Theme.shadow, radius: 6, y: 3))
@@ -278,25 +279,26 @@ struct SplitPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ComposeTitle(text: "Dividir para o X")
+            ComposeTitle(text: L10n.tr("editor.split.title"))
             HStack(spacing: 6) {
                 ForEach([2, 3, 4], id: \.self) { count in
-                    Button("\(count) fatias") {
+                    Button(L10n.tr("editor.split.slices", count)) {
                         withAnimation(Theme.spring) { model.sliceCount = count }
                     }
                     .buttonStyle(ChipButtonStyle(isActive: model.sliceCount == count))
+                    .inspectFrame("split.\(count)")
                 }
             }
             Text(sizeLabel)
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(Theme.secondaryText)
-            Text("O X só junta as fatias se você anexar na ordem: 1, 2, 3… Não conferimos como cada app do X encaixa 2, 3 ou 4 imagens. Veja a prévia antes de postar.")
+            Text(L10n.tr("editor.split.note"))
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 ZStack {
-                    Label("Arrastar", systemImage: "hand.draw")
+                    Label(L10n.tr("editor.split.drag"), systemImage: "hand.draw")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                         .padding(.horizontal, 12)
@@ -305,12 +307,13 @@ struct SplitPanel: View {
                     SlicesDragSourceRepresentable(model: model)
                 }
                 .fixedSize()
-                .help("Arraste as fatias juntas para outro app")
+                .help(L10n.tr("editor.split.drag.help"))
                 Spacer(minLength: 0)
                 Button(action: onExport) {
-                    Label("Salvar fatias", systemImage: "square.split.3x1")
+                    Label(L10n.tr("editor.split.save"), systemImage: "rectangle.split.3x1")
                 }
                 .buttonStyle(PillButtonStyle(prominent: true))
+                .inspectFrame("split.save")
             }
         }
     }
@@ -318,7 +321,7 @@ struct SplitPanel: View {
     private var sizeLabel: String {
         let canvas = model.scene.canvasSize
         let width = Int((canvas.width / CGFloat(model.sliceCount)).rounded())
-        return "\(model.sliceCount) × \(width)×\(Int(canvas.height)) px, numeradas na pasta da Mesa"
+        return L10n.tr("editor.split.size", model.sliceCount, width, Int(canvas.height))
     }
 }
 

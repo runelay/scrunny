@@ -116,7 +116,7 @@ struct EditorView: View {
                 .buttonStyle(ToolButtonStyle(isActive: false))
                 .disabled(!model.canUndo)
                 .opacity(model.canUndo ? 1 : 0.4)
-                .help("Desfazer (⌘Z)")
+                .help(L10n.tr("editor.undo.help"))
 
                 Button {
                     model.redo()
@@ -127,7 +127,7 @@ struct EditorView: View {
                 .buttonStyle(ToolButtonStyle(isActive: false))
                 .disabled(!model.canRedo)
                 .opacity(model.canRedo ? 1 : 0.4)
-                .help("Refazer (⌘⇧Z)")
+                .help(L10n.tr("editor.redo.help"))
             }
         }
         .fixedSize()
@@ -157,7 +157,7 @@ struct EditorView: View {
                             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.control))
                     }
                     .buttonStyle(ClickableButtonStyle())
-                    .help("Criar fundo")
+                    .help(L10n.tr("background.create"))
                     .popover(isPresented: $showsCreator, arrowEdge: .top) {
                         BackgroundCreator { style in
                             withAnimation(Theme.spring) { model.background = style }
@@ -167,7 +167,7 @@ struct EditorView: View {
                         .frame(width: 300)
                     }
                     Rectangle().fill(Theme.hairline).frame(width: 1, height: 18).padding(.horizontal, 4)
-                    BarIconButton(symbol: "cube.transparent", help: "Figuras", isActive: !model.composition.stickers.isEmpty) {
+                    BarIconButton(symbol: "cube.transparent", help: L10n.tr("editor.stickers"), isActive: !model.composition.stickers.isEmpty) {
                         showsStickers.toggle()
                     }
                     .popover(isPresented: $showsStickers, arrowEdge: .top) {
@@ -180,16 +180,16 @@ struct EditorView: View {
             .inspectFrame("editor.bottom.leading")
 
             HStack(spacing: 16) {
-            sliderControl(title: "Margem", value: $model.padding, range: 0...160)
+            sliderControl(title: L10n.tr("background.frame.padding"), value: $model.padding, range: 0...160)
                 .disabled(model.background.isNone)
                 .opacity(model.background.isNone ? 0.4 : 1)
-            sliderControl(title: "Cantos", value: $model.cornerRadius, range: 0...40)
+            sliderControl(title: L10n.tr("background.frame.corners"), value: $model.cornerRadius, range: 0...40)
                 .disabled(model.background.isNone)
                 .opacity(model.background.isNone ? 0.4 : 1)
 
             Button {
                 library.setDefaultFrame(model.frame)
-                model.showToast("Fundo padrão das novas capturas")
+                model.showToast(L10n.tr("editor.default_background.toast"))
             } label: {
                 Image(systemName: library.defaultFrame == model.frame ? "pin.fill" : "pin")
                     .font(.system(size: 12, weight: .medium))
@@ -198,9 +198,9 @@ struct EditorView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(ClickableButtonStyle())
-            .help("Usar como fundo padrão")
+            .help(L10n.tr("editor.default_background.help"))
 
-            BarIconButton(symbol: "aspectratio", help: "Formato e posição", isActive: model.composition.aspect != .auto) {
+            BarIconButton(symbol: "aspectratio", help: L10n.tr("editor.format.help"), isActive: model.composition.aspect != .auto) {
                 showsFormat.toggle()
             }
             .popover(isPresented: $showsFormat, arrowEdge: .top) {
@@ -222,9 +222,9 @@ struct EditorView: View {
                 DragSourceRepresentable(model: model)
             }
             .fixedSize(horizontal: true, vertical: true)
-            .help("Arraste a imagem para outro app")
+            .help(L10n.tr("editor.drag.help"))
 
-            BarIconButton(symbol: "square.split.3x1", help: "Dividir para o X") {
+            BarIconButton(symbol: "rectangle.split.3x1", help: L10n.tr("editor.split.title")) {
                 showsSplit.toggle()
             }
             .popover(isPresented: $showsSplit, arrowEdge: .top) {
@@ -237,16 +237,16 @@ struct EditorView: View {
             }
 
             Button(action: onSave) {
-                Label("Salvar", systemImage: "square.and.arrow.down")
+                Label(L10n.tr("editor.save"), systemImage: "square.and.arrow.down")
             }
             .buttonStyle(PillButtonStyle(prominent: false))
-            .help("Salvar na Mesa (⌘S)")
+            .help(L10n.tr("editor.save.help"))
 
             Button(action: onCopy) {
-                Label("Copiar", systemImage: "doc.on.doc")
+                Label(L10n.tr("common.copy"), systemImage: "doc.on.doc")
             }
             .buttonStyle(PillButtonStyle(prominent: true))
-            .help("Copiar e fechar (⌘C)")
+            .help(L10n.tr("editor.copy.help"))
             }
             .fixedSize()
             .inspectFrame("editor.bottom.trailing")

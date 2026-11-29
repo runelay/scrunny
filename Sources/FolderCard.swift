@@ -234,7 +234,7 @@ struct FolderCard: View {
         let prints = Format.prints(library.folderTotals[folder.path] ?? 0)
         let children = library.subfolders(of: folder.path).count
         guard children > 0 else { return prints }
-        return "\(prints) · \(children == 1 ? "1 subpasta" : "\(children) subpastas")"
+        return L10n.tr("library.folder.detail", prints, children == 1 ? L10n.tr("library.folder.subfolders.one") : L10n.tr("library.folder.subfolders.other", children))
     }
 
     var body: some View {
@@ -247,7 +247,7 @@ struct FolderCard: View {
                     color: folder.color,
                     papers: papers,
                     bundleID: folder.marker.bundleID ?? papers.first?.appBundleID,
-                    pill: papers.first.map { Format.age($0.createdAt) } ?? "Vazia",
+                    pill: papers.first.map { Format.age($0.createdAt) } ?? L10n.tr("library.folder.empty"),
                     isOpen: isLit && !papers.isEmpty,
                     defaultFrame: library.defaultFrame
                 )
@@ -277,17 +277,19 @@ struct FolderMenu: View {
     let library: Library
     let folder: FolderInfo
 
-    private let names = ["Lilás", "Azul", "Amarelo", "Laranja", "Verde", "Rosa", "Prata"]
+    private var names: [String] {
+        ["lilac", "blue", "yellow", "orange", "green", "pink", "silver"].map { L10n.tr("library.color.\($0)") }
+    }
 
     var body: some View {
-        Button("Renomear") { library.present(.renameFolder(folder.path)) }
-        Menu("Cor") {
-            Button("Automática") { library.setFolderColor(nil, folder: folder.path) }
+        Button(L10n.tr("common.rename")) { library.present(.renameFolder(folder.path)) }
+        Menu(L10n.tr("library.folder.color")) {
+            Button(L10n.tr("library.color.automatic")) { library.setFolderColor(nil, folder: folder.path) }
             Divider()
             ForEach(Array(FolderInfo.palette.enumerated()), id: \.offset) { index, color in
                 Button(names[index]) { library.setFolderColor(color, folder: folder.path) }
             }
         }
-        Button("Apagar pasta") { library.present(.deleteFolder(folder.path, library.itemsUnder(folder: folder.path))) }
+        Button(L10n.tr("library.folder.delete")) { library.present(.deleteFolder(folder.path, library.itemsUnder(folder: folder.path))) }
     }
 }

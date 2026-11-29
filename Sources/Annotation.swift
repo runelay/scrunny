@@ -21,15 +21,15 @@ enum Tool: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .select: return "Selecionar e mover (V)"
-        case .arrow: return "Seta (A)"
-        case .rectangle: return "Retângulo (R)"
-        case .ellipse: return "Elipse (O)"
-        case .pen: return "Caneta (P)"
-        case .highlighter: return "Marca-texto (H)"
-        case .text: return "Texto (T)"
-        case .pixelate: return "Pixelar (B)"
-        case .position: return "Posição e figuras (M)"
+        case .select: return L10n.tr("annotation.tool.select")
+        case .arrow: return L10n.tr("annotation.tool.arrow")
+        case .rectangle: return L10n.tr("annotation.tool.rectangle")
+        case .ellipse: return L10n.tr("annotation.tool.ellipse")
+        case .pen: return L10n.tr("annotation.tool.pen")
+        case .highlighter: return L10n.tr("annotation.tool.highlighter")
+        case .text: return L10n.tr("annotation.tool.text")
+        case .pixelate: return L10n.tr("annotation.tool.pixelate")
+        case .position: return L10n.tr("annotation.tool.position")
         }
     }
 
@@ -79,12 +79,12 @@ enum PaletteColor: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .red: return "Vermelho"
-        case .yellow: return "Amarelo"
-        case .green: return "Verde"
-        case .blue: return "Azul"
-        case .white: return "Branco"
-        case .black: return "Preto"
+        case .red: return L10n.tr("annotation.color.red")
+        case .yellow: return L10n.tr("annotation.color.yellow")
+        case .green: return L10n.tr("annotation.color.green")
+        case .blue: return L10n.tr("annotation.color.blue")
+        case .white: return L10n.tr("annotation.color.white")
+        case .black: return L10n.tr("annotation.color.black")
         }
     }
 }
@@ -120,9 +120,9 @@ enum StrokeSize: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .small: return "Fino"
-        case .medium: return "Médio"
-        case .large: return "Grosso"
+        case .small: return L10n.tr("annotation.size.small")
+        case .medium: return L10n.tr("annotation.size.medium")
+        case .large: return L10n.tr("annotation.size.large")
         }
     }
 }

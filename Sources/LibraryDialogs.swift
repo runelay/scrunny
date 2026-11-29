@@ -11,16 +11,11 @@ struct LibraryDialogView: View {
                 .onTapGesture { library.dismissDialog() }
             content
                 .padding(18)
-                .frame(width: isSettings ? 440 : 380)
+                .frame(width: 380)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
         }
         .transition(.opacity)
-    }
-
-    private var isSettings: Bool {
-        if case .settings = dialog { return true }
-        return false
     }
 
     @ViewBuilder
@@ -28,9 +23,9 @@ struct LibraryDialogView: View {
         switch dialog {
         case .newFolder(let moving):
             FolderNameDialog(
-                title: "Nova pasta",
-                detail: moving.isEmpty ? nil : "\(Format.captures(moving.count)) vão para ela.",
-                confirm: "Criar",
+                title: L10n.tr("dialog.newfolder.title"),
+                detail: moving.isEmpty ? nil : L10n.tr("dialog.newfolder.detail", Format.captures(moving.count)),
+                confirm: L10n.tr("common.create"),
                 initial: "",
                 onCancel: library.dismissDialog
             ) { name in
@@ -38,33 +33,33 @@ struct LibraryDialogView: View {
                 library.dismissDialog()
             }
         case .renameFolder(let folder):
-            FolderNameDialog(title: "Renomear pasta", detail: nil, confirm: "Renomear", initial: (folder as NSString).lastPathComponent, onCancel: library.dismissDialog) { name in
+            FolderNameDialog(title: L10n.tr("dialog.renamefolder.title"), detail: nil, confirm: L10n.tr("common.rename"), initial: (folder as NSString).lastPathComponent, onCancel: library.dismissDialog) { name in
                 library.renameFolder(folder, to: name)
                 library.dismissDialog()
             }
         case .deleteFolder(let folder, let items):
             VStack(alignment: .leading, spacing: 14) {
                 heading(
-                    "Apagar a pasta \(folder)?",
-                    items.isEmpty ? "Ela está vazia e vai para o Lixo." : "Ela tem \(Format.summary(items)). Escolha o destino das capturas."
+                    L10n.tr("dialog.deletefolder.title", folder),
+                    items.isEmpty ? L10n.tr("dialog.deletefolder.empty") : L10n.tr("dialog.deletefolder.detail", Format.summary(items))
                 )
                 if items.isEmpty {
                     actions {
-                        Button("Apagar pasta") { delete(folder, trashing: false) }.buttonStyle(PillButtonStyle(prominent: true))
+                        Button(L10n.tr("dialog.deletefolder.confirm")) { delete(folder, trashing: false) }.buttonStyle(PillButtonStyle(prominent: true))
                     }
                 } else {
                     VStack(spacing: 6) {
-                        wide("Mover para Sem pasta", prominent: true) { delete(folder, trashing: false) }
-                        wide("Enviar tudo para o Lixo") { delete(folder, trashing: true) }
-                        wide("Cancelar", action: library.dismissDialog)
+                        wide(L10n.tr("dialog.deletefolder.keep"), prominent: true) { delete(folder, trashing: false) }
+                        wide(L10n.tr("dialog.deletefolder.trashall")) { delete(folder, trashing: true) }
+                        wide(L10n.tr("common.cancel"), action: library.dismissDialog)
                     }
                 }
             }
         case .confirmTrash(let title, let items):
             VStack(alignment: .leading, spacing: 14) {
-                heading(title, "\(Format.summary(items)) \(items.count == 1 ? "vai" : "vão") para o Lixo do macOS.")
+                heading(title, L10n.tr(items.count == 1 ? "dialog.trash.detail.one" : "dialog.trash.detail.other", Format.summary(items)))
                 actions {
-                    Button("Enviar para o Lixo") {
+                    Button(L10n.tr("dialog.trash.confirm")) {
                         library.dismissDialog()
                         library.trash(items)
                     }
@@ -73,15 +68,20 @@ struct LibraryDialogView: View {
             }
         case .background(let items):
             VStack(alignment: .leading, spacing: 14) {
-                heading("Mudar fundo", Format.captures(items.count))
+                heading(L10n.tr("dialog.background.title"), Format.captures(items.count))
                 BackgroundPicker(library: library, selectedID: nil) { style in
                     library.applyBackground(style, to: items.map(\.url))
                 }
-                actions(cancel: "Fechar") { EmptyView() }
+                actions(cancel: L10n.tr("common.close")) { EmptyView() }
             }
         case .organize(let plan):
             VStack(alignment: .leading, spacing: 14) {
-                heading("Organizar agora", "\(Format.captures(plan.moves.count)) de Sem pasta vão para \(plan.summary.count == 1 ? "1 pasta" : "\(plan.summary.count) pastas").")
+                heading(
+                    L10n.tr("dialog.organize.title"),
+                    plan.summary.count == 1
+                        ? L10n.tr("dialog.organize.detail.one", Format.captures(plan.moves.count))
+                        : L10n.tr("dialog.organize.detail.other", Format.captures(plan.moves.count), plan.summary.count)
+                )
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 6) {
                         ForEach(plan.summary, id: \.path) { entry in
@@ -97,15 +97,13 @@ struct LibraryDialogView: View {
                 }
                 .frame(height: min(CGFloat(plan.summary.count) * 22, 200))
                 actions {
-                    Button("Organizar") {
+                    Button(L10n.tr("dialog.organize.confirm")) {
                         library.dismissDialog()
                         library.organize(plan)
                     }
                     .buttonStyle(PillButtonStyle(prominent: true))
                 }
             }
-        case .settings:
-            SettingsDialog(library: library)
         }
     }
 
@@ -118,10 +116,10 @@ struct LibraryDialogView: View {
         DialogHeading(title: title, detail: detail)
     }
 
-    private func actions<Content: View>(cancel: String = "Cancelar", @ViewBuilder content: () -> Content) -> some View {
+    private func actions<Content: View>(cancel: String? = nil, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            Button(cancel, action: library.dismissDialog).buttonStyle(PillButtonStyle())
+            Button(cancel ?? L10n.tr("common.cancel"), action: library.dismissDialog).buttonStyle(PillButtonStyle())
             content()
         }
     }
@@ -183,7 +181,7 @@ struct FolderNameDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogHeading(title: title, detail: detail)
-            TextField("Nome da pasta", text: $name)
+            TextField(L10n.tr("dialog.folder.placeholder"), text: $name)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($isFocused)
@@ -194,7 +192,7 @@ struct FolderNameDialog: View {
                 .onAppear { isFocused = true }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Button("Cancelar", action: onCancel).buttonStyle(PillButtonStyle())
+                Button(L10n.tr("common.cancel"), action: onCancel).buttonStyle(PillButtonStyle())
                 Button(confirm, action: submit).buttonStyle(PillButtonStyle(prominent: true)).disabled(!isValid)
             }
         }
@@ -202,86 +200,6 @@ struct FolderNameDialog: View {
 
     private func submit() {
         if isValid { onConfirm(name) }
-    }
-}
-
-struct SettingsDialog: View {
-    @ObservedObject var library: Library
-    @ObservedObject private var hotKey = HotKeyCenter.shared
-    @ObservedObject private var health = SetupHealth.shared
-    @ObservedObject private var preferences = AppPreferences.shared
-    @State private var message: String?
-
-    private var frame: Binding<FrameSettings> {
-        Binding(get: { library.defaultFrame }, set: { library.setDefaultFrame($0) })
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-            UpdateCard()
-            DialogHeading(title: "Fundo padrão", detail: "Vale para as novas capturas.")
-            BackgroundPicker(library: library, selectedID: library.defaultFrame.background.id) { style in
-                frame.wrappedValue.background = style
-            }
-            FrameSliders(frame: frame)
-            DialogHeading(title: "Depois da captura", detail: nil)
-            SegmentedChoice(options: AfterCapture.allCases, selection: library.afterCapture, title: \.title) { library.afterCapture = $0 }
-            Toggle("Copiar sem a moldura", isOn: $library.copiesOriginal)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(Theme.silver)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Theme.primaryText)
-                .clickableCursor()
-            DialogHeading(title: "Atalho", detail: message)
-            HStack(spacing: 8) {
-                HotKeyRecorder { message = ShortcutActions.use($0) }
-                if hotKey.spec == HotKeyConfig.standard, health.shortcutReady {
-                    Button("Devolver ⌘⇧4 ao macOS") { message = ShortcutActions.returnStandardToSystem() }
-                        .buttonStyle(PillButtonStyle())
-                } else {
-                    Button("Usar ⌘⇧4 no Scrunny") { message = ShortcutActions.useStandard() }
-                        .buttonStyle(PillButtonStyle())
-                }
-            }
-            DialogHeading(title: "Organização", detail: "Cada captura vai para a pasta do app ou do site.")
-            Toggle("Organizar sozinho", isOn: Binding(get: { library.autoOrganize }, set: { library.setAutoOrganize($0) }))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(Theme.silver)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Theme.primaryText)
-                .clickableCursor()
-            RulesEditor(library: library)
-            DialogHeading(title: "Aparência", detail: nil)
-            SegmentedChoice(options: AppearanceMode.allCases, selection: preferences.appearance, title: \.title) { mode in
-                withAnimation(Theme.spring) { preferences.appearance = mode }
-            }
-            Toggle("Mostrar no Dock", isOn: $preferences.showsInDock)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(Theme.silver)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Theme.primaryText)
-                .clickableCursor()
-            Text("Desligado, o Scrunny fica só na barra de menus e aparece no Dock enquanto uma janela dele está aberta.")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.dimText)
-                .fixedSize(horizontal: false, vertical: true)
-            DialogHeading(title: "Atualizações", detail: nil)
-            UpdateSettings()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: Inspector.tallSettings ? 1100 : 430)
-            HStack {
-                LoginToggle()
-                Spacer(minLength: 0)
-                Button("Fechar", action: library.dismissDialog).buttonStyle(PillButtonStyle(prominent: true))
-            }
-        }
     }
 }
 
@@ -310,18 +228,18 @@ struct RulesEditor: View {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.secondaryText).frame(width: 20, height: 20)
                     }
                     .buttonStyle(ClickableButtonStyle())
-                    .accessibilityLabel("Remover regra")
+                    .accessibilityLabel(L10n.tr("settings.rules.remove"))
                 }
             }
             HStack(spacing: 6) {
                 Button(kind.title) { kind = kind == .app ? .titleContains : .app }
                     .buttonStyle(PillButtonStyle(height: 28, fontSize: 11.5))
                     .fixedSize()
-                    .help("Alternar entre título e app")
-                field(kind == .app ? "Figma" : "fatura", text: $pattern)
+                    .help(L10n.tr("settings.rules.kind.help"))
+                field(kind == .app ? "Figma" : L10n.tr("settings.rules.example"), text: $pattern)
                 Image(systemName: "arrow.right").font(.system(size: 9)).foregroundStyle(Theme.dimText)
-                field("Pasta", text: $folder)
-                Button("Criar") {
+                field(L10n.tr("settings.rules.folder"), text: $folder)
+                Button(L10n.tr("common.create")) {
                     withAnimation(Theme.spring) {
                         library.setRules(library.rules + [OrganizeRule(
                             kind: kind,
@@ -353,7 +271,7 @@ struct LoginToggle: View {
     @ObservedObject private var health = SetupHealth.shared
 
     var body: some View {
-        Toggle("Abrir na inicialização", isOn: Binding(get: { health.loginEnabled }, set: { health.setLogin($0) }))
+        Toggle(L10n.tr("settings.general.login"), isOn: Binding(get: { health.loginEnabled }, set: { health.setLogin($0) }))
             .toggleStyle(.switch)
             .controlSize(.small)
             .tint(Theme.silver)

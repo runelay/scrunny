@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://scrunny.runelay.com"><b>Website</b></a> ·
   <a href="#-install"><b>Install</b></a> ·
   <a href="#-shortcuts"><b>Shortcuts</b></a> ·
   <a href="#-privacy"><b>Privacy</b></a> ·
@@ -32,7 +33,7 @@
   <img src=".github/assets/library.png" alt="Scrunny library: folders per app on top, list of captures below, interface in Portuguese" width="960" />
 </p>
 
-<p align="center"><sub>The library with sample data. The interface is in Portuguese only for now.</sub></p>
+<p align="center"><sub>The library with sample data. The app is in English and Portuguese (Brazil), with a language picker in Settings.</sub></p>
 
 ## 🎬 Features
 
@@ -62,11 +63,12 @@
 <td><img src=".github/assets/features/background.webp" alt="Switching backgrounds, then changing margin and corner radius with the sliders" width="100%" /></td>
 </tr>
 <tr>
-<td colspan="2">
+<td width="45%">
 <h3>Ready for a post</h3>
 <p>Pick a canvas (16:9, 4:3, 1:1, 4:5, 9:16 or <b>Carrossel X</b>) and place the screenshot freely: drag, scale or use a preset like <b>Sangrar à direita</b> to push it off an edge. Add your own PNG figures, such as a logo, in front of or behind the window, then move, turn or hide them. <b>Dividir para o X</b> cuts the image into 2, 3 or 4 numbered slices.</p>
 <p><a href="#-shortcuts">Docs →</a></p>
 </td>
+<td><img src=".github/assets/features/post.webp" alt="Switching the canvas from 16:9 to 1:1, 4:5 and Carrossel X, dragging the screenshot off the right edge, then Dividir para o X showing three numbered slices" width="100%" /></td>
 </tr>
 <tr>
 <td width="45%">
@@ -97,6 +99,12 @@
 <p><sub>Rendered frame by frame from the app's own views with sample data. The desktop, the dashboard and the chat around them are mocks.</sub></p>
 
 ## 🚀 Install
+
+### Terminal
+
+```sh
+curl -fsSL scrunny.runelay.com/install | sh
+```
 
 ### Download
 
@@ -160,7 +168,7 @@ security delete-identity -c "Scrunny Local"
 | Tested | One Apple silicon MacBook Air, macOS 26 |
 | Built for, untested | macOS 13 and 14, Intel Macs |
 | Building | Only Swift 6.4 was tried. Apple does not ship the macOS 15 SDK tools for macOS 13, so build on a newer Mac. |
-| Language | Interface in Portuguese (Brazil) only |
+| Language | English and Portuguese (Brazil), picked in Settings |
 
 ## 👋 First run
 
@@ -255,10 +263,59 @@ Sorting uses the app under the pointer when the selection ends. For browsers, th
 
 The framed image is rendered when you copy, save or drag. If `.meta.json` is missing or broken, the capture stays in the library with the default background.
 
+## 🤖 Agents (MCP)
+
+Claude Code, Codex, Cursor and any other MCP client can take, find, read, name and organize your screenshots. The agent starts `Scrunny --mcp`, a small bridge that talks to the running app over a local socket (`~/Pictures/Scrunny/.scrunny/agent.sock`, readable only by you), so captures use the app's Screen Recording permission and the library updates live. If Scrunny is closed, the bridge opens it in the background.
+
+**Setup.** In **Ajustes → Agentes**, click **Conectar ao Claude Code**, or run:
+
+```sh
+claude mcp add scrunny -- /Applications/Scrunny.app/Contents/MacOS/Scrunny --mcp
+```
+
+For Cursor, Codex and other clients that take a JSON config:
+
+```json
+{
+  "mcpServers": {
+    "scrunny": {
+      "command": "/Applications/Scrunny.app/Contents/MacOS/Scrunny",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+**Tools.**
+
+| Tool | What it does |
+|---|---|
+| `take_screenshot` | Capture the screen, an app's window, a region or a selection you drag; saves it in the library and returns the image |
+| `list_screenshots` | Browse by folder, app, date or name, newest first |
+| `search_screenshots` | Find screenshots by the text in them (on-device OCR, Portuguese and English) and by name |
+| `get_screenshot` | Metadata, OCR text and the image, original or framed |
+| `rename_screenshot` | Give a capture a descriptive name |
+| `move_screenshots` | Move captures to a folder like `Safari/Design`, created if missing |
+| `list_folders` · `create_folder` | The folder tree with counts, and new folders |
+| `delete_screenshots` | Move captures to the macOS Trash |
+| `organize_library` | File unfiled captures by app and site |
+| `copy_screenshot` | Put a capture on the clipboard |
+
+**Example prompts.**
+
+- "Take a screenshot of the Safari window and tell me what's wrong with the layout."
+- "Find the screenshot with the error message from yesterday and explain it."
+- "Rename today's screenshots to describe what's in them and move the Figma ones to Design/Mockups."
+- "Capture the simulator, then copy it framed so I can paste it in the PR."
+
+Text is recognized with Apple's Vision framework after each capture, at low priority, and stored as `text` in `.meta.json`. Older captures are read when a search needs them, a few at a time. Captures taken by an agent are marked with `"origin": "agent"` in their source.
+
 ## 🔒 Privacy
 
 - One network request: the [update check](#-updates), a GET to GitHub's public API at most once a day, with a plain `Scrunny/<version>` user agent and no cookies. It sends no captures, file names or personal data, only what any HTTPS request carries (your IP address). Turn it off in **Ajustes**. Downloading an update happens only when you click **Atualizar**.
 - No account, telemetry or crash reports.
+- [Agents (MCP)](#-agents-mcp) talk to the app over a local socket only, readable by your user alone, and add no network request. Once you connect an agent, it can capture your screen without asking each time, so connect only agents you trust.
+- Text recognition (OCR) runs on the Mac with Apple's Vision framework.
 - The only permission it asks for is Screen Recording. It does not ask for Accessibility. macOS may ask for access to the Desktop folder when Scrunny saves there.
 - The capture itself is taken by macOS (`/usr/sbin/screencapture`).
 - The source app and its window title are read at capture time to sort the file, and stored only in `.meta.json`. A window title can hold private text, so keep that in mind before sharing a `.scrunny` folder.
@@ -279,7 +336,6 @@ Measured on one Apple silicon MacBook Air. Expect different numbers on other mac
 
 ## 🗺️ Roadmap
 
-- Localization, English first
 - Rename captures
 - Create subfolders by hand
 - Drop captures onto folder cards

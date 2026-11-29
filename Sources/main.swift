@@ -1,5 +1,6 @@
 import AppKit
 
+MCPServer.runIfRequested()
 SystemChecks.runCommandLineCheckIfRequested()
 
 MainActor.assumeIsolated {

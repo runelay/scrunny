@@ -29,7 +29,7 @@ struct HotKeySpec: Codable, Equatable {
         let digits: [Int: String] = [
             kVK_ANSI_0: "0", kVK_ANSI_1: "1", kVK_ANSI_2: "2", kVK_ANSI_3: "3", kVK_ANSI_4: "4",
             kVK_ANSI_5: "5", kVK_ANSI_6: "6", kVK_ANSI_7: "7", kVK_ANSI_8: "8", kVK_ANSI_9: "9",
-            kVK_Space: "Espaço"
+            kVK_Space: L10n.tr("hotkey.space")
         ]
         if let digit = digits[Int(event.keyCode)] { return digit }
         guard let character = event.characters(byApplyingModifiers: [])?.uppercased().first else { return nil }

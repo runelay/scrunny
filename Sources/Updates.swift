@@ -138,7 +138,7 @@ enum UpdateInstaller {
         try? files.createDirectory(at: mount, withIntermediateDirectories: true)
         try? files.createDirectory(at: stage, withIntermediateDirectories: true)
         guard run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path]) == 0 else {
-            throw Failure(message: "Não consegui abrir o arquivo da atualização.")
+            throw Failure(message: L10n.tr("update.error.open"))
         }
         defer {
             if run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"]) != 0 {
@@ -147,30 +147,30 @@ enum UpdateInstaller {
         }
         let source = mount.appendingPathComponent("Scrunny.app", isDirectory: true)
         guard files.fileExists(atPath: source.path) else {
-            throw Failure(message: "O arquivo baixado não tem o Scrunny.app.")
+            throw Failure(message: L10n.tr("update.error.noapp"))
         }
         let staged = stage.appendingPathComponent("Scrunny.app", isDirectory: true)
         do {
             try files.copyItem(at: source, to: staged)
         } catch {
-            throw Failure(message: "Não consegui copiar a atualização.")
+            throw Failure(message: L10n.tr("update.error.copy"))
         }
         return staged
     }
 
     static func verify(_ app: URL, version: String, bundleIdentifier: String?, requirement: SecRequirement?) throws {
         guard run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.path]) == 0 else {
-            throw Failure(message: "A assinatura da atualização não é válida. Nada foi instalado.")
+            throw Failure(message: L10n.tr("update.error.signature"))
         }
         guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any] else {
-            throw Failure(message: "A atualização não tem as informações do app. Nada foi instalado.")
+            throw Failure(message: L10n.tr("update.error.info"))
         }
         guard let bundleIdentifier, info["CFBundleIdentifier"] as? String == bundleIdentifier else {
-            throw Failure(message: "A atualização é de outro app. Nada foi instalado.")
+            throw Failure(message: L10n.tr("update.error.otherapp"))
         }
         let found = info["CFBundleShortVersionString"] as? String ?? "?"
         guard found == version else {
-            throw Failure(message: "A versão baixada (\(found)) não é a da release (\(version)). Nada foi instalado.")
+            throw Failure(message: L10n.tr("update.error.version", found, version))
         }
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
@@ -179,7 +179,7 @@ enum UpdateInstaller {
             SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
             SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
         else {
-            throw Failure(message: "A atualização não foi assinada pelo mesmo certificado desta versão. Nada foi instalado.")
+            throw Failure(message: L10n.tr("update.error.certificate"))
         }
     }
 
@@ -191,7 +191,7 @@ enum UpdateInstaller {
             do {
                 try files.trashItem(at: destination, resultingItemURL: &trashed)
             } catch {
-                throw Failure(message: "Não consegui mover a versão atual para o Lixo. Nada foi instalado.")
+                throw Failure(message: L10n.tr("update.error.trash"))
             }
         }
         do {
@@ -200,7 +200,7 @@ enum UpdateInstaller {
             if let trashed = trashed as URL? {
                 try? files.moveItem(at: trashed, to: destination)
             }
-            throw Failure(message: "Não consegui instalar a nova versão. A atual foi mantida.")
+            throw Failure(message: L10n.tr("update.error.install.kept"))
         }
         return trashed as URL?
     }
@@ -236,7 +236,7 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
         } else if moved {
             onFinish(.success(destination))
         } else {
-            onFinish(.failure(UpdateInstaller.Failure(message: "O download da atualização falhou.")))
+            onFinish(.failure(UpdateInstaller.Failure(message: L10n.tr("update.error.download"))))
         }
     }
 }
@@ -292,7 +292,7 @@ final class UpdateCenter: ObservableObject {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
     }
 
-    static var versionLabel: String { "Versão \(currentVersion) (\(currentBuild))" }
+    static var versionLabel: String { L10n.tr("update.version", currentVersion, currentBuild) }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -388,7 +388,7 @@ final class UpdateCenter: ObservableObject {
             let (data, response) = try await session.data(for: request)
             UserDefaults.standard.set(Date(), forKey: Keys.lastCheck)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                throw UpdateInstaller.Failure(message: "O GitHub não respondeu.")
+                throw UpdateInstaller.Failure(message: L10n.tr("update.error.github"))
             }
             let release = UpdateRelease.parse(data)
             withAnimation(Theme.spring) {
@@ -405,7 +405,7 @@ final class UpdateCenter: ObservableObject {
             }
         } catch {
             withAnimation(Theme.spring) {
-                state = manual ? .failed("Não consegui procurar agora. Confira a conexão e tente de novo.") : .idle
+                state = manual ? .failed(L10n.tr("update.error.check")) : .idle
             }
         }
     }
@@ -417,7 +417,7 @@ final class UpdateCenter: ObservableObject {
         do {
             work = try UpdateInstaller.workDirectory(near: destination)
         } catch {
-            state = .failed("Não consegui preparar a atualização.")
+            state = .failed(L10n.tr("update.error.prepare"))
             return
         }
         withAnimation(Theme.spring) { state = .downloading(0) }
@@ -428,7 +428,7 @@ final class UpdateCenter: ObservableObject {
             DispatchQueue.main.async {
                 switch result {
                 case .success(let dmg): self?.verifyAndInstall(dmg: dmg, release: release, work: work, destination: destination)
-                case .failure: self?.fail("O download da atualização falhou. Tente de novo.", work: work)
+                case .failure: self?.fail(L10n.tr("update.error.download.retry"), work: work)
                 }
             }
         })
@@ -444,7 +444,7 @@ final class UpdateCenter: ObservableObject {
 
     private func verifyAndInstall(dmg: URL, release: UpdateRelease, work: URL, destination: URL) {
         if release.size > 0, let size = (try? dmg.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size != release.size {
-            fail("O arquivo baixado está incompleto. Tente de novo.", work: work)
+            fail(L10n.tr("update.error.incomplete"), work: work)
             return
         }
         withAnimation(Theme.spring) { state = .verifying }
@@ -460,7 +460,7 @@ final class UpdateCenter: ObservableObject {
             } catch let failure as UpdateInstaller.Failure {
                 result = .failure(failure)
             } catch {
-                result = .failure(UpdateInstaller.Failure(message: "Não consegui conferir a atualização."))
+                result = .failure(UpdateInstaller.Failure(message: L10n.tr("update.error.verify")))
             }
             await MainActor.run {
                 switch result {
@@ -480,7 +480,7 @@ final class UpdateCenter: ObservableObject {
             fail(failure.message, work: work)
             return
         } catch {
-            fail("Não consegui instalar a nova versão.", work: work)
+            fail(L10n.tr("update.error.install"), work: work)
             return
         }
         try? FileManager.default.removeItem(at: work)
@@ -496,11 +496,11 @@ struct UpdateCard: View {
         if let release = updates.available {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Scrunny \(release.version) disponível")
+                    Text(L10n.tr("update.available", release.version))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.primaryText)
                     Spacer(minLength: 8)
-                    Link("Ver no GitHub", destination: release.page)
+                    Link(L10n.tr("update.github"), destination: release.page)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                         .clickableCursor()
@@ -519,7 +519,7 @@ struct UpdateCard: View {
                 HStack(spacing: 10) {
                     status
                     Spacer(minLength: 0)
-                    Button("Atualizar") { updates.install() }
+                    Button(L10n.tr("update.install")) { updates.install() }
                         .buttonStyle(PillButtonStyle(prominent: true))
                         .disabled(updates.state.isBusy)
                 }
@@ -536,12 +536,12 @@ struct UpdateCard: View {
         case .downloading(let progress):
             HStack(spacing: 8) {
                 ProgressView(value: progress).progressViewStyle(.linear).tint(Theme.silver).frame(width: 110)
-                Text("Baixando \(Int(progress * 100))%").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Theme.secondaryText)
+                Text(L10n.tr("update.downloading", Int(progress * 100))).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Theme.secondaryText)
             }
         case .verifying:
-            Text("Conferindo a assinatura…").font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
+            Text(L10n.tr("update.verifying")).font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
         case .installing:
-            Text("Instalando e reabrindo…").font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
+            Text(L10n.tr("update.installing")).font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
         case .failed(let message):
             Text(message).font(.system(size: 11.5)).foregroundStyle(Theme.primaryText).fixedSize(horizontal: false, vertical: true)
         default:
@@ -554,34 +554,25 @@ struct UpdateSettings: View {
     @ObservedObject var updates = UpdateCenter.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle("Procurar atualizações automaticamente", isOn: $updates.automatic)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(Theme.silver)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Theme.primaryText)
-                .clickableCursor()
-            HStack(spacing: 10) {
-                Button("Procurar agora") { Task { await updates.check(manual: true) } }
-                    .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
-                    .disabled(updates.state.isBusy)
-                Text(statusText)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 18) {
+            UpdateCard()
+            SettingsGroup(footer: L10n.tr("update.privacy")) {
+                SettingsToggleRow(L10n.tr("update.automatic"), isOn: $updates.automatic)
+                SettingsSeparator()
+                SettingsRow(L10n.tr("update.current"), detail: statusText) {
+                    Button(L10n.tr("update.checknow")) { Task { await updates.check(manual: true) } }
+                        .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
+                        .disabled(updates.state.isBusy)
+                }
             }
-            Text("Só pergunta ao GitHub qual é a versão mais nova, no máximo uma vez por dia. Nenhuma captura ou dado pessoal sai do Mac.")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.dimText)
-                .fixedSize(horizontal: false, vertical: true)
         }
+        .animation(Theme.spring, value: updates.available)
     }
 
     private var statusText: String {
         switch updates.state {
-        case .checking: return "Procurando…"
-        case .upToDate: return "Você está na versão mais nova."
+        case .checking: return L10n.tr("update.status.checking.short")
+        case .upToDate: return L10n.tr("update.status.uptodate")
         case .failed(let message) where updates.available == nil: return message
         default: return UpdateCenter.versionLabel
         }

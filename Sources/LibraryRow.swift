@@ -168,7 +168,7 @@ final class LibraryHeaderView: NSView, NSCollectionViewElement {
 
     func show(_ library: Library) {
         guard hosting == nil else { return }
-        let view = NSHostingView(rootView: LibraryHeader(library: library).demoPace())
+        let view = NSHostingView(rootView: LibraryHeader(library: library).localizedRoot().demoPace())
         view.sizingOptions = []
         view.frame = bounds
         view.autoresizingMask = [.width, .height]

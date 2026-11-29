@@ -1,6 +1,6 @@
 # Scrunny
 
-[English](README.md) · **Português**
+[English](README.md) · **Português** · [Site](https://scrunny.runelay.com)
 
 App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota e copia já com moldura. Fica na barra de menus, sem ícone no Dock, e guarda tudo numa biblioteca.
 
@@ -32,11 +32,12 @@ App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota 
 <td><img src=".github/assets/features/background.webp" alt="Trocando o fundo e mudando margem e cantos nos controles" width="100%" /></td>
 </tr>
 <tr>
-<td colspan="2">
+<td width="45%">
 <h3>Pronto para o post</h3>
 <p>Escolha o formato (16:9, 4:3, 1:1, 4:5, 9:16 ou <b>Carrossel X</b>) e posicione o print à vontade: arraste, mude o tamanho ou use um atalho como <b>Sangrar à direita</b> para empurrá-lo para fora da borda. Adicione suas figuras em PNG, como um logo, na frente ou atrás da janela, e mova, gire ou oculte cada uma. <b>Dividir para o X</b> corta a imagem em 2, 3 ou 4 fatias numeradas.</p>
 <p><a href="#editor">Detalhes →</a></p>
 </td>
+<td><img src=".github/assets/features/post.webp" alt="Trocando o formato de 16:9 para 1:1, 4:5 e Carrossel X, arrastando o print para fora da borda direita e Dividir para o X mostrando três fatias numeradas" width="100%" /></td>
 </tr>
 <tr>
 <td width="45%">
@@ -67,6 +68,14 @@ App nativo de captura para macOS 13+: aperta o atalho, seleciona a área, anota 
 <p><sub>Renderizado quadro a quadro a partir das próprias telas do app, com dados de exemplo. A área de trabalho, o painel e o chat em volta são simulações.</sub></p>
 
 ## Instalar
+
+Pelo Terminal:
+
+```bash
+curl -fsSL scrunny.runelay.com/install | sh
+```
+
+Ou pelo DMG:
 
 1. Baixe o [**Scrunny.dmg**](https://github.com/runelay/scrunny/releases/latest/download/Scrunny.dmg), abra e arraste o Scrunny para Aplicativos.
 2. Abra o Scrunny. O macOS bloqueia a primeira abertura, porque o app é assinado com um certificado autoassinado, não com um Apple Developer ID, e não é notarizado.
@@ -164,9 +173,58 @@ No máximo uma vez por dia o Scrunny pergunta à API pública do GitHub qual é 
 
 "Atualizar" baixa o `Scrunny.dmg` da release e confere antes de instalar: assinatura válida (`codesign --verify --strict --deep`), o mesmo identificador do app, a versão da release e a assinatura do mesmo certificado do app aberto. Se algo não bate, para e diz o motivo. Depois manda a versão antiga para o Lixo, coloca a nova em `/Applications` e reabre. Editores abertos são salvos antes.
 
+## 🤖 Agentes (MCP)
+
+Claude Code, Codex, Cursor e qualquer outro cliente MCP podem tirar, achar, ler, nomear e organizar as suas capturas. O agente roda `Scrunny --mcp`, uma ponte pequena que fala com o app aberto por um socket local (`~/Pictures/Scrunny/.scrunny/agent.sock`, que só o seu usuário lê). Assim a captura usa a permissão de Gravação de Tela do app e a biblioteca atualiza na hora. Se o Scrunny estiver fechado, a ponte abre ele em segundo plano.
+
+**Configurar.** Em **Ajustes → Agentes**, clique em **Conectar ao Claude Code**, ou rode:
+
+```bash
+claude mcp add scrunny -- /Applications/Scrunny.app/Contents/MacOS/Scrunny --mcp
+```
+
+Para Cursor, Codex e outros clientes que usam configuração em JSON:
+
+```json
+{
+  "mcpServers": {
+    "scrunny": {
+      "command": "/Applications/Scrunny.app/Contents/MacOS/Scrunny",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+**Ferramentas.**
+
+| Ferramenta | O que faz |
+|---|---|
+| `take_screenshot` | Captura a tela, a janela de um app, uma região ou uma seleção feita por você; guarda na biblioteca e devolve a imagem |
+| `list_screenshots` | Lista por pasta, app, data ou nome, das mais novas para as mais antigas |
+| `search_screenshots` | Acha capturas pelo texto que aparece nelas (OCR no Mac, português e inglês) e pelo nome |
+| `get_screenshot` | Metadados, texto do OCR e a imagem, original ou com moldura |
+| `rename_screenshot` | Dá um nome descritivo à captura |
+| `move_screenshots` | Move capturas para uma pasta como `Safari/Design`, criada se faltar |
+| `list_folders` · `create_folder` | A árvore de pastas com contagens, e pastas novas |
+| `delete_screenshots` | Manda capturas para o Lixo do macOS |
+| `organize_library` | Organiza as capturas sem pasta por app e site |
+| `copy_screenshot` | Copia uma captura para a área de transferência |
+
+**Exemplos de pedido.**
+
+- "Tira um print da janela do Safari e me diz o que está errado no layout."
+- "Acha o print com a mensagem de erro de ontem e me explica."
+- "Renomeia os prints de hoje descrevendo o que tem neles e move os do Figma para Design/Mockups."
+- "Captura o simulador e copia com moldura para eu colar no PR."
+
+O texto é reconhecido com o Vision da Apple depois de cada captura, em baixa prioridade, e fica como `text` no `.meta.json`. Capturas antigas são lidas quando uma busca precisa delas, poucas por vez. Capturas feitas por um agente ficam marcadas com `"origin": "agent"` na origem.
+
 ## Privacidade
 
 - A única conexão de rede é a procura por atualizações: um GET na API pública do GitHub, no máximo uma vez por dia, com o user agent `Scrunny/<versão>` e sem cookies. Não envia capturas, nomes de arquivo nem dados pessoais, só o que qualquer requisição HTTPS leva (o seu IP). Desligue em Ajustes → "Procurar atualizações automaticamente"; "Procurar agora" continua procurando quando você clica. O download só acontece ao clicar em "Atualizar".
 - Sem conta, telemetria ou relatório de erros.
+- Os [agentes (MCP)](#-agentes-mcp) falam com o app só por um socket local, que só o seu usuário lê, e não fazem nenhuma requisição de rede. Depois de conectado, um agente consegue capturar a tela sem pedir a cada vez, então conecte só agentes em que você confia.
+- O reconhecimento de texto (OCR) roda no Mac, com o Vision da Apple.
 - A única permissão pedida é Gravação de Tela. O macOS pode pedir acesso à Mesa quando o Scrunny salva lá.
 - O app e o título da janela de origem ficam só no `.meta.json` local de cada captura.

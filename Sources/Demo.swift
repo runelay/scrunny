@@ -32,6 +32,7 @@ enum Demo {
         case "library": await library(stage, temporary)
         case "organize": await organize(stage, temporary)
         case "cleanup": await cleanup(stage, temporary)
+        case "post": await post(stage, temporary)
         case "hero":
             await hero(output, temporary)
             return
@@ -274,6 +275,120 @@ enum Demo {
             await stage.wait(0.6)
             await stage.click(at: CGPoint(x: 654, y: 564), 0.45) { library.undoLast() }
             await stage.wait(0.8)
+        }
+        window.close()
+    }
+
+    static func panelHost<Content: View>(_ content: Content) -> NSHostingView<AnyView> {
+        let host = NSHostingView(rootView: AnyView(
+            content
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
+                .padding(14)
+                .demoPace()
+        ))
+        let size = host.fittingSize
+        host.sizingOptions = []
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -8000, y: -8000))
+        window.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+        }
+        return host
+    }
+
+    static func panelFrame(_ host: NSView, above anchor: CGPoint) -> CGRect {
+        let size = CGSize(width: host.bounds.width * 0.9375, height: host.bounds.height * 0.9375)
+        let x = min(max(8, anchor.x - size.width / 2), DemoStage.size.width - size.width - 8)
+        return CGRect(x: x, y: anchor.y - 24 - size.height + 14 * 0.9375, width: size.width, height: size.height)
+    }
+
+    static func panelPoint(_ name: String, in frame: CGRect) -> CGPoint {
+        let rect = Inspector.frames[name] ?? .zero
+        return CGPoint(x: frame.minX + rect.midX * 0.9375, y: frame.minY + rect.midY * 0.9375)
+    }
+
+    static func post(_ stage: DemoStage, _ temporary: URL) async {
+        guard let window = editorWindow(stage, temporary) else { return }
+        let model = window.model
+        model.background = BackgroundStyle.all[3]
+        let format = panelHost(FormatPanel(model: model).frame(width: 280))
+        let split = panelHost(SplitPanel(model: model) {}.frame(width: 300))
+        await settle(1.5)
+        let formatButton = editorPoint("editor.bottom.center", x: (Inspector.frames["editor.bottom.center"]?.width ?? 0) - 15)
+        let splitButton = editorPoint("editor.bottom.trailing", x: 57)
+        let formatFrame = panelFrame(format, above: formatButton)
+        let splitFrame = panelFrame(split, above: splitButton)
+        var formatShownAt: Double?
+        var splitShownAt: Double?
+        var slicesShownAt: Double?
+        var slices: [CGImage] = []
+        func fade(_ start: Double?) -> CGFloat {
+            start.map { CGFloat(min(1, (stage.now - $0) / 0.12)) } ?? 0
+        }
+        stage.views += [
+            (format, { formatShownAt == nil ? .zero : formatFrame }, { fade(formatShownAt) }),
+            (split, { splitShownAt == nil ? .zero : splitFrame }, { fade(splitShownAt) })
+        ]
+        stage.overlay = { ctx, time in
+            guard let start = slicesShownAt, !slices.isEmpty else { return }
+            let t = min(1, (time - start) / 0.35)
+            let eased = 1 - pow(1 - t, 3)
+            ctx.setFillColor(DemoMock.color(0x08090A, 0.97 * eased))
+            ctx.fill(full)
+            let count = CGFloat(slices.count)
+            let height: CGFloat = 400
+            let width = height * CGFloat(slices[0].width) / CGFloat(max(1, slices[0].height))
+            let gap = 18 * eased
+            let total = width * count + gap * (count - 1)
+            let top = (DemoStage.size.height - height) / 2 - 14 + 10 * (1 - eased)
+            ctx.saveGState()
+            ctx.setAlpha(eased)
+            for (index, slice) in slices.enumerated() {
+                let rect = CGRect(x: (DemoStage.size.width - total) / 2 + CGFloat(index) * (width + gap), y: top, width: width, height: height)
+                ctx.saveGState()
+                ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 6, cornerHeight: 6, transform: nil))
+                ctx.clip()
+                draw(slice, in: rect, ctx: ctx)
+                ctx.restoreGState()
+                let badge = CGRect(x: rect.minX + 10, y: rect.minY + 10, width: 26, height: 26)
+                DemoMock.fill(badge, 0xFFFFFF, radius: 13, ctx: ctx)
+                DemoMock.text("\(index + 1)", at: CGPoint(x: badge.midX, y: badge.midY), size: 13, weight: .semibold, hex: 0x0C0D0F, centered: true, ctx: ctx)
+            }
+            DemoMock.text(
+                "\(slices.count) fatias, numeradas na pasta da Mesa", at: CGPoint(x: DemoStage.size.width / 2, y: top + height + 26),
+                size: 13, weight: .medium, hex: 0xFFFFFF, alpha: 0.85, centered: true, ctx: ctx
+            )
+            ctx.restoreGState()
+        }
+        stage.place(CGPoint(x: 600, y: 470))
+        await stage.record {
+            await stage.wait(0.25)
+            await stage.click(at: formatButton, 0.35) { formatShownAt = stage.now }
+            await stage.wait(0.25)
+            for aspect in [CanvasAspect.wide, .square, .portrait, .xCarousel] {
+                await stage.click(at: panelPoint("format.\(aspect.rawValue)", in: formatFrame), 0.25) { model.setAspect(aspect) }
+                await stage.wait(0.3)
+            }
+            await stage.click(at: formatButton, 0.3) { formatShownAt = nil }
+            await stage.click(at: toolPoint(.position), 0.4) { model.selectTool(.position) }
+            await stage.wait(0.1)
+            await stage.drag(from: CGPoint(x: 480, y: 300), to: CGPoint(x: 570, y: 268), 0.55)
+            await stage.wait(0.15)
+            await stage.click(at: splitButton, 0.45) { splitShownAt = stage.now }
+            await stage.wait(0.35)
+            await stage.click(at: panelPoint("split.save", in: splitFrame), 0.4) {
+                slices = model.renderFullImage().map { Slicer.slices(of: $0, count: model.sliceCount) } ?? []
+                splitShownAt = nil
+                slicesShownAt = stage.now
+            }
+            await stage.wait(1.2)
         }
         window.close()
     }

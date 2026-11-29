@@ -41,6 +41,7 @@ struct CaptureSource: Codable, Equatable {
     var windowBundleID: String?
     var windowAppName: String?
     var windowTitle: String?
+    var origin: String?
 }
 
 struct CaptureMetadata: Codable {
@@ -52,6 +53,7 @@ struct CaptureMetadata: Codable {
     var source: CaptureSource?
     var placedByUser = false
     var composition: Composition?
+    var text: String?
 
     init(
         createdAt: Date,
@@ -80,6 +82,7 @@ struct CaptureMetadata: Codable {
         source = try? container.decode(CaptureSource.self, forKey: .source)
         placedByUser = (try? container.decode(Bool.self, forKey: .placedByUser)) ?? false
         composition = try? container.decode(Composition.self, forKey: .composition)
+        text = try? container.decode(String.self, forKey: .text)
     }
 }
 
@@ -87,7 +90,7 @@ enum AfterCapture: String, Codable, CaseIterable, Identifiable {
     case preview, editor
 
     var id: String { rawValue }
-    var title: String { self == .preview ? "Copiar e mostrar miniatura" : "Abrir editor" }
+    var title: String { self == .preview ? L10n.tr("library.after_capture.preview") : L10n.tr("library.after_capture.editor") }
 }
 
 struct LibrarySettings: Codable {

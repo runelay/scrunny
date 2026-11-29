@@ -29,6 +29,18 @@ struct BackgroundStyle: Identifiable, Equatable, Codable {
     }
 
     static let retiredPrefix = "scene:"
+    static let solidName = "Cor"
+    static let gradientName = "Gradiente"
+
+    var displayName: String {
+        if BackgroundStyle.all.contains(where: { $0.id == id }) { return L10n.tr("background.style.\(id)") }
+        guard isCustom, imageFile == nil else { return name }
+        switch name {
+        case BackgroundStyle.solidName: return L10n.tr("background.mode.solid")
+        case BackgroundStyle.gradientName: return L10n.tr("background.mode.gradient")
+        default: return name
+        }
+    }
 
     var isNone: Bool { hexColors.isEmpty && imageFile == nil }
     var isCustom: Bool { id.hasPrefix("custom-") }

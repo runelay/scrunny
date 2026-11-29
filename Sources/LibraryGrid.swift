@@ -266,7 +266,7 @@ final class GridCollectionView: NSCollectionView {
         switch event.keyCode {
         case 51, 117:
             if !library.selection.isEmpty {
-                library.requestTrash(library.selectedItems, title: "Apagar seleção")
+                library.requestTrash(library.selectedItems, title: L10n.tr("library.action.delete_selection"))
             }
         case 36, 76:
             library.open(library.selectedItems)
@@ -293,25 +293,25 @@ final class GridCollectionView: NSCollectionView {
         let items = library.selectedItems
         guard !items.isEmpty else { return nil }
         let menu = NSMenu()
-        menu.addItem(ClosureMenuItem("Abrir", symbol: "pencil.and.outline") { library.open(items) })
-        menu.addItem(ClosureMenuItem("Copiar", symbol: "doc.on.doc") { library.copy(items) })
-        menu.addItem(ClosureMenuItem("Salvar na Mesa", symbol: "square.and.arrow.down") { library.saveToDesktop(items) })
+        menu.addItem(ClosureMenuItem(L10n.tr("library.action.open"), symbol: "pencil.and.outline") { library.open(items) })
+        menu.addItem(ClosureMenuItem(L10n.tr("library.action.copy"), symbol: "doc.on.doc") { library.copy(items) })
+        menu.addItem(ClosureMenuItem(L10n.tr("library.action.save_desktop"), symbol: "square.and.arrow.down") { library.saveToDesktop(items) })
         menu.addItem(.separator())
-        let move = NSMenuItem(title: "Mover para", action: nil, keyEquivalent: "")
+        let move = NSMenuItem(title: L10n.tr("library.action.move_to"), action: nil, keyEquivalent: "")
         move.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
         let moveMenu = NSMenu()
-        moveMenu.addItem(ClosureMenuItem("Sem pasta") { library.move(items, to: nil) })
+        moveMenu.addItem(ClosureMenuItem(L10n.tr("library.section.unfiled")) { library.move(items, to: nil) })
         for folder in library.folders {
             moveMenu.addItem(ClosureMenuItem(folder.replacingOccurrences(of: "/", with: " / ")) { library.move(items, to: folder) })
         }
         moveMenu.addItem(.separator())
-        moveMenu.addItem(ClosureMenuItem("Nova pasta…") { library.present(.newFolder(moving: items)) })
+        moveMenu.addItem(ClosureMenuItem(L10n.tr("library.action.new_folder_ellipsis")) { library.present(.newFolder(moving: items)) })
         move.submenu = moveMenu
         menu.addItem(move)
-        menu.addItem(ClosureMenuItem("Mudar fundo", symbol: "paintpalette") { library.present(.background(items)) })
-        menu.addItem(ClosureMenuItem("Mostrar no Finder", symbol: "magnifyingglass") { library.revealInFinder(items) })
+        menu.addItem(ClosureMenuItem(L10n.tr("library.action.change_background"), symbol: "paintpalette") { library.present(.background(items)) })
+        menu.addItem(ClosureMenuItem(L10n.tr("library.action.show_in_finder"), symbol: "magnifyingglass") { library.revealInFinder(items) })
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem("Apagar", symbol: "trash") { library.requestTrash(items, title: "Apagar seleção") })
+        menu.addItem(ClosureMenuItem(L10n.tr("library.action.delete"), symbol: "trash") { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) })
         return menu
     }
 }

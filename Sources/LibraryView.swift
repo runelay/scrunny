@@ -51,7 +51,7 @@ struct SidebarContainer: NSViewRepresentable {
         let view = SidebarDropView()
         view.library = library
         view.registerForDraggedTypes([.scrunnyCapture])
-        let hosting = NSHostingView(rootView: Sidebar(library: library) { [weak view] in view?.frames = $0 }.demoPace())
+        let hosting = NSHostingView(rootView: Sidebar(library: library) { [weak view] in view?.frames = $0 }.localizedRoot().demoPace())
         hosting.sizingOptions = []
         hosting.autoresizingMask = [.width, .height]
         hosting.frame = view.bounds
@@ -79,7 +79,7 @@ struct Sidebar: View {
                     Text("Scrunny")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.primaryText)
-                    Text("\(Format.prints(library.items.count)) · \(Format.bytes(library.totalBytes))")
+                    Text(L10n.tr("library.sidebar.stats", Format.prints(library.items.count), Format.bytes(library.totalBytes)))
                         .font(.system(size: 10.5))
                         .monospacedDigit()
                         .foregroundStyle(Theme.dimText)
@@ -90,7 +90,7 @@ struct Sidebar: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .medium))
-                TextField("Buscar", text: $library.query)
+                TextField(L10n.tr("library.search"), text: $library.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5))
                     .focused($searchFocused)
@@ -108,17 +108,17 @@ struct Sidebar: View {
             .padding(.bottom, 12)
             .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
 
-            nav(.all, title: "Todas", symbol: "house")
-            nav(.today, title: "Hoje", symbol: "clock", badge: library.todayCount)
-            nav(.unfiled, title: "Sem pasta", symbol: "tray", badge: library.unfiledCount, droppable: true)
+            nav(.all, title: L10n.tr("library.section.all"), symbol: "house")
+            nav(.today, title: L10n.tr("library.section.today"), symbol: "clock", badge: library.todayCount)
+            nav(.unfiled, title: L10n.tr("library.section.unfiled"), symbol: "tray", badge: library.unfiledCount, droppable: true)
             rowButton(isActive: false, isTarget: false, height: 32) {
-                library.present(.settings)
+                SettingsWindowController.shared.show(library: library)
             } label: {
-                navLabel("Ajustes", symbol: "slider.horizontal.3", badge: 0)
+                navLabel(L10n.tr("library.sidebar.settings"), symbol: "slider.horizontal.3", badge: 0)
             }
 
             HStack {
-                Text("PASTAS")
+                Text(L10n.tr("library.sidebar.folders_header"))
                     .font(.system(size: 10, weight: .medium))
                     .tracking(0.9)
                     .foregroundStyle(Theme.dimText)
@@ -132,8 +132,8 @@ struct Sidebar: View {
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(ClickableButtonStyle())
-                .help("Nova pasta")
-                .accessibilityLabel("Nova pasta")
+                .help(L10n.tr("library.new_folder"))
+                .accessibilityLabel(L10n.tr("library.new_folder"))
             }
             .padding(.leading, 10)
             .padding(.trailing, 6)
@@ -238,7 +238,7 @@ struct Sidebar: View {
                 }
                 .buttonStyle(ClickableButtonStyle())
                 .padding(.leading, 4)
-                .accessibilityLabel(isCollapsed ? "Expandir" : "Recolher")
+                .accessibilityLabel(isCollapsed ? L10n.tr("library.sidebar.expand") : L10n.tr("library.sidebar.collapse"))
             }
         }
         .background(frameReader(section, droppable: true))
@@ -298,7 +298,7 @@ struct LibraryHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             let cards = library.cardFolders
             if !cards.isEmpty {
-                title("Pastas").frame(height: 52)
+                title(L10n.tr("library.folders")).frame(height: 52)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 2) {
                         ForEach(Array(cards.enumerated()), id: \.element.id) { index, folder in
@@ -311,30 +311,30 @@ struct LibraryHeader: View {
                 .padding(.bottom, 16)
             }
             HStack(spacing: 8) {
-                title("Prints")
+                title(L10n.tr("library.prints"))
                 Spacer(minLength: 8)
                 pillMenu(library.sort.title, symbol: "arrow.up.arrow.down") {
                     ForEach(SortOrder.allCases) { order in
                         Button(order.title) { library.sort = order }
                     }
                 }
-                pillMenu("Limpar", symbol: "sparkles") {
-                    Button("Mais antigas que 7 dias") { library.requestCleanup(olderThanDays: 7) }
-                    Button("Mais antigas que 30 dias") { library.requestCleanup(olderThanDays: 30) }
+                pillMenu(L10n.tr("library.cleanup"), symbol: "sparkles") {
+                    Button(L10n.tr("library.cleanup.older_than", 7)) { library.requestCleanup(olderThanDays: 7) }
+                    Button(L10n.tr("library.cleanup.older_than", 30)) { library.requestCleanup(olderThanDays: 30) }
                     Divider()
-                    Button("Tudo desta pasta") {
-                        library.requestTrash(library.items(in: library.section), title: "Tudo de \(library.sectionTitle)")
+                    Button(L10n.tr("library.cleanup.this_folder")) {
+                        library.requestTrash(library.items(in: library.section), title: L10n.tr("library.cleanup.this_folder_title", library.sectionTitle))
                     }
                     .disabled(library.section == .all || library.section == .today)
-                    Button("Tudo") { library.requestTrash(library.items, title: "Tudo da biblioteca") }
+                    Button(L10n.tr("library.cleanup.everything")) { library.requestTrash(library.items, title: L10n.tr("library.cleanup.everything_title")) }
                 }
                 if library.unfiledCount > 0 {
-                    Button("Organizar agora") { library.requestOrganize() }
+                    Button(L10n.tr("library.organize_now")) { library.requestOrganize() }
                         .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
                 }
                 HStack(spacing: 2) {
-                    modeButton("square.grid.2x2", "Grade", list: false)
-                    modeButton("list.bullet", "Lista", list: true)
+                    modeButton("square.grid.2x2", L10n.tr("library.mode.grid"), list: false)
+                    modeButton("list.bullet", L10n.tr("library.mode.list"), list: true)
                 }
                 .padding(2)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
@@ -380,10 +380,10 @@ struct LibraryHeader: View {
             ZStack(alignment: .leading) {
                 UnevenTopShape(radius: 12).fill(Theme.table)
                 Rectangle().fill(Theme.hairline).frame(height: 1).frame(maxHeight: .infinity, alignment: .bottom)
-                Text("Nome").offset(x: columns.name)
-                Text("App de origem").offset(x: columns.app)
-                Text("Tamanho").offset(x: columns.size)
-                Text("Data").offset(x: columns.date)
+                Text(L10n.tr("library.column.name")).offset(x: columns.name)
+                Text(L10n.tr("library.column.app")).offset(x: columns.app)
+                Text(L10n.tr("library.column.size")).offset(x: columns.size)
+                Text(L10n.tr("library.column.date")).offset(x: columns.date)
             }
             .font(.system(size: 12))
             .foregroundStyle(Theme.secondaryText)
@@ -432,18 +432,18 @@ struct LibraryHeader: View {
     }
 
     private var emptyTitle: String {
-        if library.items.isEmpty { return "Nenhuma captura ainda" }
-        if !library.query.trimmingCharacters(in: .whitespaces).isEmpty { return "Nada encontrado" }
-        if case .folder = library.section { return "Pasta vazia" }
-        return "Nada por aqui"
+        if library.items.isEmpty { return L10n.tr("library.empty.no_captures") }
+        if !library.query.trimmingCharacters(in: .whitespaces).isEmpty { return L10n.tr("library.empty.no_results") }
+        if case .folder = library.section { return L10n.tr("library.empty.folder") }
+        return L10n.tr("library.empty.nothing")
     }
 
     private var emptyHint: String {
         if case .folder = library.section, !library.items.isEmpty, library.query.isEmpty {
-            return "Arraste capturas para esta pasta na barra lateral"
+            return L10n.tr("library.empty.folder_hint")
         }
-        if !library.items.isEmpty, !library.query.isEmpty { return "Tente outro nome, pasta ou data" }
-        return "Aperte \(hotKey.spec.label) e selecione uma área"
+        if !library.items.isEmpty, !library.query.isEmpty { return L10n.tr("library.empty.no_results_hint") }
+        return L10n.tr("library.empty.capture_hint", hotKey.spec.label)
     }
 }
 
@@ -523,8 +523,8 @@ struct LibraryView: View {
     }
 
     private var crumbs: [(title: String, section: LibrarySection?)] {
-        guard case .folder(let path) = library.section else { return [("Biblioteca", nil), (library.sectionTitle, nil)] }
-        var result: [(String, LibrarySection?)] = [("Pastas", .all)]
+        guard case .folder(let path) = library.section else { return [(L10n.tr("library.title"), nil), (library.sectionTitle, nil)] }
+        var result: [(String, LibrarySection?)] = [(L10n.tr("library.folders"), .all)]
         var current: [String] = []
         for component in path.components(separatedBy: "/") {
             current.append(component)
@@ -565,14 +565,14 @@ struct LibraryView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.silver)
             Text(step == .screen
-                ? "O Scrunny está sem permissão de Gravação de Tela e não consegue capturar."
+                ? L10n.tr("library.notice.screen")
                 : (health.systemOwnsShortcut
-                    ? "O ⌘⇧4 ainda é do macOS, então a captura não chega no Scrunny."
-                    : "O atalho \(hotKey.spec.label) não pôde ser registrado."))
+                    ? L10n.tr("library.notice.system_shortcut")
+                    : L10n.tr("library.notice.shortcut_failed", hotKey.spec.label)))
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.primaryText)
             Spacer(minLength: 8)
-            Button("Resolver") { onRepair(step) }
+            Button(L10n.tr("library.notice.fix")) { onRepair(step) }
                 .buttonStyle(PillButtonStyle(prominent: true))
         }
         .padding(.horizontal, 12)
@@ -584,11 +584,11 @@ struct LibraryView: View {
 
     private func jobView(_ job: BackgroundJob) -> some View {
         HStack(spacing: 12) {
-            Text("Mudando fundo · \(job.done) de \(job.total)")
+            Text(L10n.tr("library.job.background", job.done, job.total))
                 .font(.system(size: 12.5, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(Theme.primaryText)
-            Button("Cancelar") { library.cancelBackgroundJob() }
+            Button(L10n.tr("common.cancel")) { library.cancelBackgroundJob() }
                 .buttonStyle(ClickableButtonStyle())
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(Theme.emphasis)
@@ -605,7 +605,7 @@ struct LibraryView: View {
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.primaryText)
             if toast.canUndo {
-                Button("Desfazer") { library.undoLast() }
+                Button(L10n.tr("library.undo")) { library.undoLast() }
                     .buttonStyle(ClickableButtonStyle())
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Theme.emphasis)
@@ -625,27 +625,27 @@ struct LibraryView: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.secondaryText)
                 .padding(.horizontal, 8)
-            barButton("pencil.and.outline", "Abrir") { library.open(items) }
-            barButton("doc.on.doc", "Copiar") { library.copy(items) }
-            barButton("square.and.arrow.down", "Salvar na Mesa") { library.saveToDesktop(items) }
+            barButton("pencil.and.outline", L10n.tr("library.action.open")) { library.open(items) }
+            barButton("doc.on.doc", L10n.tr("library.action.copy")) { library.copy(items) }
+            barButton("square.and.arrow.down", L10n.tr("library.action.save_desktop")) { library.saveToDesktop(items) }
             Menu {
-                Button("Sem pasta") { library.move(items, to: nil) }
+                Button(L10n.tr("library.section.unfiled")) { library.move(items, to: nil) }
                 ForEach(library.folders, id: \.self) { folder in
                     Button(folder.replacingOccurrences(of: "/", with: " / ")) { library.move(items, to: folder) }
                 }
                 Divider()
-                Button("Nova pasta…") { library.present(.newFolder(moving: items)) }
+                Button(L10n.tr("library.action.new_folder_ellipsis")) { library.present(.newFolder(moving: items)) }
             } label: {
                 Image(systemName: "folder").font(.system(size: 13, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .frame(width: 32, height: 30)
-            .help("Mover para")
+            .help(L10n.tr("library.action.move_to"))
             .clickableCursor()
-            barButton("paintpalette", "Mudar fundo") { library.present(.background(items)) }
-            barButton("magnifyingglass", "Mostrar no Finder") { library.revealInFinder(items) }
-            barButton("trash", "Apagar") { library.requestTrash(items, title: "Apagar seleção") }
+            barButton("paintpalette", L10n.tr("library.action.change_background")) { library.present(.background(items)) }
+            barButton("magnifyingglass", L10n.tr("library.action.show_in_finder")) { library.revealInFinder(items) }
+            barButton("trash", L10n.tr("library.action.delete")) { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) }
         }
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))

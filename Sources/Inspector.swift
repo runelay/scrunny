@@ -6,7 +6,6 @@ enum Inspector {
     nonisolated(unsafe) static var isActive = false
     static var frames: [String: CGRect] = [:]
     static var hoveredFolder = 0
-    static var tallSettings = false
 
     static func forcesHover(_ index: Int) -> Bool {
         isActive && index == hoveredFolder
@@ -281,19 +280,7 @@ enum Inspector {
             ("-grid", { library.showsList = false }),
             ("-folder", { library.showsList = true; library.section = .folder("Safari") }),
             ("-empty", { library.section = .folder("Arquivo") }),
-            ("-settings", { library.present(.settings) }),
-            ("-settings-tall", {
-                UpdateCenter.shared.showPreview(UpdateRelease(
-                    version: "0.1.2", notes: "## Novidades\n- Modo claro\n- **Atualizações** pelo app\n- Ícone novo na barra de menus",
-                    page: UpdateCenter.repository, asset: UpdateCenter.repository, size: 0
-                ))
-                tallSettings = true
-                window.setContentSize(NSSize(width: 1120, height: 1240))
-                library.dismissDialog()
-                library.present(.settings)
-            }),
             ("-switched", {
-                tallSettings = false
                 library.dismissDialog()
                 window.setContentSize(NSSize(width: 1120, height: 780))
                 library.showsList = false
@@ -307,6 +294,22 @@ enum Inspector {
                 render(window, to: output.replacingOccurrences(of: ".png", with: "\(suffix).png"))
             }
         }
+        UpdateCenter.shared.showPreview(UpdateRelease(
+            version: "0.1.2", notes: "## Novidades\n- Modo claro\n- **Atualizações** pelo app\n- Ícone novo na barra de menus",
+            page: UpdateCenter.repository, asset: UpdateCenter.repository, size: 0
+        ))
+        let settings = SettingsWindowController.shared
+        settings.show(library: library)
+        for section in SettingsSection.allCases {
+            settings.model.section = section
+            await wait(1.2)
+            guard let settingsWindow = settings.window else { break }
+            report(settingsWindow, label: "library-settings-\(section.rawValue)")
+            if let output {
+                render(settingsWindow, to: output.replacingOccurrences(of: ".png", with: "-settings-\(section.rawValue).png"))
+            }
+        }
+        settings.window?.close()
         window.close()
     }
 

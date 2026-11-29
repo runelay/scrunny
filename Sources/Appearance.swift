@@ -8,9 +8,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: return "Sistema"
-        case .light: return "Claro"
-        case .dark: return "Escuro"
+        case .system: return L10n.tr("appearance.system")
+        case .light: return L10n.tr("appearance.light")
+        case .dark: return L10n.tr("appearance.dark")
         }
     }
 
@@ -39,6 +39,13 @@ final class AppPreferences: ObservableObject {
         }
     }
 
+    @Published var language: AppLanguage {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: AppLanguage.storageKey)
+            L10n.apply(language)
+        }
+    }
+
     @Published var showsInDock: Bool {
         didSet {
             UserDefaults.standard.set(showsInDock, forKey: Keys.dock)
@@ -50,6 +57,7 @@ final class AppPreferences: ObservableObject {
         let defaults = UserDefaults.standard
         appearance = AppearanceMode(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
         showsInDock = defaults.bool(forKey: Keys.dock)
+        language = AppLanguage.stored
     }
 
     func applyAppearance() {

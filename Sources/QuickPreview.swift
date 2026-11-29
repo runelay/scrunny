@@ -106,7 +106,7 @@ final class QuickPreviewModel: ObservableObject {
     let framed: Data
     let name: String
     @Published var isShown = false
-    @Published var status = "Copiado"
+    @Published var status = L10n.tr("common.copied")
     var onEdit: (() -> Void)?
     var onClose: (() -> Void)?
 
@@ -124,7 +124,7 @@ final class QuickPreviewModel: ObservableObject {
 
     func save() {
         let saved = Exporter.saveToDesktop(framed, name: name) != nil
-        withAnimation(Theme.spring) { status = saved ? "Salvo na Mesa" : "Não salvou" }
+        withAnimation(Theme.spring) { status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
     }
 }
 
@@ -138,7 +138,7 @@ struct QuickPreviewView: View {
             QuickPreviewThumbnailRepresentable(model: model)
                 .frame(width: model.thumbnailSize.width, height: model.thumbnailSize.height)
                 .frame(width: 212)
-                .help("Editar")
+                .help(L10n.tr("preview.edit"))
             HStack(spacing: 2) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 12))
@@ -148,9 +148,9 @@ struct QuickPreviewView: View {
                     .foregroundStyle(Theme.primaryText)
                     .padding(.leading, 4)
                 Spacer(minLength: 4)
-                action("square.and.arrow.down", "Salvar na Mesa") { model.save() }
-                action("pencil.and.outline", "Editar") { model.onEdit?() }
-                action("xmark", "Fechar") { model.onClose?() }
+                action("square.and.arrow.down", L10n.tr("preview.save")) { model.save() }
+                action("pencil.and.outline", L10n.tr("preview.edit")) { model.onEdit?() }
+                action("xmark", L10n.tr("common.close")) { model.onClose?() }
             }
             .frame(width: 212)
         }
