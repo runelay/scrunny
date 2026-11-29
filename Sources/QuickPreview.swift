@@ -111,7 +111,6 @@ final class QuickPreviewModel: ObservableObject {
     @Published var status = L10n.tr("common.copied")
     @Published private(set) var isPreparing = false
     private(set) var file: URL?
-    private var savesWhenReady = false
     var onEdit: (() -> Void)?
     var onClose: (() -> Void)?
 
@@ -121,10 +120,22 @@ final class QuickPreviewModel: ObservableObject {
         self.name = name
         self.capture = capture
         self.isVideo = isVideo
+        if isVideo {
+            status = L10n.tr("video.ready")
+        }
     }
 
-    func prepareVideo(copyingSince changeCount: Int) {
-        guard isVideo, let capture, file == nil, !isPreparing else { return }
+    private func renderVideo(then finish: @escaping @MainActor (URL) -> Void) {
+        guard isVideo, let capture, !isPreparing else { return }
+        if let file {
+            finish(file)
+            return
+        }
+        if let fresh = RecordingDelivery.shared.freshDeliverable(capture, name: name) {
+            file = fresh
+            finish(fresh)
+            return
+        }
         isPreparing = true
         status = L10n.tr("video.preparing")
         Task {
@@ -134,15 +145,9 @@ final class QuickPreviewModel: ObservableObject {
                 }
                 self.file = file
                 isPreparing = false
-                let copied = NSPasteboard.general.changeCount == changeCount && Exporter.copyFiles([file])
-                withAnimation(Theme.spring) { status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("video.ready") }
-                if savesWhenReady {
-                    savesWhenReady = false
-                    save()
-                }
+                finish(file)
             } catch {
                 isPreparing = false
-                savesWhenReady = false
                 withAnimation(Theme.spring) { status = L10n.tr("video.error.export") }
             }
         }
@@ -163,11 +168,15 @@ final class QuickPreviewModel: ObservableObject {
     }
 
     func save() {
-        if isVideo, file == nil {
-            savesWhenReady = true
+        if isVideo {
+            renderVideo { [weak self] file in
+                guard let self else { return }
+                let saved = Exporter.copyToDesktop(file, name: name) != nil
+                withAnimation(Theme.spring) { self.status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
+            }
             return
         }
-        let saved = (file.map { Exporter.copyToDesktop($0, name: name) } ?? Exporter.saveToDesktop(framed, name: name)) != nil
+        let saved = Exporter.saveToDesktop(framed, name: name) != nil
         withAnimation(Theme.spring) { status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
     }
 

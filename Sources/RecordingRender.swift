@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct RecordingInput: @unchecked Sendable {
     let media: RecordingMedia
     let clicks: [MotionPoint]
+    let activity: [MotionPoint]
     let typingTimes: [Double]
     let cursor: CursorTrack?
     let pills: [KeystrokePill]
@@ -15,6 +16,7 @@ struct RecordingInput: @unchecked Sendable {
         var clicks: [MotionPoint] = []
         var strokes: [KeyStroke] = []
         var keyTimes: [Double] = []
+        var scrolls: [MotionPoint] = []
         for event in media.events?.events ?? [] where event.t.isFinite {
             switch event.type {
             case "move":
@@ -31,6 +33,10 @@ struct RecordingInput: @unchecked Sendable {
                 }
             case "keytime":
                 keyTimes.append(event.t)
+            case "scroll":
+                if let x = event.x, let y = event.y {
+                    scrolls.append(MotionPoint(t: event.t, x: x, y: y))
+                }
             default:
                 break
             }
@@ -38,7 +44,14 @@ struct RecordingInput: @unchecked Sendable {
         self.media = media
         self.clicks = clicks
         typingTimes = keyTimes.isEmpty ? strokes.map(\.t) : keyTimes
-        cursor = CursorTrack(moves: moves, clicks: clicks, duration: media.duration)
+        let cursor = CursorTrack(moves: moves, clicks: clicks, duration: media.duration)
+        self.cursor = cursor
+        activity = scrolls + typingTimes.compactMap { time in
+            cursor.map { track in
+                let point = track.position(at: time, smooth: false)
+                return MotionPoint(t: time, x: Double(point.x), y: Double(point.y))
+            }
+        }
         pills = media.events?.capturesKeystrokes == false ? [] : KeystrokePlanner.pills(strokes)
     }
 
@@ -63,7 +76,11 @@ struct RecordingInput: @unchecked Sendable {
     }
 
     func autoZoomSegments() -> [ZoomSegment] {
-        ZoomPlanner.segments(clicks: clicks, duration: media.duration, aspect: Double(media.videoSize.width / max(1, media.videoSize.height)))
+        ZoomPlanner.segments(clicks: clicks, activity: activity, duration: media.duration)
+    }
+
+    var keyTimingMissing: Bool {
+        typingTimes.isEmpty && media.events?.capturesKeyTiming == false
     }
 
     func autoSpeedSegments(for project: RecordingProject) -> [SpeedSegment] {
@@ -82,13 +99,21 @@ struct RecordingInput: @unchecked Sendable {
     func prepared(_ project: RecordingProject) -> (project: RecordingProject, changed: Bool) {
         var project = project
         var changed = project.version != RecordingProject.currentVersion
-        if project.zoomSegments == nil {
-            project.zoomSegments = project.autoZoom ? autoZoomSegments() : []
+        let stale = project.autoPlan < RecordingProject.autoPlanVersion
+        if project.zoomSegments == nil || stale {
+            let manual = (project.zoomSegments ?? []).filter { !$0.isAuto }
+            let generated = project.autoZoom ? autoZoomSegments().filter { segment in !manual.contains { $0.range.overlaps(segment.range) } } : []
+            project.zoomSegments = (manual + generated).sorted { $0.start < $1.start }
             changed = true
         }
-        if project.speed.segments == nil {
-            project.speed.segments = project.speed.autoTyping ? autoSpeedSegments(for: project) : []
+        if project.speed.segments == nil || stale {
+            let manual = (project.speed.segments ?? []).filter { !$0.isAuto }
+            let generated = project.speed.autoTyping ? autoSpeedSegments(for: project).filter { segment in !manual.contains { $0.range.overlaps(segment.range) } } : []
+            project.speed.segments = (manual + generated).sorted { $0.start < $1.start }
             changed = true
+        }
+        if stale {
+            project.autoPlan = RecordingProject.autoPlanVersion
         }
         return (project, changed)
     }

@@ -444,6 +444,9 @@
 "recording.error.target_missing" = "The area to record is no longer on screen.";
 "recording.error.empty" = "The recording came out empty.";
 "recording.error.store_failed" = "Couldn’t save the recording to the library.";
+"recording.preparing" = "Preparing…";
+"recording.error.no_frames" = "The screen didn’t send any image. Check the Screen Recording permission and try again.";
+"recording.error.camera" = "The camera didn’t start. Close other apps using it or turn the camera off.";
 "preview.edit_video" = "Edit video";
 "video.player.help" = "Click to play or pause (Space)";
 "video.error.missing" = "This recording has no readable video.";
@@ -601,6 +604,7 @@
 "video.speed.auto" = "Speed up typing";
 "video.speed.auto.detail" = "Plays the parts where you were typing faster, keeping the audio pitch.";
 "video.speed.no_events" = "No typing data in this recording";
+"video.speed.no_access" = "Typing wasn’t recorded. Allow Accessibility for Scrunny before recording";
 "video.speed.typing_rate" = "Typing speed";
 "video.speed.selected" = "Selected speed-up";
 "video.speed.rate" = "Speed";
@@ -608,6 +612,7 @@
 "video.speed.add" = "Add speed-up";
 "video.speed.hint" = "Select a speed-up on the timeline to change it.";
 "video.timeline.speed_empty" = "Double-click to add a speed-up";
+"video.timeline.speed_none" = "No long typing found. Double-click to add a speed-up";
 "video.timeline.speed_help" = "Drag to move, drag the edges to resize";
 
 "settings.capture.record_shortcut.pro" = "Available with Scrunny Pro.";

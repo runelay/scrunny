@@ -113,6 +113,9 @@ final class RecordingEditorModel: ObservableObject {
     var segments: [ZoomSegment] { project.zoomSegments ?? [] }
     var speedSegments: [SpeedSegment] { project.speed.segments ?? [] }
     var hasTypingData: Bool { !(input?.typingTimes.isEmpty ?? true) }
+    var typingNotice: String {
+        input?.keyTimingMissing == true ? L10n.tr("video.speed.no_access") : L10n.tr("video.speed.no_events")
+    }
 
     var canvasAspect: CGSize {
         guard media != nil else { return CGSize(width: 16, height: 9) }

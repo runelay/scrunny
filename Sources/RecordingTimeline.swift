@@ -237,7 +237,7 @@ struct RecordingTimelineView: View {
                         .exclusively(before: TapGesture().onEnded { model.selection = nil })
                 )
             if model.speedSegments.isEmpty {
-                emptyLabel(L10n.tr(model.hasTypingData ? "video.timeline.speed_empty" : "video.speed.no_events"), width: width)
+                emptyLabel(model.hasTypingData ? L10n.tr(model.project.speed.autoTyping ? "video.timeline.speed_none" : "video.timeline.speed_empty") : model.typingNotice, width: width)
             }
             ForEach(model.speedSegments) { segment in
                 segmentBlock(

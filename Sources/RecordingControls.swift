@@ -405,19 +405,33 @@ struct HUDMaterial: NSViewRepresentable {
 
 @MainActor
 final class CountdownModel: ObservableObject {
-    @Published var value = 3
+    @Published var value: Int?
 }
 
 struct CountdownView: View {
     @ObservedObject var model: CountdownModel
 
     var body: some View {
-        Text("\(model.value)")
-            .font(.system(size: 64, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.white)
-            .frame(width: 128, height: 128)
-            .background(Circle().fill(Color(nsColor: NSColor(white: 0.06, alpha: 0.78))))
-            .animation(Theme.spring, value: model.value)
-            .frame(width: 160, height: 160)
+        Group {
+            if let value = model.value {
+                Text("\(value)")
+                    .font(.system(size: 64, weight: .semibold).monospacedDigit())
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            } else {
+                VStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(L10n.tr("recording.preparing"))
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .transition(.opacity)
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .frame(width: 128, height: 128)
+        .background(Circle().fill(Color(nsColor: NSColor(white: 0.06, alpha: 0.78))))
+        .animation(Theme.spring, value: model.value)
+        .frame(width: 160, height: 160)
     }
 }

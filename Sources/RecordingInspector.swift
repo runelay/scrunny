@@ -236,7 +236,7 @@ struct RecordingInspector: View {
             InspectorCard {
                 InspectorToggle(
                     title: L10n.tr("video.speed.auto"),
-                    detail: model.hasTypingData ? L10n.tr("video.speed.auto.detail") : L10n.tr("video.speed.no_events"),
+                    detail: model.hasTypingData ? L10n.tr("video.speed.auto.detail") : model.typingNotice,
                     isOn: Binding(get: { model.project.speed.autoTyping }, set: { model.setAutoTyping($0) })
                 )
                 if model.project.speed.autoTyping {

@@ -238,19 +238,22 @@ struct WebcamStrip: View {
     }
 }
 
-private final class SessionBox: @unchecked Sendable {
+private final class CaptureBox: @unchecked Sendable {
     let session: AVCaptureSession
+    let movie: AVCaptureMovieFileOutput
 
-    init(_ session: AVCaptureSession) {
+    init(_ session: AVCaptureSession, _ movie: AVCaptureMovieFileOutput) {
         self.session = session
+        self.movie = movie
     }
 }
 
 private final class MovieRecordingDelegate: NSObject, AVCaptureFileOutputRecordingDelegate, @unchecked Sendable {
+    let didStart = AsyncSignal()
+    let didFinish = AsyncSignal()
     private let lock = NSLock()
     private var started: Double?
-    private var finished = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var clock: CMClock?
 
     var startHostTime: Double? {
         lock.lock()
@@ -258,33 +261,45 @@ private final class MovieRecordingDelegate: NSObject, AVCaptureFileOutputRecordi
         return started
     }
 
-    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
-        let now = HostClock.now
+    func use(clock: CMClock?) {
         lock.lock()
-        started = now
+        self.clock = clock
         lock.unlock()
+    }
+
+    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
+        markStarted(HostClock.now)
+    }
+
+    @available(macOS 15.2, *)
+    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, startPTS: CMTime, from connections: [AVCaptureConnection]) {
+        let now = HostClock.now
+        markStarted(hostTime(of: startPTS, now: now) ?? now)
     }
 
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
-        lock.lock()
-        finished = true
-        let pending = waiters
-        waiters = []
-        lock.unlock()
-        pending.forEach { $0.resume() }
+        didStart.fire()
+        didFinish.fire()
     }
 
-    func waitForFinish() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if finished {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                waiters.append(continuation)
-                lock.unlock()
-            }
+    private func markStarted(_ time: Double) {
+        lock.lock()
+        if started == nil {
+            started = time
         }
+        lock.unlock()
+        didStart.fire()
+    }
+
+    private func hostTime(of pts: CMTime, now: Double) -> Double? {
+        guard pts.isNumeric else { return nil }
+        lock.lock()
+        let source = clock
+        lock.unlock()
+        let host = CMClockGetHostTimeClock()
+        let converted = source.map { CMSyncConvertTime(pts, from: $0, to: host) } ?? pts
+        guard converted.isNumeric, abs(converted.seconds - now) < 5 else { return nil }
+        return converted.seconds
     }
 }
 
@@ -293,6 +308,7 @@ final class WebcamBubble {
     let panel: OverlayPanel
     private let session = AVCaptureSession()
     private let movie = AVCaptureMovieFileOutput()
+    private let queue = DispatchQueue(label: "com.andersonbr.scrunny.webcam", qos: .userInitiated)
     private let hover = BubbleHover()
     private let preferences = RecordingPreferences.shared
     private var recording: MovieRecordingDelegate?
@@ -358,9 +374,9 @@ final class WebcamBubble {
 
     func show() {
         panel.orderFrontRegardless()
-        guard !session.isRunning else { return }
-        let box = SessionBox(session)
-        DispatchQueue.global(qos: .userInitiated).async {
+        let box = CaptureBox(session, movie)
+        queue.async {
+            guard !box.session.isRunning else { return }
             box.session.startRunning()
         }
     }
@@ -369,28 +385,42 @@ final class WebcamBubble {
         guard session.outputs.contains(movie), recording == nil else { return }
         let delegate = MovieRecordingDelegate()
         recording = delegate
-        movie.startRecording(to: url, recordingDelegate: delegate)
+        let box = CaptureBox(session, movie)
+        queue.async {
+            if !box.session.isRunning {
+                box.session.startRunning()
+            }
+            delegate.use(clock: box.session.synchronizationClock)
+            box.movie.startRecording(to: url, recordingDelegate: delegate)
+        }
+    }
+
+    func waitUntilRecording(timeout: TimeInterval) async -> Bool {
+        guard let recording else { return !session.outputs.contains(movie) }
+        _ = await recording.didStart.wait(timeout: timeout)
+        return recording.startHostTime != nil && !recording.didFinish.isFired
     }
 
     func stopRecording() async -> Double? {
         guard let recording else { return nil }
         self.recording = nil
-        if movie.isRecording {
-            movie.stopRecording()
-            await recording.waitForFinish()
+        let box = CaptureBox(session, movie)
+        queue.async {
+            box.movie.stopRecording()
         }
+        _ = await recording.didFinish.wait(timeout: 5)
         return recording.startHostTime
     }
 
     func close() {
         layoutObserver = nil
         panel.orderOut(nil)
-        if movie.isRecording {
-            movie.stopRecording()
-        }
         recording = nil
-        let box = SessionBox(session)
-        DispatchQueue.global(qos: .utility).async {
+        let box = CaptureBox(session, movie)
+        queue.async {
+            if box.movie.isRecording {
+                box.movie.stopRecording()
+            }
             box.session.stopRunning()
         }
     }

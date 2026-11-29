@@ -142,9 +142,9 @@ struct SpeedSegment: Codable, Equatable, Identifiable {
 }
 
 enum TypingPlanner {
-    static let maxGap = 1.0
-    static let minimumKeys = 6
-    static let minimumDuration = 1.5
+    static let maxGap = 1.2
+    static let minimumKeys = 5
+    static let minimumDuration = 0.8
     static let padding = 0.15
     static let mergeGap = 0.5
     static let transitionGuard = 0.3
@@ -590,53 +590,98 @@ struct CameraTrack {
 }
 
 enum ZoomPlanner {
-    static let lead = 0.8
-    static let hold = 1.6
-    static let joinGap = 3.0
-    static let mergeGap = 1.2
-    static let joinDistance = 0.5
+    static let lead = 0.4
+    static let hold = 2.0
+    static let clusterGap = 2.5
+    static let areaFraction = 0.6
+    static let maxLength = 8.0
+    static let minimumGap = 0.8
+    static let minimumLength = 1.0
+    static let panLead = 1.0
 
-    static func segments(clicks: [MotionPoint], duration: Double, aspect: Double, scale: Double = ZoomSegment.defaultScale) -> [ZoomSegment] {
-        let points = clicks
-            .filter { (0...1).contains($0.x) && (0...1).contains($0.y) && $0.t >= 0 && $0.t <= duration }
-            .sorted { $0.t < $1.t }
-        var clusters: [[MotionPoint]] = []
-        for point in points {
-            if let cluster = clusters.last, let last = cluster.last,
-               point.t - last.t <= joinGap,
-               distance(point, centroid(cluster), aspect: aspect) <= joinDistance {
-                clusters[clusters.count - 1].append(point)
-            } else {
-                clusters.append([point])
+    private struct Cluster {
+        var first: Double
+        var last: Double
+        var minX: Double
+        var maxX: Double
+        var minY: Double
+        var maxY: Double
+
+        init(_ point: MotionPoint) {
+            first = point.t
+            last = point.t
+            minX = point.x
+            maxX = point.x
+            minY = point.y
+            maxY = point.y
+        }
+
+        func fits(_ other: Cluster, span: Double) -> Bool {
+            max(maxX, other.maxX) - min(minX, other.minX) <= span && max(maxY, other.maxY) - min(minY, other.minY) <= span
+        }
+
+        mutating func absorb(_ other: Cluster) {
+            first = min(first, other.first)
+            last = max(last, other.last)
+            minX = min(minX, other.minX)
+            maxX = max(maxX, other.maxX)
+            minY = min(minY, other.minY)
+            maxY = max(maxY, other.maxY)
+        }
+    }
+
+    static func segments(clicks: [MotionPoint], activity: [MotionPoint] = [], duration: Double, scale: Double = ZoomSegment.defaultScale) -> [ZoomSegment] {
+        let span = areaFraction / max(scale, 1)
+        let valid: (MotionPoint) -> Bool = { point in
+            point.t.isFinite && point.t >= 0 && point.t <= duration && (0...1).contains(point.x) && (0...1).contains(point.y)
+        }
+        let events = (clicks.filter(valid).map { (point: $0, isClick: true) } + activity.filter(valid).map { (point: $0, isClick: false) })
+            .sorted { $0.point.t < $1.point.t }
+        var clusters: [Cluster] = []
+        for (point, isClick) in events {
+            let single = Cluster(point)
+            if var current = clusters.last, point.t - current.last <= clusterGap, current.fits(single, span: span) {
+                if point.t - current.first + lead + hold <= maxLength {
+                    current.absorb(single)
+                    clusters[clusters.count - 1] = current
+                } else {
+                    clusters.append(single)
+                }
+            } else if isClick {
+                clusters.append(single)
             }
         }
-        var segments: [ZoomSegment] = []
+        var planned: [(range: TimeRange, cluster: Cluster)] = []
         for cluster in clusters {
-            guard let first = cluster.first, let last = cluster.last else { continue }
-            let start = max(0, first.t - lead)
-            let end = min(duration, last.t + hold)
-            guard end - start >= ZoomSegment.minimumDuration else { continue }
-            if let previous = segments.last, start - previous.end < mergeGap {
-                segments[segments.count - 1].end = max(previous.end, end)
-            } else {
-                segments.append(ZoomSegment(start: start, end: end, scale: scale, isAuto: true))
+            var range = TimeRange(start: max(0, cluster.first - lead), end: min(duration, cluster.last + hold))
+            guard range.end > range.start else { continue }
+            guard var previous = planned.last, range.start - previous.range.end < minimumGap else {
+                planned.append((range, cluster))
+                continue
             }
+            let joined = TimeRange(start: previous.range.start, end: max(previous.range.end, range.end))
+            if previous.cluster.fits(cluster, span: span), joined.duration <= maxLength {
+                previous.range = joined
+                previous.cluster.absorb(cluster)
+                planned[planned.count - 1] = previous
+                continue
+            }
+            let boundary = range.start >= previous.range.end
+                ? previous.range.end
+                : max(cluster.first - panLead, (previous.cluster.last + cluster.first) / 2)
+            if boundary - previous.range.start < minimumLength {
+                previous.range = TimeRange(start: previous.range.start, end: max(previous.range.end, range.end))
+                previous.cluster.absorb(cluster)
+                planned[planned.count - 1] = previous
+                continue
+            }
+            planned[planned.count - 1].range.end = boundary
+            range.start = boundary
+            planned.append((range, cluster))
         }
-        return segments
-    }
-
-    static func centroid(_ points: [MotionPoint]) -> MotionPoint {
-        let count = Double(max(points.count, 1))
-        return MotionPoint(
-            t: points.last?.t ?? 0,
-            x: points.reduce(0) { $0 + $1.x } / count,
-            y: points.reduce(0) { $0 + $1.y } / count
-        )
-    }
-
-    static func distance(_ a: MotionPoint, _ b: MotionPoint, aspect: Double) -> Double {
-        let ratio = max(aspect, 0.01)
-        return hypot((a.x - b.x) * ratio, a.y - b.y) / max(ratio, 1)
+        return planned
+            .filter { $0.range.duration >= ZoomSegment.minimumDuration }
+            .map { ZoomSegment(start: $0.range.start, end: $0.range.end, scale: scale, isAuto: true) }
     }
 }
 
@@ -828,5 +873,43 @@ enum KeystrokePlanner {
         }
         guard let found, pills[found].end > time else { return nil }
         return pills[found]
+    }
+}
+
+enum WebcamAlignment {
+    enum Kind: Equatable {
+        case holdFirst, media, holdLast
+    }
+
+    struct Segment: Equatable {
+        let kind: Kind
+        let at: Double
+        let duration: Double
+        let source: Double
+    }
+
+    static func offset(webcamStart: Double?, firstFrame: Double?, recordingStart: Double?, logStart: Double) -> Double {
+        guard let webcamStart else { return 0 }
+        let value = webcamStart - (firstFrame ?? recordingStart ?? logStart)
+        return value.isFinite ? value : 0
+    }
+
+    static func segments(start: Double, end: Double, offset: Double, duration: Double, minimum: Double = 1.0 / 240) -> [Segment] {
+        guard end - start >= minimum, duration > 0, offset.isFinite else { return [] }
+        var first = min(max(offset, start), end)
+        var last = min(max(offset + duration, first), end)
+        if first - start < minimum { first = start }
+        if end - last < minimum { last = end }
+        var result: [Segment] = []
+        if first > start {
+            result.append(Segment(kind: .holdFirst, at: 0, duration: first - start, source: 0))
+        }
+        if last - first >= minimum {
+            result.append(Segment(kind: .media, at: first - start, duration: last - first, source: max(0, first - offset)))
+        }
+        if end > last {
+            result.append(Segment(kind: .holdLast, at: last - start, duration: end - last, source: duration))
+        }
+        return result
     }
 }

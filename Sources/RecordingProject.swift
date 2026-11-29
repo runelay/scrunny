@@ -218,9 +218,11 @@ extension CodingUserInfoKey {
 
 struct RecordingProject: Codable, Equatable {
     static let currentVersion = 2
+    static let autoPlanVersion = 2
     static let shadowRange: ClosedRange<Double> = 0...1
 
     var version = RecordingProject.currentVersion
+    var autoPlan = RecordingProject.autoPlanVersion
     var frame: FrameSettings
     var aspect = VideoAspect.auto
     var shadow = 0.6
@@ -244,6 +246,7 @@ struct RecordingProject: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let fallbackFrame = decoder.userInfo[.recordingDefaultFrame] as? FrameSettings ?? .fallback
         version = (try? container.decode(Int.self, forKey: .version)) ?? 1
+        autoPlan = (try? container.decode(Int.self, forKey: .autoPlan)) ?? 1
         frame = (try? container.decode(FrameSettings.self, forKey: .frame)) ?? fallbackFrame
         aspect = (try? container.decode(VideoAspect.self, forKey: .aspect)) ?? .auto
         shadow = Placement.finite(try? container.decode(Double.self, forKey: .shadow), Self.shadowRange, 0.6)
