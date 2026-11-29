@@ -27,6 +27,7 @@ struct RecordingEventsFile: Codable {
     var rect: RecordingRect
     var pixelScale: Double
     var capturesKeystrokes: Bool
+    var capturesKeyTiming: Bool?
     var logStartHostTime: Double
     var firstFrameHostTime: Double?
     var recordingStartHostTime: Double?
@@ -65,6 +66,7 @@ final class RecordingEventLog {
     private var lastLocation: NSPoint?
     private var lastCursorKey: String?
     private var lastCursorName: String?
+    private var lastScrollHost = -Double.infinity
 
     init(rect: NSRect, capturesKeystrokes: Bool) {
         self.rect = rect
@@ -77,13 +79,14 @@ final class RecordingEventLog {
         startHostTime = HostClock.now
         pending = []
         lastLocation = nil
+        lastScrollHost = -.infinity
         sampleCursor()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleCursor() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        var mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
+        var mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp, .scrollWheel]
         if capturesKeyTiming {
             mask.insert(.keyDown)
         }
@@ -127,6 +130,7 @@ final class RecordingEventLog {
             rect: RecordingRect(x: rect.minX, y: primary - rect.maxY, width: rect.width, height: rect.height),
             pixelScale: pixelScale,
             capturesKeystrokes: capturesKeystrokes,
+            capturesKeyTiming: capturesKeyTiming,
             logStartHostTime: startHostTime,
             firstFrameHostTime: firstFrame,
             recordingStartHostTime: recordingStart,
@@ -178,6 +182,11 @@ final class RecordingEventLog {
             let (x, y) = normalized(point)
             let button = event.buttonNumber == 0 ? "left" : (event.buttonNumber == 1 ? "right" : "other")
             pending.append(Pending(host: host, event: RecordingEvent(t: 0, type: isDown ? "down" : "up", x: x, y: y, button: button)))
+        case .scrollWheel:
+            guard event.momentumPhase.isEmpty, host - lastScrollHost >= 0.1 else { return }
+            lastScrollHost = host
+            let (x, y) = normalized(NSEvent.mouseLocation)
+            pending.append(Pending(host: host, event: RecordingEvent(t: 0, type: "scroll", x: x, y: y)))
         default:
             break
         }

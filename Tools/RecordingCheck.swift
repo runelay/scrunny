@@ -25,6 +25,7 @@ struct RecordingCheck {
         checkCamera()
         checkCursor()
         checkKeystrokes()
+        checkWebcamAlignment()
         if failures == 0 {
             print("recording checks passed")
         } else {
@@ -63,14 +64,60 @@ struct RecordingCheck {
             MotionPoint(t: 12, x: 1.4, y: 0.5),
             MotionPoint(t: 20, x: 0.5, y: 0.5)
         ]
-        let segments = ZoomPlanner.segments(clicks: clicks, duration: 21, aspect: 1.6)
+        let segments = ZoomPlanner.segments(clicks: clicks, duration: 21)
         expect(segments.count == 3, "three zoom segments, got \(segments.count)")
-        guard segments.count == 3 else { return }
-        expect(close(segments[0].start, 0.2) && close(segments[0].end, 3.6), "first segment covers both nearby clicks")
-        expect(close(segments[1].start, 7.2) && close(segments[1].end, 10.1), "close clicks far apart merge into one segment")
-        expect(close(segments[2].start, 19.2) && close(segments[2].end, 21), "last segment is clamped to the end")
+        if segments.count == 3 {
+            expect(close(segments[0].start, 0.6) && close(segments[0].end, 4), "first segment covers both nearby clicks, got \(segments[0].range)")
+            expect(close(segments[1].start, 7.6) && close(segments[1].end, 10.5), "far clicks a moment apart share one segment, got \(segments[1].range)")
+            expect(close(segments[2].start, 19.6) && close(segments[2].end, 21), "last segment is clamped to the end, got \(segments[2].range)")
+        }
         expect(segments.allSatisfy { $0.isAuto && $0.scale == ZoomSegment.defaultScale }, "auto segments use the default scale")
-        expect(ZoomPlanner.segments(clicks: [], duration: 10, aspect: 1).isEmpty, "no clicks, no zoom")
+        expect(ZoomPlanner.segments(clicks: [], duration: 10).isEmpty, "no clicks, no zoom")
+
+        let browsing = [
+            MotionPoint(t: 0.24, x: 0.6684, y: 0.9317),
+            MotionPoint(t: 3.24, x: 0.4335, y: 0.9144),
+            MotionPoint(t: 4.356, x: 0.7104, y: 0.1894),
+            MotionPoint(t: 6.582, x: 0.975, y: 0.0543),
+            MotionPoint(t: 8.374, x: 0.1405, y: 0.282),
+            MotionPoint(t: 10.39, x: 0.4578, y: 0.8975)
+        ]
+        let session = ZoomPlanner.segments(clicks: browsing, duration: 20.83)
+        expect(session.count == 4, "each area of the screen gets its own zoom, got \(session.map(\.range))")
+        expect(session.allSatisfy { $0.end - $0.start <= ZoomPlanner.maxLength }, "no zoom is longer than the cap")
+        expect(zip(session, session.dropFirst()).allSatisfy { $0.end <= $1.start + 1e-9 }, "zooms never overlap")
+        expect(session.first.map { close($0.start, 0) } ?? false, "first zoom starts before the first click")
+        expect(session.last.map { close($0.end, 12.39) } ?? false, "last zoom holds two seconds after the last click, got \(session.last?.range as Any)")
+
+        let pair = ZoomPlanner.segments(clicks: [MotionPoint(t: 11.412, x: 0.2013, y: 0.7112), MotionPoint(t: 14.011, x: 0.5507, y: 0.5669)], duration: 16.46)
+        expect(pair.count == 2, "two clicks far apart become two zooms, got \(pair.count)")
+        if pair.count == 2 {
+            expect(close(pair[0].start, 11.012) && close(pair[1].end, 16.011), "the zooms hug the clicks, got \(pair.map(\.range))")
+            expect(close(pair[0].end, pair[1].start), "close zooms in different places pan instead of zooming out")
+        }
+
+        var long: [MotionPoint] = []
+        for index in 0..<17 {
+            long.append(MotionPoint(t: 1 + Double(index) * 1.5, x: 0.4 + (index % 2 == 0 ? 0.04 : -0.04), y: 0.5 + (index % 3 == 0 ? 0.03 : -0.03)))
+        }
+        let capped = ZoomPlanner.segments(clicks: long, duration: 30)
+        expect(capped.count >= 4, "a long session in one place is split, got \(capped.count)")
+        expect(capped.allSatisfy { $0.end - $0.start <= ZoomPlanner.maxLength + 1e-9 }, "split zooms respect the cap, got \(capped.map(\.range))")
+
+        let sameSpot = ZoomPlanner.segments(clicks: [MotionPoint(t: 1, x: 0.3, y: 0.3), MotionPoint(t: 3.9, x: 0.32, y: 0.3)], duration: 10)
+        expect(sameSpot.count == 1 && close(sameSpot[0].end, 5.9), "clicks in the same place just past the gap share a zoom, got \(sameSpot.map(\.range))")
+        let later = ZoomPlanner.segments(clicks: [MotionPoint(t: 1, x: 0.3, y: 0.3), MotionPoint(t: 5, x: 0.32, y: 0.3)], duration: 10)
+        expect(later.count == 2 && later[0].end < later[1].start, "a pause zooms out between clicks, got \(later.map(\.range))")
+        let jump = ZoomPlanner.segments(clicks: [MotionPoint(t: 1, x: 0.1, y: 0.1), MotionPoint(t: 2.5, x: 0.9, y: 0.9)], duration: 10)
+        expect(jump.count == 2 && close(jump[0].end, jump[1].start), "a quick jump across the screen pans, got \(jump.map(\.range))")
+
+        let keys = (0..<18).map { MotionPoint(t: 2.5 + Double($0) * 0.2, x: 0.31, y: 0.3) }
+        let typed = ZoomPlanner.segments(clicks: [MotionPoint(t: 2, x: 0.3, y: 0.3)], activity: keys, duration: 20)
+        expect(typed.count == 1 && close(typed[0].end, 7.9), "typing in the clicked area holds the zoom, got \(typed.map(\.range))")
+        let elsewhere = keys.map { MotionPoint(t: $0.t, x: 0.9, y: 0.9) }
+        let ignored = ZoomPlanner.segments(clicks: [MotionPoint(t: 2, x: 0.3, y: 0.3)], activity: elsewhere, duration: 20)
+        expect(ignored.count == 1 && close(ignored[0].end, 4), "activity elsewhere does not hold the zoom, got \(ignored.map(\.range))")
+        expect(ZoomPlanner.segments(clicks: [], activity: keys, duration: 20).isEmpty, "activity alone never starts a zoom")
     }
 
     static func checkTimeMap() {
@@ -100,8 +147,13 @@ struct RecordingCheck {
             expect(segments.allSatisfy { $0.isAuto && $0.rate == 3 }, "auto segments use the typing rate")
         }
         expect(TypingPlanner.segments(keys: sparse, duration: 30, excluded: [], zooms: [], rate: 3).isEmpty, "sparse keys make no segment")
-        let short = (0..<5).map { 1 + Double($0) * 0.5 }
-        expect(TypingPlanner.segments(keys: short, duration: 30, excluded: [], zooms: [], rate: 3).isEmpty, "five keys are not typing")
+        let owner = [5.096, 5.713, 5.88, 6.361]
+        expect(TypingPlanner.segments(keys: owner, duration: 16.46, excluded: [], zooms: [], rate: 3).isEmpty, "four keys are not typing")
+        let five = (0..<5).map { 1 + Double($0) * 0.25 }
+        expect(TypingPlanner.segments(keys: five, duration: 30, excluded: [], zooms: [], rate: 3).count == 1, "five quick keys are typing")
+        let realistic = [3.0, 3.12, 3.21, 3.4, 3.48, 3.9, 4.05, 5.15, 5.3, 5.41, 5.6, 6.5, 6.62, 6.7]
+        let burst = TypingPlanner.segments(keys: realistic, duration: 30, excluded: [], zooms: [], rate: 3)
+        expect(burst.count == 1 && close(burst[0].start, 2.85) && close(burst[0].end, 6.85), "pauses up to 1.2 s stay in one burst, got \(burst.map(\.range))")
         let merged = TypingPlanner.segments(keys: first + (0..<8).map { 5.2 + Double($0) * 0.25 }, duration: 30, excluded: [], zooms: [], rate: 3)
         expect(merged.count == 1, "bursts close together join into one segment, got \(merged.count)")
         let cut = TypingPlanner.segments(keys: first, duration: 30, excluded: [TimeRange(start: 2.5, end: 3.2)], zooms: [], rate: 3)
@@ -210,5 +262,40 @@ struct RecordingCheck {
         expect(KeystrokePlanner.active(pills, at: 1.3)?.text == "hi", "active pill lookup")
         expect(KeystrokePlanner.active(pills, at: 3.5) == nil, "no pill between bursts")
         expect(pills[1].fadesIn == false && pills[0].fadesOut == false, "typing pills swap without flicker")
+    }
+
+    static func checkWebcamAlignment() {
+        let late = WebcamAlignment.offset(webcamStart: 10262.467629958, firstFrame: 10261.259308708, recordingStart: 10261.239922916, logStart: 10261.13952025)
+        expect(close(late, 1.2083), "late webcam offset is positive seconds, got \(late)")
+        expect(close(WebcamAlignment.offset(webcamStart: nil, firstFrame: 5, recordingStart: nil, logStart: 1), 0), "no webcam start means no offset")
+        expect(close(WebcamAlignment.offset(webcamStart: 4, firstFrame: nil, recordingStart: nil, logStart: 5), -1), "falls back to the log start")
+
+        let behind = WebcamAlignment.segments(start: 0, end: 9.57, offset: 1.2, duration: 8.0)
+        expect(behind.count == 3, "late webcam holds first frame, plays, holds last frame, got \(behind.count)")
+        if behind.count == 3 {
+            expect(behind[0].kind == .holdFirst && close(behind[0].at, 0) && close(behind[0].duration, 1.2), "head gap is filled with the first frame")
+            expect(behind[1].kind == .media && close(behind[1].at, 1.2) && close(behind[1].source, 0) && close(behind[1].duration, 8.0), "webcam media starts at its offset")
+            expect(behind[2].kind == .holdLast && close(behind[2].at, 9.2) && close(behind[2].duration, 0.37), "tail gap is filled with the last frame")
+        }
+
+        let ahead = WebcamAlignment.segments(start: 0, end: 5, offset: -2.5, duration: 9)
+        expect(ahead == [WebcamAlignment.Segment(kind: .media, at: 0, duration: 5, source: 2.5)], "early webcam trims its head, got \(ahead)")
+
+        let cut = WebcamAlignment.segments(start: 4, end: 6, offset: -2.5, duration: 9)
+        expect(cut.count == 1 && close(cut[0].source, 6.5) && close(cut[0].at, 0), "a later piece reads webcam at piece start minus offset")
+
+        let covered = WebcamAlignment.segments(start: 0, end: 3, offset: 1.002, duration: 1.9)
+        expect(covered.count == 3 && covered.allSatisfy { $0.duration > 0 }, "holds and media share the piece")
+        let joined = covered.reduce(0) { $0 + $1.duration }
+        expect(close(joined, 3), "segments cover the whole piece, got \(joined)")
+
+        let tiny = WebcamAlignment.segments(start: 0, end: 4, offset: 0.002, duration: 3.997)
+        expect(tiny.count == 1 && tiny[0].kind == .media && close(tiny[0].at, 0) && close(tiny[0].duration, 4), "sub-frame gaps are absorbed into media, got \(tiny)")
+
+        let before = WebcamAlignment.segments(start: 0, end: 1, offset: 3, duration: 5)
+        expect(before == [WebcamAlignment.Segment(kind: .holdFirst, at: 0, duration: 1, source: 0)], "piece entirely before the webcam holds its first frame")
+        let after = WebcamAlignment.segments(start: 10, end: 11, offset: 0, duration: 5)
+        expect(after == [WebcamAlignment.Segment(kind: .holdLast, at: 0, duration: 1, source: 5)], "piece entirely after the webcam holds its last frame")
+        expect(WebcamAlignment.segments(start: 0, end: 1, offset: 0, duration: 0).isEmpty, "empty webcam adds nothing")
     }
 }

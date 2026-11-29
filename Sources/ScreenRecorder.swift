@@ -23,11 +23,54 @@ enum HostClock {
     }
 }
 
+final class AsyncSignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fired = false
+    private var waiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
+
+    var isFired: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return fired
+    }
+
+    func fire() {
+        lock.lock()
+        fired = true
+        let pending = Array(waiters.values)
+        waiters = [:]
+        lock.unlock()
+        pending.forEach { $0.resume(returning: true) }
+    }
+
+    func wait(timeout: Double) async -> Bool {
+        let id = UUID()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            lock.lock()
+            if fired {
+                lock.unlock()
+                continuation.resume(returning: true)
+                return
+            }
+            waiters[id] = continuation
+            lock.unlock()
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout) { [self] in
+                lock.lock()
+                let waiter = waiters.removeValue(forKey: id)
+                lock.unlock()
+                waiter?.resume(returning: false)
+            }
+        }
+    }
+}
+
 enum RecordingError: LocalizedError {
     case busy
     case notRecording
     case targetMissing
     case emptyFile
+    case noFrames
+    case cameraFailed
 
     var errorDescription: String? {
         switch self {
@@ -35,6 +78,8 @@ enum RecordingError: LocalizedError {
         case .notRecording: return L10n.tr("recording.error.not_recording")
         case .targetMissing: return L10n.tr("recording.error.target_missing")
         case .emptyFile: return L10n.tr("recording.error.empty")
+        case .noFrames: return L10n.tr("recording.error.no_frames")
+        case .cameraFailed: return L10n.tr("recording.error.camera")
         }
     }
 }
@@ -54,6 +99,7 @@ private final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, S
     let queue = DispatchQueue(label: "com.andersonbr.scrunny.recording", qos: .userInitiated)
     var onFinish: (@Sendable (Error?) -> Void)?
     var onStop: (@Sendable () -> Void)?
+    let firstFrameReady = AsyncSignal()
     private let lock = NSLock()
     private var firstFrame: Double?
     private var recordingStart: Double?
@@ -77,6 +123,7 @@ private final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, S
             firstFrame = time
         }
         lock.unlock()
+        firstFrameReady.fire()
     }
 
     func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {
@@ -124,14 +171,39 @@ final class ScreenRecorder {
         startedAt.map { Date().timeIntervalSince($0) } ?? 0
     }
 
-    func start(options: RecordingOptions) async throws {
+    func prepare(options: RecordingOptions) async throws {
         guard !isRecording, stream == nil else { throw RecordingError.busy }
         isRecording = true
         do {
-            try await begin(options)
+            try await build(options)
         } catch {
             reset()
             throw error
+        }
+    }
+
+    func start(timeout: TimeInterval = 5) async throws {
+        guard isRecording, let stream, let sink, startedAt == nil, !isStopping else { throw RecordingError.notRecording }
+        do {
+            try await stream.startCapture()
+            startedAt = Date()
+            guard await sink.firstFrameReady.wait(timeout: timeout) else { throw RecordingError.noFrames }
+        } catch {
+            await discard()
+            throw error
+        }
+    }
+
+    func discard() async {
+        guard isRecording, !isStopping else { return }
+        let url = fileURL
+        if startedAt != nil {
+            _ = try? await stop()
+        } else {
+            reset()
+        }
+        if let url {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -155,7 +227,7 @@ final class ScreenRecorder {
         return fileURL
     }
 
-    private func begin(_ options: RecordingOptions) async throws {
+    private func build(_ options: RecordingOptions) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let (filter, sourceRect) = try Self.filter(for: options, content: content)
         let scale = CGFloat(filter.pointPixelScale)
@@ -220,8 +292,6 @@ final class ScreenRecorder {
         recordingStartHostTime = nil
         finished = false
         finishError = nil
-        try await stream.startCapture()
-        startedAt = Date()
     }
 
     private static func filter(for options: RecordingOptions, content: SCShareableContent) throws -> (SCContentFilter, CGRect?) {

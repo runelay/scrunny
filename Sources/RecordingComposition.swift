@@ -82,16 +82,20 @@ struct RecordingMedia: @unchecked Sendable {
                 webcam = Source(asset: webcamAsset, track: webcamTrack, range: webcamRange)
             }
         }
-        var offset = 0.0
-        if let events, let start = events.webcamStartHostTime {
-            offset = start - (events.firstFrameHostTime ?? events.recordingStartHostTime ?? events.logStartHostTime)
-        }
+        let offset = events.map {
+            WebcamAlignment.offset(
+                webcamStart: $0.webcamStartHostTime,
+                firstFrame: $0.firstFrameHostTime,
+                recordingStart: $0.recordingStartHostTime,
+                logStart: $0.logStartHostTime
+            )
+        } ?? 0
         let scale = events?.pixelScale ?? fallbackScale
         return RecordingMedia(
             screen: Source(asset: asset, track: track, range: range),
             audio: audio,
             webcam: webcam,
-            webcamOffset: offset.isFinite ? offset : 0,
+            webcamOffset: offset,
             videoSize: size,
             duration: range.duration.seconds,
             events: events,
@@ -116,7 +120,6 @@ final class RecordingComposition: @unchecked Sendable {
         }
         let webcam = media.webcam == nil ? nil : composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
         let screen = media.screen
-        let webcamShift = Self.time(media.webcamOffset)
         var cursor = CMTime.zero
         var webcamFilled = false
         var audioFilled = Set<CMPersistentTrackID>()
@@ -132,13 +135,9 @@ final class RecordingComposition: @unchecked Sendable {
                     audioFilled.insert(track.trackID)
                 }
             }
-            if let webcam, let source = media.webcam {
-                let shifted = CMTimeRange(start: range.start - screen.range.start - webcamShift + source.range.start, duration: range.duration)
-                let part = shifted.intersection(source.range)
-                if part.duration > Self.time(1.0 / 30),
-                   (try? webcam.insertTimeRange(part, of: source.track, at: cursor + (part.start - shifted.start))) != nil {
-                    webcamFilled = true
-                }
+            if let webcam, let source = media.webcam,
+               Self.insertWebcam(source, into: webcam, screenRange: range, screenStart: screen.range.start, offset: media.webcamOffset, at: cursor) {
+                webcamFilled = true
             }
             if abs(piece.rate - 1) > 0.001 {
                 let scaled = Self.time(range.duration.seconds / piece.rate)
@@ -163,6 +162,40 @@ final class RecordingComposition: @unchecked Sendable {
 
     static func time(_ seconds: Double) -> CMTime {
         CMTime(seconds: seconds, preferredTimescale: 60000)
+    }
+
+    private static func insertWebcam(
+        _ source: RecordingMedia.Source,
+        into track: AVMutableCompositionTrack,
+        screenRange: CMTimeRange,
+        screenStart: CMTime,
+        offset: Double,
+        at cursor: CMTime
+    ) -> Bool {
+        let start = (screenRange.start - screenStart).seconds
+        let segments = WebcamAlignment.segments(
+            start: start,
+            end: start + screenRange.duration.seconds,
+            offset: offset,
+            duration: source.range.duration.seconds
+        )
+        let still = CMTimeMinimum(time(1.0 / 30), source.range.duration)
+        var filled = false
+        for segment in segments {
+            let at = cursor + time(segment.at)
+            let span = time(segment.duration)
+            switch segment.kind {
+            case .media:
+                let part = CMTimeRange(start: source.range.start + time(segment.source), duration: span).intersection(source.range)
+                guard part.duration > .zero, (try? track.insertTimeRange(part, of: source.track, at: at)) != nil else { continue }
+            case .holdFirst, .holdLast:
+                let from = segment.kind == .holdFirst ? source.range.start : source.range.end - still
+                guard (try? track.insertTimeRange(CMTimeRange(start: from, duration: still), of: source.track, at: at)) != nil else { continue }
+                track.scaleTimeRange(CMTimeRange(start: at, duration: still), toDuration: span)
+            }
+            filled = true
+        }
+        return filled
     }
 
     func videoComposition(plan: RenderPlan, fps: Int) -> AVMutableVideoComposition {

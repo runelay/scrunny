@@ -306,7 +306,7 @@ struct SettingsToggleRow: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(Theme.silver)
+                .tint(.accentColor)
                 .clickableCursor()
         }
     }
@@ -350,7 +350,7 @@ struct GeneralSettings: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
-                    .frame(width: 200)
+                    .fixedSize()
                     .clickableCursor()
                 }
             }

@@ -136,11 +136,20 @@ final class RecordingController {
         previousApp?.activate()
         let task = Task { [weak self] in
             guard let self else { return }
-            if countdown {
-                await runCountdown(on: pick.rect)
+            let overlay = showCountdown(on: pick.rect)
+            guard let folder = await prepare(pick) else {
+                closeCountdown()
+                return
             }
-            guard !Task.isCancelled, phase == .countdown else { return }
-            await record(pick)
+            if countdown {
+                await runCountdown(overlay)
+            }
+            closeCountdown()
+            guard !Task.isCancelled, phase == .countdown else {
+                await discard(folder)
+                return
+            }
+            await record(pick, in: folder)
         }
         countdownTask = task
         await task.value
@@ -404,7 +413,7 @@ final class RecordingController {
         barPanel?.orderOut(nil)
     }
 
-    private func runCountdown(on rect: NSRect) async {
+    private func showCountdown(on rect: NSRect) -> CountdownModel {
         let model = CountdownModel()
         let size = NSSize(width: 160, height: 160)
         let panel = OverlayPanel(
@@ -417,12 +426,15 @@ final class RecordingController {
         panel.contentView = host
         countdownPanel = panel
         panel.orderFrontRegardless()
+        return model
+    }
+
+    private func runCountdown(_ model: CountdownModel) async {
         for value in [3, 2, 1] {
             model.value = value
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             if Task.isCancelled || phase != .countdown { break }
         }
-        closeCountdown()
     }
 
     private func closeCountdown() {
@@ -430,10 +442,10 @@ final class RecordingController {
         countdownPanel = nil
     }
 
-    private func record(_ pick: RecordingPick) async {
+    private func prepare(_ pick: RecordingPick) async -> URL? {
         guard let target = pick.target else {
             fail(RecordingError.targetMissing.localizedDescription)
-            return
+            return nil
         }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(UUID().uuidString).\(LibraryDisk.recordingExtension)", isDirectory: true)
@@ -441,11 +453,41 @@ final class RecordingController {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
             fail(error.localizedDescription)
-            return
+            return nil
         }
+        webcam?.startRecording(to: LibraryDisk.webcam(in: folder))
         var options = RecordingOptions(target: target, outputURL: LibraryDisk.video(in: folder))
         options.capturesSystemAudio = preferences.systemAudio
         options.capturesMicrophone = preferences.microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        do {
+            try await ScreenRecorder.shared.prepare(options: options)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            if phase == .countdown {
+                fail(error.localizedDescription)
+            }
+            return nil
+        }
+        if let webcam, phase == .countdown, !(await webcam.waitUntilRecording(timeout: 5)) {
+            await discard(folder)
+            if phase == .countdown {
+                fail(RecordingError.cameraFailed.localizedDescription)
+            }
+            return nil
+        }
+        guard !Task.isCancelled, phase == .countdown else {
+            await discard(folder)
+            return nil
+        }
+        return folder
+    }
+
+    private func discard(_ folder: URL) async {
+        await ScreenRecorder.shared.discard()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func record(_ pick: RecordingPick, in folder: URL) async {
         let log = RecordingEventLog(rect: pick.rect, capturesKeystrokes: preferences.keystrokes)
         log.start()
         let recorder = ScreenRecorder.shared
@@ -453,26 +495,27 @@ final class RecordingController {
             Task { await self?.stop() }
         }
         do {
-            try await recorder.start(options: options)
+            try await recorder.start()
         } catch {
             log.stop()
             try? FileManager.default.removeItem(at: folder)
-            fail(error.localizedDescription)
+            if phase == .countdown {
+                fail(error.localizedDescription)
+            }
             return
         }
         guard phase == .countdown else {
             log.stop()
-            _ = try? await recorder.stop()
-            try? FileManager.default.removeItem(at: folder)
+            await discard(folder)
             return
         }
-        webcam?.startRecording(to: LibraryDisk.webcam(in: folder))
         events = log
         bundle = folder
         phase = .recording
     }
 
     private func fail(_ message: String) {
+        closeCountdown()
         closeOverlays()
         finishSession()
         onFailure?(message)

@@ -274,7 +274,7 @@ struct LoginToggle: View {
         Toggle(L10n.tr("settings.general.login"), isOn: Binding(get: { health.loginEnabled }, set: { health.setLogin($0) }))
             .toggleStyle(.switch)
             .controlSize(.small)
-            .tint(Theme.silver)
+            .tint(.accentColor)
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(Theme.primaryText)
             .clickableCursor()

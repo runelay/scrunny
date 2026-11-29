@@ -446,7 +446,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func previewRecording(_ url: URL) {
-        let changeCount = NSPasteboard.general.changeCount
         let visible = NSWindow.visibleFrameUnderMouse
         let disk = LibraryDisk.standard
         let frame = library.defaultFrame
@@ -455,7 +454,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.async {
                 guard let self, let thumbnail else { return }
                 let model = QuickPreviewModel(thumbnail: thumbnail, framed: Data(), name: url.deletingPathExtension().lastPathComponent, capture: url, isVideo: true)
-                model.prepareVideo(copyingSince: changeCount)
                 model.onEdit = { [weak self] in
                     self?.quickPreview.dismiss(animated: true)
                     RecordingEditorWindow.show(capture: url)
