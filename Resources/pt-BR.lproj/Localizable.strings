@@ -345,6 +345,7 @@
 "annotation.tool.pen" = "Caneta (P)";
 "annotation.tool.highlighter" = "Marca-texto (H)";
 "annotation.tool.text" = "Texto (T)";
+"annotation.tool.step" = "Passo numerado (N)";
 "annotation.tool.pixelate" = "Pixelar (B)";
 "annotation.tool.position" = "Posição e figuras (M)";
 "annotation.color.red" = "Vermelho";

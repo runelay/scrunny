@@ -345,6 +345,7 @@
 "annotation.tool.pen" = "Pen (P)";
 "annotation.tool.highlighter" = "Highlighter (H)";
 "annotation.tool.text" = "Text (T)";
+"annotation.tool.step" = "Numbered step (N)";
 "annotation.tool.pixelate" = "Pixelate (B)";
 "annotation.tool.position" = "Position and stickers (M)";
 "annotation.color.red" = "Red";

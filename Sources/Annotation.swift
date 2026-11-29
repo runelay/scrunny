@@ -1,7 +1,7 @@
 import AppKit
 
 enum Tool: String, CaseIterable, Identifiable {
-    case select, arrow, rectangle, ellipse, pen, highlighter, text, pixelate, position
+    case select, arrow, rectangle, ellipse, pen, highlighter, text, step, pixelate, position
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pen: return "scribble"
         case .highlighter: return "highlighter"
         case .text: return "textformat"
+        case .step: return "1.circle"
         case .pixelate: return "checkerboard.rectangle"
         case .position: return "arrow.up.and.down.and.arrow.left.and.right"
         }
@@ -28,6 +29,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pen: return L10n.tr("annotation.tool.pen")
         case .highlighter: return L10n.tr("annotation.tool.highlighter")
         case .text: return L10n.tr("annotation.tool.text")
+        case .step: return L10n.tr("annotation.tool.step")
         case .pixelate: return L10n.tr("annotation.tool.pixelate")
         case .position: return L10n.tr("annotation.tool.position")
         }
@@ -42,6 +44,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pen: return "p"
         case .highlighter: return "h"
         case .text: return "t"
+        case .step: return "n"
         case .pixelate: return "b"
         case .position: return "m"
         }
@@ -56,6 +59,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pen: return .pen
         case .highlighter: return .highlighter
         case .text: return .text
+        case .step: return .step
         case .pixelate: return .pixelate
         }
     }
@@ -128,7 +132,7 @@ enum StrokeSize: Int, CaseIterable, Identifiable {
 }
 
 enum AnnotationKind: String, Codable {
-    case arrow, rectangle, ellipse, pen, highlighter, text, pixelate
+    case arrow, rectangle, ellipse, pen, highlighter, text, pixelate, step
 }
 
 struct Annotation: Identifiable, Equatable, Codable {
@@ -238,7 +242,18 @@ struct Annotation: Identifiable, Equatable, Codable {
                 .insetBy(dx: -inset, dy: -inset)
         case .text:
             return CGRect(origin: start, size: textSize)
+        case .step:
+            let radius = stepDiameter / 2
+            return CGRect(x: start.x - radius, y: start.y - radius, width: radius * 2, height: radius * 2)
         }
+    }
+
+    var stepDiameter: CGFloat {
+        max(fontSize * 1.3, (text as NSString).size(withAttributes: [.font: stepFont]).width + fontSize * 0.7)
+    }
+
+    var stepFont: NSFont {
+        NSFont.monospacedDigitSystemFont(ofSize: fontSize * 0.75, weight: .bold)
     }
 
     var effectiveLineWidth: CGFloat {
@@ -253,7 +268,7 @@ struct Annotation: Identifiable, Equatable, Codable {
             return rect.width > 3 && rect.height > 3
         case .pen, .highlighter:
             return !points.isEmpty
-        case .text:
+        case .text, .step:
             return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
@@ -275,7 +290,7 @@ struct Annotation: Identifiable, Equatable, Codable {
             let normalized = sqrt(dx * dx + dy * dy)
             let band = reach / max(1, min(r.width, r.height) / 2)
             return abs(normalized - 1) <= band
-        case .pixelate, .text:
+        case .pixelate, .text, .step:
             return bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         case .pen, .highlighter:
             guard points.count > 1 else {

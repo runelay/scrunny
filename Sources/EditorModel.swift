@@ -151,7 +151,7 @@ final class EditorModel: ObservableObject {
         strokeSize = newSize
         UserDefaults.standard.set(newSize.rawValue, forKey: Keys.strokeSize)
         updateSelected { annotation in
-            if annotation.kind == .text {
+            if annotation.kind == .text || annotation.kind == .step {
                 annotation.fontSize = newSize.fontSize * pixelScale
             } else {
                 annotation.lineWidth = newSize.lineWidth * pixelScale

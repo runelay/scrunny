@@ -419,6 +419,20 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             } else {
                 beginText(at: point)
             }
+        case .step:
+            if let hit = model.topAnnotation(at: point, tolerance: tolerance), hit.kind == .step {
+                model.selectedID = hit.id
+                movingID = hit.id
+                dragOrigin = point
+                didCheckpointMove = false
+                break
+            }
+            let next = model.annotations.filter { $0.kind == .step }.compactMap { Int($0.text) }.max() ?? 0
+            var step = Annotation(kind: .step, start: point, end: point, color: model.currentColor, lineWidth: model.currentLineWidth)
+            step.text = String(next + 1)
+            step.fontSize = model.currentFontSize
+            model.add(step)
+            model.selectedID = step.id
         default:
             guard let kind = model.tool.annotationKind else { return }
             model.selectedID = nil
