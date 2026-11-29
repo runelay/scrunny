@@ -534,11 +534,7 @@ struct LibraryGrid: NSViewRepresentable {
 
         func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
             guard shown.indices.contains(indexPath.item) else { return nil }
-            let item = shown[indexPath.item]
-            let pasteboardItem = NSPasteboardItem()
-            pasteboardItem.setString(item.id, forType: .scrunnyCapture)
-            pasteboardItem.setDataProvider(DragFileProvider(item: item), forTypes: [.fileURL])
-            return pasteboardItem
+            return library.dragWriter(for: shown[indexPath.item])
         }
 
         func collectionView(

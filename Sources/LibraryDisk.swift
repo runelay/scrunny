@@ -23,6 +23,7 @@ struct LibraryDisk {
     static let projectName = "project.json"
     static let exportVideoName = "export.mp4"
     static let exportGIFName = "export.gif"
+    static let exportRecordName = "export.json"
     static let metadataName = ".meta.json"
     static let thumbnailName = ".thumb-2.jpg"
     static let staleThumbnailName = ".thumb.jpg"
@@ -94,6 +95,7 @@ struct LibraryDisk {
     static func exported(in capture: URL, format: ExportFormat) -> URL {
         capture.appendingPathComponent(format == .mp4 ? exportVideoName : exportGIFName)
     }
+    static func exportRecord(in capture: URL) -> URL { capture.appendingPathComponent(exportRecordName) }
     static func latestExport(in capture: URL) -> (url: URL, date: Date)? {
         [exportVideoName, exportGIFName]
             .map { capture.appendingPathComponent($0) }

@@ -446,8 +446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func previewRecording(_ url: URL) {
-        let file = LibraryDisk.video(in: url)
-        let copied = Exporter.copyFiles([file])
+        let changeCount = NSPasteboard.general.changeCount
         let visible = NSWindow.visibleFrameUnderMouse
         let disk = LibraryDisk.standard
         let frame = library.defaultFrame
@@ -455,8 +454,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
             DispatchQueue.main.async {
                 guard let self, let thumbnail else { return }
-                let model = QuickPreviewModel(thumbnail: thumbnail, framed: Data(), name: url.deletingPathExtension().lastPathComponent, file: file, capture: url)
-                model.status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("menu.preview.copy_failed")
+                let model = QuickPreviewModel(thumbnail: thumbnail, framed: Data(), name: url.deletingPathExtension().lastPathComponent, capture: url, isVideo: true)
+                model.prepareVideo(copyingSince: changeCount)
                 model.onEdit = { [weak self] in
                     self?.quickPreview.dismiss(animated: true)
                     RecordingEditorWindow.show(capture: url)

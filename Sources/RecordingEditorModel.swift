@@ -76,10 +76,7 @@ final class RecordingEditorModel: ObservableObject {
 
     private(set) var media: RecordingMedia?
     private(set) var timeMap = TimeMap(duration: 0, trim: nil, cuts: [])
-    private var cursorTrack: CursorTrack?
-    private var clicks: [MotionPoint] = []
-    private var typingTimes: [Double] = []
-    private var pills: [KeystrokePill] = []
+    private var input: RecordingInput?
     private var composition: RecordingComposition?
     private var camera: (key: CameraKey, track: CameraTrack)?
     private var timeObserver: Any?
@@ -110,12 +107,12 @@ final class RecordingEditorModel: ObservableObject {
     var name: String { captureURL.deletingPathExtension().lastPathComponent }
     var duration: Double { media?.duration ?? 0 }
     var hasWebcam: Bool { composition?.webcamID != nil }
-    var hasKeystrokes: Bool { !pills.isEmpty }
-    var hasCursor: Bool { cursorTrack != nil }
+    var hasKeystrokes: Bool { !(input?.pills.isEmpty ?? true) }
+    var hasCursor: Bool { input?.cursor != nil }
     var outputDuration: Double { timeMap.duration }
     var segments: [ZoomSegment] { project.zoomSegments ?? [] }
     var speedSegments: [SpeedSegment] { project.speed.segments ?? [] }
-    var hasTypingData: Bool { !typingTimes.isEmpty }
+    var hasTypingData: Bool { !(input?.typingTimes.isEmpty ?? true) }
 
     var canvasAspect: CGSize {
         guard media != nil else { return CGSize(width: 16, height: 9) }
@@ -123,10 +120,7 @@ final class RecordingEditorModel: ObservableObject {
     }
 
     var layout: RecordingLayout {
-        let size = media?.videoSize ?? CGSize(width: 1600, height: 900)
-        let scale = media?.pixelScale ?? 2
-        let padding = project.frame.background.isNone ? 0 : project.frame.padding * scale
-        return RecordingLayout.make(video: size, padding: padding, ratio: project.aspect.ratio)
+        RecordingInput.layout(video: media?.videoSize ?? CGSize(width: 1600, height: 900), pixelScale: media?.pixelScale ?? 2, project: project)
     }
 
     var selectedZoom: ZoomSegment? {
@@ -156,23 +150,15 @@ final class RecordingEditorModel: ObservableObject {
 
     private func load() async {
         do {
-            let fallbackScale = LibraryDisk.standard.readMetadata(at: captureURL)?.pixelScale ?? 2
-            let media = try await RecordingMedia.load(bundle: captureURL, fallbackScale: fallbackScale)
+            let input = try await RecordingInput.load(bundle: captureURL)
             guard !isClosed else { return }
+            let media = input.media
             self.media = media
-            prepareMotion(media)
+            self.input = input
             let stored = try? Data(contentsOf: LibraryDisk.project(in: captureURL))
-            var loaded = RecordingProject.decode(stored, defaultFrame: project.frame) ?? project
-            var needsSave = loaded.version != RecordingProject.currentVersion
-            if loaded.zoomSegments == nil {
-                loaded.zoomSegments = loaded.autoZoom ? autoSegments() : []
-                needsSave = true
-            }
-            if loaded.speed.segments == nil {
-                loaded.speed.segments = loaded.speed.autoTyping ? autoSpeedSegments(for: loaded) : []
-                needsSave = true
-            }
-            project = loaded
+            let loaded = input.prepared(RecordingProject.decode(stored, defaultFrame: project.frame) ?? project)
+            let needsSave = loaded.changed
+            project = loaded.project
             timeMap = makeTimeMap(media)
             try rebuildPlayer(keeping: timeMap.source(at: 0))
             phase = .ready
@@ -185,54 +171,12 @@ final class RecordingEditorModel: ObservableObject {
         }
     }
 
-    private func prepareMotion(_ media: RecordingMedia) {
-        let events = media.events?.events ?? []
-        var moves: [MotionMove] = []
-        var clicks: [MotionPoint] = []
-        var strokes: [KeyStroke] = []
-        var keyTimes: [Double] = []
-        for event in events where event.t.isFinite {
-            switch event.type {
-            case "move":
-                if let x = event.x, let y = event.y {
-                    moves.append(MotionMove(t: event.t, x: x, y: y, kind: CursorKind(rawValue: event.cursor ?? "") ?? .arrow))
-                }
-            case "down":
-                if let x = event.x, let y = event.y {
-                    clicks.append(MotionPoint(t: event.t, x: x, y: y))
-                }
-            case "key":
-                if let key = event.key, let keys = event.keys {
-                    strokes.append(KeyStroke(t: event.t, key: key, keys: keys, modifiers: event.modifiers ?? []))
-                }
-            case "keytime":
-                keyTimes.append(event.t)
-            default:
-                break
-            }
-        }
-        self.clicks = clicks
-        typingTimes = keyTimes.isEmpty ? strokes.map(\.t) : keyTimes
-        cursorTrack = CursorTrack(moves: moves, clicks: clicks, duration: media.duration)
-        pills = media.events?.capturesKeystrokes == false ? [] : KeystrokePlanner.pills(strokes)
-    }
-
     private func autoSegments() -> [ZoomSegment] {
-        guard let media else { return [] }
-        return ZoomPlanner.segments(clicks: clicks, duration: media.duration, aspect: Double(media.videoSize.width / max(1, media.videoSize.height)))
+        input?.autoZoomSegments() ?? []
     }
 
     private func autoSpeedSegments(for project: RecordingProject) -> [SpeedSegment] {
-        guard let media, !typingTimes.isEmpty else { return [] }
-        let trim = project.trimRange(duration: media.duration)
-        let outside = [TimeRange(start: 0, end: trim.start), TimeRange(start: trim.end, end: media.duration)].filter { $0.duration > 0 }
-        return TypingPlanner.segments(
-            keys: typingTimes,
-            duration: media.duration,
-            excluded: project.cuts + outside,
-            zooms: project.zoomSegments ?? [],
-            rate: project.speed.typingRate
-        )
+        input?.autoSpeedSegments(for: project) ?? []
     }
 
     private func mergedSpeedSegments(for project: RecordingProject) -> [SpeedSegment] {
@@ -310,18 +254,15 @@ final class RecordingEditorModel: ObservableObject {
     }
 
     func makePlan(renderSize: CGSize? = nil) -> RenderPlan? {
-        guard let media else { return nil }
+        guard let input else { return nil }
         let layout = layout
-        return RenderPlan(
+        return input.plan(
             project: project,
             layout: layout,
-            renderSize: renderSize ?? layout.size(longSide: Self.previewLongSide),
-            pixelScale: media.pixelScale,
             timeMap: timeMap,
-            cursor: cursorTrack,
+            renderSize: renderSize ?? layout.size(longSide: Self.previewLongSide),
             camera: cameraTrack(layout: layout),
-            pills: pills,
-            showsWebcam: project.webcam.visible && composition?.webcamID != nil
+            hasWebcam: composition?.webcamID != nil
         )
     }
 
@@ -330,7 +271,7 @@ final class RecordingEditorModel: ObservableObject {
         if let camera, camera.key == key {
             return camera.track
         }
-        let track = CameraTrack(segments: segments, cursor: cursorTrack, layout: layout, duration: duration)
+        let track = CameraTrack(segments: segments, cursor: input?.cursor, layout: layout, duration: duration)
         camera = (key, track)
         return track
     }
@@ -739,14 +680,7 @@ final class RecordingEditorModel: ObservableObject {
     }
 
     func exportSize(_ settings: ExportSettings) -> CGSize {
-        let layout = layout
-        var size = settings.format == .mp4
-            ? layout.size(shortSide: Double(settings.resolution.rawValue))
-            : layout.size(longSide: Double(settings.gifSize.rawValue))
-        if max(size.width, size.height) > 4096 {
-            size = layout.size(longSide: 4096)
-        }
-        return size
+        RecordingInput.exportSize(layout: layout, settings: settings)
     }
 
     func estimatedBytes(_ settings: ExportSettings) -> Int64 {
@@ -780,35 +714,28 @@ final class RecordingEditorModel: ObservableObject {
         let settings = project.export
         guard let plan = makePlan(renderSize: exportSize(settings)) else { return }
         let map = timeMap
-        let destination = LibraryDisk.exported(in: captureURL, format: settings.format)
         let capture = captureURL
+        let revision = RecordingRender.revision(of: capture)
         exportAction = action
         exportPhase = .running(0)
         exportTask = Task { [weak self] in
-            let temporary = FileManager.default.temporaryDirectory
-                .appendingPathComponent("ScrunnyExport-\(UUID().uuidString).\(settings.format.fileExtension)")
             do {
                 let composition = try RecordingComposition(media: media, timeMap: map)
                 let progress: @MainActor (Double) -> Void = { value in
                     guard let self, case .running = self.exportPhase else { return }
                     self.exportPhase = .running(min(1, max(0, value)))
                 }
-                switch settings.format {
-                case .mp4:
-                    try await RecordingExporter.mp4(composition, plan: plan, fps: settings.fps, to: temporary, progress: progress)
-                case .gif:
-                    try await RecordingExporter.gif(composition, plan: plan, fps: settings.gifFPS, to: temporary, progress: progress)
-                }
-                try Task.checkCancellation()
+                let destination = try await RecordingRender.write(
+                    composition, plan: plan, settings: settings, capture: capture, revision: revision, progress: progress
+                )
                 let files = FileManager.default
-                if files.fileExists(atPath: destination.path) {
-                    try files.removeItem(at: destination)
-                }
-                try files.moveItem(at: temporary, to: destination)
                 var result = destination
                 switch action {
                 case .copy:
-                    Exporter.copyFiles([destination])
+                    guard let named = Exporter.namedFile(destination, name: capture.deletingPathExtension().lastPathComponent) else {
+                        throw RecordingMediaError.exportFailed
+                    }
+                    Exporter.copyFiles([named])
                 case .link:
                     self?.isUploading = true
                     self?.exportPhase = .running(0)
@@ -832,11 +759,9 @@ final class RecordingEditorModel: ObservableObject {
                     self?.dismissExport(after: 1.5, finished: result)
                 }
             } catch is CancellationError {
-                try? FileManager.default.removeItem(at: temporary)
                 self?.isUploading = false
                 self?.exportPhase = .idle
             } catch {
-                try? FileManager.default.removeItem(at: temporary)
                 self?.isUploading = false
                 self?.exportPhase = Task.isCancelled ? .idle : .failed(error.localizedDescription)
             }
