@@ -66,6 +66,24 @@ enum Exporter {
         return write(png, to: folder.appendingPathComponent("\(name).png"))
     }
 
+    static func namedFile(_ file: URL, name: String) -> URL? {
+        purgeTemporaryFiles(olderThan: 3600)
+        let folder = dragDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let destination = folder.appendingPathComponent("\(name).\(file.pathExtension)")
+        let files = FileManager.default
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            do {
+                try files.linkItem(at: file, to: destination)
+            } catch {
+                try files.copyItem(at: file, to: destination)
+            }
+            return destination
+        } catch {
+            return nil
+        }
+    }
+
     private static func write(_ data: Data, to url: URL) -> URL? {
         do {
             try data.write(to: url, options: .atomic)

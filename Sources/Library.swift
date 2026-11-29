@@ -677,17 +677,22 @@ final class Library: ObservableObject {
 
     func copy(_ targets: [CaptureItem]) {
         guard !targets.isEmpty else { return }
-        let videos = targets.filter(\.isVideo).map { LibraryDisk.shareableVideo(in: $0.url) }
+        let videos = targets.filter(\.isVideo)
         export(targets.filter { !$0.isVideo }) { [weak self] rendered in
-            let copied: Bool
-            if videos.isEmpty, rendered.count == 1 {
-                copied = Exporter.copyImage(rendered[0].data)
-            } else {
-                let urls = rendered.compactMap { Exporter.temporaryFile($0.data, name: $0.name) } + videos
-                copied = !urls.isEmpty && Exporter.copyFiles(urls)
+            guard let self else { return }
+            Task {
+                let files = await self.deliver(videos)
+                let copied: Bool
+                if videos.isEmpty, rendered.count == 1 {
+                    copied = Exporter.copyImage(rendered[0].data)
+                } else {
+                    let urls = rendered.compactMap { Exporter.temporaryFile($0.data, name: $0.name) }
+                        + files.compactMap { Exporter.namedFile($0.file, name: $0.name) }
+                    copied = !urls.isEmpty && Exporter.copyFiles(urls)
+                }
+                let count = rendered.count + files.count
+                self.showToast(copied ? L10n.tr("library.toast.copied", Format.captures(count)) : L10n.tr("library.toast.copy_failed"))
             }
-            let count = rendered.count + videos.count
-            self?.showToast(copied ? L10n.tr("library.toast.copied", Format.captures(count)) : L10n.tr("library.toast.copy_failed"))
         }
     }
 
@@ -695,20 +700,67 @@ final class Library: ObservableObject {
         guard !targets.isEmpty else { return }
         let videos = targets.filter(\.isVideo)
         export(targets.filter { !$0.isVideo }) { [weak self] rendered in
-            let saved = rendered.compactMap { Exporter.saveToDesktop($0.data, name: $0.name) }
-                + videos.compactMap { Exporter.copyToDesktop(LibraryDisk.shareableVideo(in: $0.url), name: $0.name) }
-            self?.showToast(saved.isEmpty ? L10n.tr("library.toast.save_failed") : L10n.tr("library.toast.saved_desktop", Format.captures(saved.count)))
+            guard let self else { return }
+            Task {
+                let files = await self.deliver(videos)
+                let saved = rendered.compactMap { Exporter.saveToDesktop($0.data, name: $0.name) }
+                    + files.compactMap { Exporter.copyToDesktop($0.file, name: $0.name) }
+                self.showToast(saved.isEmpty ? L10n.tr("library.toast.save_failed") : L10n.tr("library.toast.saved_desktop", Format.captures(saved.count)))
+            }
+        }
+    }
+
+    private func deliver(_ videos: [CaptureItem]) async -> [(name: String, file: URL)] {
+        var files: [(name: String, file: URL)] = []
+        for video in videos {
+            if let file = try? await RecordingDelivery.shared.rendered(video.url, progress: { [weak self] in self?.showPreparing($0) }) {
+                files.append((video.name, file))
+            }
+        }
+        return files
+    }
+
+    func showPreparing(_ progress: Double) {
+        let message = L10n.tr("video.preparing_progress", Int((min(1, max(0, progress)) * 100).rounded()))
+        guard toast?.message != message else { return }
+        toastTask?.cancel()
+        if toast == nil {
+            withAnimation(Theme.spring) { toast = LibraryToast(message: message, canUndo: false) }
+        } else {
+            toast = LibraryToast(message: message, canUndo: false)
         }
     }
 
     func dragFile(for item: CaptureItem) -> URL? {
-        if item.isVideo { return LibraryDisk.shareableVideo(in: item.url) }
+        if item.isVideo { return RecordingDelivery.shared.freshDeliverable(item.url, name: item.name) }
         guard let scene = disk.scene(for: item.url, defaultFrame: defaultFrame), let data = Renderer.renderPNG(scene) else { return nil }
         return Exporter.temporaryFile(data, name: item.name)
     }
 
+    func dragWriter(for item: CaptureItem) -> NSPasteboardWriting {
+        guard item.isVideo, RecordingRender.freshExport(in: item.url) == nil else {
+            let pasteboardItem = NSPasteboardItem()
+            pasteboardItem.setString(item.id, forType: .scrunnyCapture)
+            pasteboardItem.setDataProvider(DragFileProvider(item: item), forTypes: [.fileURL])
+            return pasteboardItem
+        }
+        return RecordingPromiseProvider(
+            capture: item.url,
+            name: item.name,
+            extra: [.scrunnyCapture: item.id],
+            onProgress: { [weak self] in self?.showPreparing($0) },
+            onFinish: { [weak self] ok in
+                if ok {
+                    self?.dismissToast()
+                } else {
+                    self?.showToast(L10n.tr("video.error.export"))
+                }
+            }
+        )
+    }
+
     func revealInFinder(_ targets: [CaptureItem]) {
-        NSWorkspace.shared.activateFileViewerSelecting(targets.map { $0.isVideo ? LibraryDisk.shareableVideo(in: $0.url) : LibraryDisk.original(in: $0.url) })
+        NSWorkspace.shared.activateFileViewerSelecting(targets.map { $0.isVideo ? $0.url : LibraryDisk.original(in: $0.url) })
     }
 
     func setDefaultFrame(_ frame: FrameSettings) {

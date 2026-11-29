@@ -33,7 +33,7 @@ final class QuickPreviewThumbnail: NSView, NSDraggingSource {
         didSet { layer?.contents = image }
     }
     var onClick: (() -> Void)?
-    var fileForDrag: (() -> URL?)?
+    var writerForDrag: (() -> NSPasteboardWriting?)?
     var onDragEnded: (() -> Void)?
     private var didDrag = false
 
@@ -61,9 +61,9 @@ final class QuickPreviewThumbnail: NSView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard !didDrag, let url = fileForDrag?() else { return }
+        guard !didDrag, let writer = writerForDrag?() else { return }
         didDrag = true
-        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let item = NSDraggingItem(pasteboardWriter: writer)
         item.setDraggingFrame(bounds, contents: image.map { NSImage(cgImage: $0, size: bounds.size) })
         beginDraggingSession(with: [item], event: event, source: self)
     }
@@ -92,7 +92,7 @@ struct QuickPreviewThumbnailRepresentable: NSViewRepresentable {
         let view = QuickPreviewThumbnail(frame: .zero)
         view.image = model.thumbnail
         view.onClick = { model.onEdit?() }
-        view.fileForDrag = { model.file ?? Exporter.temporaryFile(model.framed, name: model.name) }
+        view.writerForDrag = { model.dragWriter() }
         view.onDragEnded = { model.onClose?() }
         return view
     }
@@ -105,22 +105,56 @@ final class QuickPreviewModel: ObservableObject {
     let thumbnail: CGImage
     let framed: Data
     let name: String
-    let file: URL?
     let capture: URL?
+    let isVideo: Bool
     @Published var isShown = false
     @Published var status = L10n.tr("common.copied")
+    @Published private(set) var isPreparing = false
+    private(set) var file: URL?
+    private var savesWhenReady = false
     var onEdit: (() -> Void)?
     var onClose: (() -> Void)?
 
-    init(thumbnail: CGImage, framed: Data, name: String, file: URL? = nil, capture: URL? = nil) {
+    init(thumbnail: CGImage, framed: Data, name: String, capture: URL? = nil, isVideo: Bool = false) {
         self.thumbnail = thumbnail
         self.framed = framed
         self.name = name
-        self.file = file
         self.capture = capture
+        self.isVideo = isVideo
     }
 
-    var isVideo: Bool { file != nil }
+    func prepareVideo(copyingSince changeCount: Int) {
+        guard isVideo, let capture, file == nil, !isPreparing else { return }
+        isPreparing = true
+        status = L10n.tr("video.preparing")
+        Task {
+            do {
+                let file = try await RecordingDelivery.shared.deliverable(capture, name: name) { [weak self] value in
+                    self?.status = L10n.tr("video.preparing_progress", Int((min(1, max(0, value)) * 100).rounded()))
+                }
+                self.file = file
+                isPreparing = false
+                let copied = NSPasteboard.general.changeCount == changeCount && Exporter.copyFiles([file])
+                withAnimation(Theme.spring) { status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("video.ready") }
+                if savesWhenReady {
+                    savesWhenReady = false
+                    save()
+                }
+            } catch {
+                isPreparing = false
+                savesWhenReady = false
+                withAnimation(Theme.spring) { status = L10n.tr("video.error.export") }
+            }
+        }
+    }
+
+    func dragWriter() -> NSPasteboardWriting? {
+        if let file { return file as NSURL }
+        guard !isVideo else {
+            return capture.map { RecordingPromiseProvider(capture: $0, name: name) }
+        }
+        return Exporter.temporaryFile(framed, name: name).map { $0 as NSURL }
+    }
 
     var thumbnailSize: CGSize {
         let size = CGSize(width: thumbnail.width, height: thumbnail.height)
@@ -129,6 +163,10 @@ final class QuickPreviewModel: ObservableObject {
     }
 
     func save() {
+        if isVideo, file == nil {
+            savesWhenReady = true
+            return
+        }
         let saved = (file.map { Exporter.copyToDesktop($0, name: name) } ?? Exporter.saveToDesktop(framed, name: name)) != nil
         withAnimation(Theme.spring) { status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
     }
@@ -164,7 +202,7 @@ struct QuickPreviewView: View {
                 .frame(width: 212)
                 .help(model.isVideo ? L10n.tr("preview.edit_video") : L10n.tr("preview.edit"))
             HStack(spacing: 2) {
-                Image(systemName: uploading == nil ? "checkmark.circle.fill" : "icloud.and.arrow.up")
+                Image(systemName: uploading != nil ? "icloud.and.arrow.up" : model.isPreparing ? "hourglass" : "checkmark.circle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.silverGradient)
                 Text(uploading.map { "\($0)%" } ?? model.status)
@@ -267,7 +305,13 @@ final class QuickPreview {
     private func schedule() {
         timer?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.dismiss(animated: true) }
+            MainActor.assumeIsolated {
+                if self?.model?.isPreparing == true {
+                    self?.schedule()
+                } else {
+                    self?.dismiss(animated: true)
+                }
+            }
         }
         timer = work
         deadline = Date().addingTimeInterval(remaining)

@@ -38,7 +38,7 @@ rm -f "$DMG" "$LATEST"
 
 if [ "$LAYOUT" = "1" ]; then
   mkdir -p "$STAGE/.background"
-  xcrun swift Tools/MakeDMGBackground.swift "$STAGE/.background/background.png"
+  xcrun swift Tools/MakeDMGBackground.swift "$STAGE/.background/background.tiff"
   hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$STAGE" -fs HFS+ -format UDRW -ov "$WORK/rw.dmg"
   MOUNT="/Volumes/$APP_NAME"
   hdiutil attach "$WORK/rw.dmg" -readwrite -noautoopen -mountpoint "$MOUNT" -quiet
@@ -54,9 +54,9 @@ tell application "Finder"
     set arrangement of viewOptions to not arranged
     set icon size of viewOptions to 112
     set text size of viewOptions to 13
-    set background picture of viewOptions to file ".background:background.png"
-    set position of item "$APP_NAME.app" of container window to {170, 190}
-    set position of item "Applications" of container window to {470, 190}
+    set background picture of viewOptions to file ".background:background.tiff"
+    set position of item "$APP_NAME.app" of container window to {170, 184}
+    set position of item "Applications" of container window to {470, 184}
     update without registering applications
     delay 1
     close

@@ -94,12 +94,10 @@ enum UpdateInstaller {
     }
 
     static var selfRequirement: SecRequirement? {
-        var code: SecCode?
         var staticCode: SecStaticCode?
         var requirement: SecRequirement?
         guard
-            SecCodeCopySelf([], &code) == errSecSuccess, let code,
-            SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+            SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &staticCode) == errSecSuccess, let staticCode,
             SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess
         else { return nil }
         return requirement

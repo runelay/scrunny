@@ -520,6 +520,9 @@
 "video.export.running" = "Exportando…";
 "video.export.reveal" = "Mostrar no Finder";
 "video.export.retry" = "Tentar de novo";
+"video.preparing" = "Preparando vídeo…";
+"video.preparing_progress" = "Preparando vídeo… %d%%";
+"video.ready" = "Vídeo pronto";
 "settings.section.cloud" = "Nuvem";
 "cloud.title" = "Scrunny Cloud";
 "cloud.pitch" = "Envie prints e vídeos e receba um link para compartilhar. Assinatura mensal, separada do Pro.";
