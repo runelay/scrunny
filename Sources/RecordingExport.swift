@@ -213,9 +213,6 @@ struct RecordingExportPopover: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                Button(L10n.tr("video.export.save")) { saveAs() }
-                    .buttonStyle(PillButtonStyle(height: 32))
-                    .frame(maxWidth: .infinity)
                 if Cloud.isAvailable {
                     Button {
                         if Cloud.shared.isConnected {
@@ -231,9 +228,9 @@ struct RecordingExportPopover: View {
                     .help(L10n.tr("video.export.link_help"))
                 }
                 Button {
-                    model.startExport(.copy)
+                    saveAs()
                 } label: {
-                    Label(L10n.tr("common.copy"), systemImage: "doc.on.doc")
+                    Text(L10n.tr("video.export.save"))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PillButtonStyle(prominent: true, height: 32))
