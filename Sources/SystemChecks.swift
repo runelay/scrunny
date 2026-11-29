@@ -51,6 +51,21 @@ enum SystemChecks {
         }
     }
 
+    static var hasAccessibility: Bool {
+        AXIsProcessTrusted()
+    }
+
+    static func requestAccessibility() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        if !AXIsProcessTrustedWithOptions(options) {
+            open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        }
+    }
+
+    static func openPrivacySettings(_ pane: String) {
+        open("x-apple.systempreferences:com.apple.preference.security?\(pane)")
+    }
+
     static func openKeyboardSettings() {
         open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
     }

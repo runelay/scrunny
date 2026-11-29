@@ -35,6 +35,11 @@ enum AgentTools {
             case "delete_screenshots": return try deleteScreenshots(args)
             case "organize_library": return organizeLibrary()
             case "copy_screenshot": return try copyScreenshot(args)
+            case "share_screenshot" where Cloud.isAvailable: return try shareScreenshot(args)
+            case "list_recording_targets": return try listRecordingTargets()
+            case "start_recording": return try startRecording(args)
+            case "stop_recording": return try stopRecording()
+            case "recording_status": return try recordingStatus()
             default: throw AgentError("Unknown tool \(name)")
             }
         } catch let error as AgentError {
@@ -114,10 +119,14 @@ enum AgentTools {
         onMain { Library.shared.onRelocated?(relocations) }
     }
 
-    private static func snapshot() -> LibrarySnapshot {
+    private static func snapshot(videos: Bool = false) -> LibrarySnapshot {
         scanLock.lock()
         defer { scanLock.unlock() }
-        return disk.scan(cache: scanCache)
+        var snapshot = disk.scan(cache: scanCache)
+        if !videos {
+            snapshot.items.removeAll { $0.isVideo }
+        }
+        return snapshot
     }
 
     private static func iso(_ date: Date) -> String {
@@ -142,7 +151,7 @@ enum AgentTools {
         if url.lastPathComponent == LibraryDisk.originalName {
             url = url.deletingLastPathComponent()
         }
-        guard disk.isOwnedCapture(url) else {
+        guard disk.isOwnedCapture(url), !LibraryDisk.isVideo(url) else {
             throw AgentError("No screenshot with id \(id). Use list_screenshots or search_screenshots to get valid ids.")
         }
         return url
@@ -192,6 +201,7 @@ enum AgentTools {
             "name": item.name,
             "folder": item.folder ?? NSNull(),
             "app": item.appName ?? NSNull(),
+            "type": item.isVideo ? "video" : "screenshot",
             "created_at": iso(item.createdAt),
             "size_bytes": item.bytes
         ]
@@ -379,7 +389,10 @@ enum AgentTools {
         let query = args.string("query")
         let limit = min(max(args.int("limit") ?? 30, 1), 200)
         let offset = max(0, args.string("cursor").flatMap { Int($0) } ?? 0)
-        let matches = newestFirst(snapshot().items).filter { item in
+        let type = args.string("type") ?? "screenshot"
+        guard ["screenshot", "video", "all"].contains(type) else { throw AgentError("type must be \"screenshot\", \"video\" or \"all\"") }
+        let matches = newestFirst(snapshot(videos: type != "screenshot").items).filter { item in
+            if type != "all", item.isVideo != (type == "video") { return false }
             if let folder {
                 let path = folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
                 if path.isEmpty {
@@ -645,5 +658,153 @@ enum AgentTools {
         let framed = try framed(args.string("variant") ?? "framed")
         guard copy(url, framed: framed) else { throw AgentError("Could not copy to the clipboard") }
         return result(["id": url.path, "copied": true, "variant": framed ? "framed" : "original"])
+    }
+
+    private static func shareScreenshot(_ args: Arguments) throws -> [String: Any] {
+        guard let id = args.string("id") else { throw AgentError("Missing id") }
+        var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
+        if [LibraryDisk.originalName, LibraryDisk.videoName].contains(url.lastPathComponent) {
+            url = url.deletingLastPathComponent()
+        }
+        guard disk.isOwnedCapture(url) else {
+            throw AgentError("No screenshot or recording with id \(id). Use list_screenshots or search_screenshots to get valid ids.")
+        }
+        guard onMain({ Cloud.shared.isConnected }) else {
+            throw AgentError("Scrunny Cloud is not connected. Ask the user to open Scrunny Settings > Cloud, connect an account and pick a plan.")
+        }
+        let capture = url
+        let outcome: Result<CloudLink, Error> = blocking {
+            do {
+                return .success(try await Cloud.shared.link(for: capture))
+            } catch {
+                return .failure(error)
+            }
+        }
+        switch outcome {
+        case .success(let link):
+            return result(["id": capture.path, "shareUrl": link.shareUrl])
+        case .failure(let error as CloudError) where error.needsPlan:
+            throw AgentError("\(error.localizedDescription) Plans: \(CloudAPI.baseURL.appendingPathComponent("cloud").absoluteString)")
+        case .failure(let error):
+            throw AgentError(error.localizedDescription)
+        }
+    }
+
+    private static let recordingUnavailable = AgentError("Screen recording requires macOS 15 or later")
+
+    private static func blocking<Value>(_ work: @escaping @Sendable () async -> Value) -> Value {
+        let box = Box<Value>()
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            box.value = await work()
+            done.signal()
+        }
+        done.wait()
+        return box.value!
+    }
+
+    private static func requireRecordingAccess() throws {
+        guard onMain({ License.shared.isPro }) else { throw AgentError("Screen recording requires Scrunny Pro") }
+        guard CGPreflightScreenCaptureAccess() else {
+            throw AgentError("Scrunny has no Screen Recording permission. Ask the user to open Scrunny and allow it in System Settings > Privacy & Security > Screen Recording.")
+        }
+    }
+
+    private static func listRecordingTargets() throws -> [String: Any] {
+        guard #available(macOS 15, *) else { throw recordingUnavailable }
+        let windows = blocking { await RecordingSelection.candidates() }
+        let displays: [[String: Any]] = onMain {
+            NSScreen.screens.compactMap { screen in
+                screen.displayID.map { ["id": Int($0), "name": screen.localizedName, "width": Int(screen.frame.width), "height": Int(screen.frame.height), "main": screen == NSScreen.screens.first] }
+            }
+        }
+        return result([
+            "displays": displays,
+            "windows": windows.map { ["id": Int($0.id), "app": $0.source.windowAppName ?? NSNull(), "title": $0.source.windowTitle ?? NSNull(), "width": Int($0.rect.width), "height": Int($0.rect.height)] as [String: Any] }
+        ])
+    }
+
+    @available(macOS 15, *)
+    @MainActor
+    private static func recordingPick(_ args: Arguments) async throws -> RecordingPick {
+        guard let primary = NSScreen.screens.first else { throw AgentError("No display found") }
+        if let id = args.int("window") {
+            guard let window = await RecordingSelection.candidates().first(where: { Int($0.id) == id }) else {
+                throw AgentError("No on-screen window with id \(id). Use list_recording_targets.")
+            }
+            let center = NSPoint(x: window.rect.midX, y: window.rect.midY)
+            let host = NSScreen.screens.first { $0.frame.contains(center) } ?? primary
+            return RecordingPick(mode: .window, screen: host, rect: window.rect, windowID: window.id, source: window.source)
+        }
+        if let area = args.values["area"] as? [String: Any] {
+            let box = Arguments(values: area)
+            guard let x = box.int("x"), let y = box.int("y"), let width = box.int("width"), let height = box.int("height"), width > 0, height > 0 else {
+                throw AgentError("area needs x, y, width and height in points (top-left origin, global display coordinates)")
+            }
+            let rect = NSRect(x: x, y: Int(primary.frame.maxY) - y - height, width: width, height: height)
+            let center = NSPoint(x: rect.midX, y: rect.midY)
+            let host = NSScreen.screens.first { $0.frame.contains(center) } ?? primary
+            return RecordingPick(mode: .area, screen: host, rect: rect, windowID: nil, source: nil)
+        }
+        guard let id = args.int("display") else { return .display(primary) }
+        guard let screen = NSScreen.screens.first(where: { Int($0.displayID ?? 0) == id }) else {
+            throw AgentError("No display with id \(id). Use list_recording_targets.")
+        }
+        return .display(screen)
+    }
+
+    private static func startRecording(_ args: Arguments) throws -> [String: Any] {
+        guard #available(macOS 15, *) else { throw recordingUnavailable }
+        try requireRecordingAccess()
+        let seconds = args.int("duration_seconds")
+        if let seconds, seconds < 1 { throw AgentError("duration_seconds must be at least 1") }
+        let countdown = args.values["countdown"] == nil ? false : args.bool("countdown")
+        let outcome: Result<[String: Any], AgentError> = blocking { @MainActor in
+            let controller = RecordingController.shared
+            guard controller.phase == .idle else { return .failure(AgentError("A recording is already in progress or being set up")) }
+            let preferences = RecordingPreferences.shared
+            let previous = (preferences.microphone, preferences.systemAudio, preferences.webcam)
+            preferences.microphone = args.bool("mic")
+            preferences.systemAudio = args.bool("system_audio")
+            preferences.webcam = args.bool("webcam")
+            defer { (preferences.microphone, preferences.systemAudio, preferences.webcam) = previous }
+            do {
+                let pick = try await recordingPick(args)
+                guard await controller.start(pick, countdown: countdown) else { return .failure(AgentError("Could not start the recording. Check the Screen Recording permission and the target.")) }
+            } catch let error as AgentError {
+                return .failure(error)
+            } catch {
+                return .failure(AgentError(error.localizedDescription))
+            }
+            guard let seconds else { return .success(["status": "started"]) }
+            try? await Task.sleep(for: .seconds(seconds))
+            return await finishRecording()
+        }
+        return try result(outcome.get())
+    }
+
+    @available(macOS 15, *)
+    @MainActor
+    private static func finishRecording() async -> Result<[String: Any], AgentError> {
+        guard let stored = await RecordingController.shared.stop() else { return .failure(AgentError("No recording in progress, or it could not be saved")) }
+        let video = LibraryDisk.video(in: stored)
+        return .success([
+            "id": stored.path,
+            "path": video.path,
+            "duration": await VideoFiles.duration(video) ?? NSNull(),
+            "folder": folder(of: stored) ?? NSNull()
+        ])
+    }
+
+    private static func stopRecording() throws -> [String: Any] {
+        guard #available(macOS 15, *) else { throw recordingUnavailable }
+        let outcome = blocking { @MainActor in await finishRecording() }
+        return try result(outcome.get())
+    }
+
+    private static func recordingStatus() throws -> [String: Any] {
+        guard #available(macOS 15, *) else { throw recordingUnavailable }
+        let state = onMain { (RecordingController.shared.isRecording, RecordingController.shared.startedAt) }
+        return result(["recording": state.0, "elapsed": state.0 ? state.1.map { Date().timeIntervalSince($0) } ?? 0 : 0])
     }
 }

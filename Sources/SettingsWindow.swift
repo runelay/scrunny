@@ -2,7 +2,9 @@ import AppKit
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, capture, library, agents, updates, about
+    case general, capture, library, agents, license, cloud, updates, about
+
+    static var visible: [SettingsSection] { allCases.filter { $0 != .cloud || Cloud.isAvailable } }
 
     var id: String { rawValue }
 
@@ -14,6 +16,8 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .capture: return "camera.viewfinder"
         case .library: return "photo.on.rectangle.angled"
         case .agents: return "sparkles"
+        case .license: return "checkmark.seal"
+        case .cloud: return "icloud"
         case .updates: return "arrow.triangle.2.circlepath"
         case .about: return "info.circle"
         }
@@ -24,6 +28,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 final class SettingsModel: ObservableObject {
     @Published var section: SettingsSection = .general
     @Published var shortcutMessage: String?
+    @Published var recordingShortcutMessage: String?
 }
 
 @MainActor
@@ -94,7 +99,7 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(SettingsSection.allCases) { section in
+            ForEach(SettingsSection.visible) { section in
                 SettingsSidebarRow(section: section, isSelected: model.section == section) {
                     withAnimation(Theme.spring) { model.section = section }
                 }
@@ -137,6 +142,8 @@ struct SettingsView: View {
         case .capture: CaptureSettings(library: library, model: model)
         case .library: LibrarySettingsPane(library: library)
         case .agents: AgentSettings()
+        case .license: LicenseSettings()
+        case .cloud: CloudSettings()
         case .updates: UpdateSettings()
         case .about: AboutSettings()
         }
@@ -382,6 +389,12 @@ struct CaptureSettings: View {
                 }
             }
             .animation(Theme.spring, value: model.shortcutMessage)
+            if #available(macOS 15, *) {
+                SettingsGroup(footer: model.recordingShortcutMessage) {
+                    RecordingShortcutRow(model: model)
+                }
+                .animation(Theme.spring, value: model.recordingShortcutMessage)
+            }
             SettingsGroup {
                 SettingsRow(L10n.tr("settings.capture.after")) {
                     SegmentedChoice(options: AfterCapture.allCases, selection: library.afterCapture, title: \.title) { library.afterCapture = $0 }
@@ -480,5 +493,29 @@ struct AboutSettings: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 36)
+    }
+}
+
+struct RecordingShortcutRow: View {
+    @ObservedObject var model: SettingsModel
+    @ObservedObject private var license = License.shared
+
+    var body: some View {
+        SettingsRow(
+            L10n.tr("settings.capture.record_shortcut"),
+            detail: L10n.tr(license.isPro ? "settings.capture.record_shortcut.help" : "settings.capture.record_shortcut.pro")
+        ) {
+            HStack(spacing: 8) {
+                if !license.isPro {
+                    Button(L10n.tr("license.plan.pro")) { license.presentUpgrade() }
+                        .buttonStyle(PillButtonStyle(prominent: true, height: 24, fontSize: 11))
+                }
+                HotKeyRecorder(center: .recording) { spec in
+                    model.recordingShortcutMessage = HotKeyCenter.recording.use(spec) ? nil : L10n.tr("setup.shortcut.error.in_use")
+                }
+                .disabled(!license.isPro)
+                .opacity(license.isPro ? 1 : 0.45)
+            }
+        }
     }
 }

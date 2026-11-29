@@ -92,7 +92,7 @@ struct QuickPreviewThumbnailRepresentable: NSViewRepresentable {
         let view = QuickPreviewThumbnail(frame: .zero)
         view.image = model.thumbnail
         view.onClick = { model.onEdit?() }
-        view.fileForDrag = { Exporter.temporaryFile(model.framed, name: model.name) }
+        view.fileForDrag = { model.file ?? Exporter.temporaryFile(model.framed, name: model.name) }
         view.onDragEnded = { model.onClose?() }
         return view
     }
@@ -105,16 +105,22 @@ final class QuickPreviewModel: ObservableObject {
     let thumbnail: CGImage
     let framed: Data
     let name: String
+    let file: URL?
+    let capture: URL?
     @Published var isShown = false
     @Published var status = L10n.tr("common.copied")
     var onEdit: (() -> Void)?
     var onClose: (() -> Void)?
 
-    init(thumbnail: CGImage, framed: Data, name: String) {
+    init(thumbnail: CGImage, framed: Data, name: String, file: URL? = nil, capture: URL? = nil) {
         self.thumbnail = thumbnail
         self.framed = framed
         self.name = name
+        self.file = file
+        self.capture = capture
     }
+
+    var isVideo: Bool { file != nil }
 
     var thumbnailSize: CGSize {
         let size = CGSize(width: thumbnail.width, height: thumbnail.height)
@@ -123,8 +129,21 @@ final class QuickPreviewModel: ObservableObject {
     }
 
     func save() {
-        let saved = Exporter.saveToDesktop(framed, name: name) != nil
+        let saved = (file.map { Exporter.copyToDesktop($0, name: name) } ?? Exporter.saveToDesktop(framed, name: name)) != nil
         withAnimation(Theme.spring) { status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
+    }
+
+    func copyLink() {
+        guard let capture else { return }
+        Task {
+            do {
+                try await Cloud.shared.copyLink(for: capture)
+                withAnimation(Theme.spring) { status = L10n.tr("cloud.toast.copied") }
+            } catch is CancellationError {
+            } catch {
+                withAnimation(Theme.spring) { status = L10n.tr("cloud.preview.failed") }
+            }
+        }
     }
 }
 
@@ -132,24 +151,39 @@ struct QuickPreviewView: View {
     static let size = CGSize(width: 264, height: 232)
 
     @ObservedObject var model: QuickPreviewModel
+    @ObservedObject private var cloud = Cloud.shared
+
+    private var uploading: Int? {
+        model.capture.flatMap { cloud.progress[$0.path] }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
             QuickPreviewThumbnailRepresentable(model: model)
                 .frame(width: model.thumbnailSize.width, height: model.thumbnailSize.height)
                 .frame(width: 212)
-                .help(L10n.tr("preview.edit"))
+                .help(model.isVideo ? L10n.tr("preview.edit_video") : L10n.tr("preview.edit"))
             HStack(spacing: 2) {
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: uploading == nil ? "checkmark.circle.fill" : "icloud.and.arrow.up")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.silverGradient)
-                Text(model.status)
-                    .font(.system(size: 12, weight: .medium))
+                Text(uploading.map { "\($0)%" } ?? model.status)
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(Theme.primaryText)
+                    .lineLimit(1)
                     .padding(.leading, 4)
+                    .help(uploading.map { L10n.tr("cloud.uploading", $0) } ?? model.status)
                 Spacer(minLength: 4)
+                if Cloud.isAvailable, model.capture != nil {
+                    action("link", L10n.tr("cloud.action.copy_link")) { model.copyLink() }
+                        .disabled(uploading != nil)
+                }
                 action("square.and.arrow.down", L10n.tr("preview.save")) { model.save() }
-                action("pencil.and.outline", L10n.tr("preview.edit")) { model.onEdit?() }
+                if model.isVideo {
+                    action("wand.and.stars", L10n.tr("preview.edit_video")) { model.onEdit?() }
+                } else {
+                    action("pencil.and.outline", L10n.tr("preview.edit")) { model.onEdit?() }
+                }
                 action("xmark", L10n.tr("common.close")) { model.onClose?() }
             }
             .frame(width: 212)

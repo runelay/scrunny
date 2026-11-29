@@ -1,2 +1,4 @@
 "NSDesktopFolderUsageDescription" = "Scrunny saves captures to your Desktop.";
 "NSScreenCaptureUsageDescription" = "Scrunny needs Screen Recording to capture the area you select.";
+"NSMicrophoneUsageDescription" = "Scrunny records your microphone when you turn it on for a screen recording.";
+"NSCameraUsageDescription" = "Scrunny records your camera when you turn on the webcam for a screen recording.";
