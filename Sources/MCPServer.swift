@@ -155,11 +155,14 @@ enum MCPServer {
     list_screenshots to browse by folder, app or date. Then get_screenshot to look at it.
     - Give screenshots short descriptive names with rename_screenshot, or pass name and folder to take_screenshot directly. \
     Call list_folders before inventing new folders, and reuse the existing ones.
+    - To record the screen, call list_recording_targets, then start_recording (with duration_seconds to let it stop by itself) \
+    and stop_recording. Recordings are saved in the library as videos; list_screenshots with type "video" finds them.
     - organize_library files unfiled screenshots by source app and site, like the app does on its own.
     - delete_screenshots moves to the macOS Trash, so the user can restore them. Only delete when the user asks.
     - Images come back downscaled (max_size, default 1568 px). "framed" renders the user's background and padding; \
     "original" is the raw pixels.
-    - Screenshots stay on this Mac. Nothing here talks to the network.
+    - Screenshots stay on this Mac. Only share_screenshot talks to the network: it uploads to the user's Scrunny Cloud \
+    and returns a share link, so call it only when the user wants a link.
     """
 
     private static func schema(_ properties: [String: Any], required: [String] = []) -> [String: Any] {
@@ -207,8 +210,9 @@ enum MCPServer {
         [
             "name": "list_screenshots",
             "title": "List screenshots",
-            "description": "Browse the library, newest first, filtered by folder, source app, date range or name. Returns items {id, name, folder, app, created_at, size_bytes, has_text} and next_cursor for the next page.",
+            "description": "Browse the library, newest first, filtered by type, folder, source app, date range or name. Returns items {id, name, type, folder, app, created_at, size_bytes, has_text} and next_cursor for the next page. Screenshots only by default; videos are screen recordings.",
             "inputSchema": schema([
+                "type": ["type": "string", "enum": ["screenshot", "video", "all"], "default": "screenshot", "description": "Which kind of items to list."],
                 "folder": ["type": "string", "description": "Folder path like \"Safari\"; includes its subfolders. Use \"\" for screenshots outside any folder."],
                 "app": ["type": "string", "description": "Source app name or bundle id."],
                 "since": ["type": "string", "description": "ISO 8601 date or date-time; only screenshots taken at or after it."],
@@ -287,6 +291,55 @@ enum MCPServer {
             "description": "Put a screenshot on the clipboard so the user can paste it anywhere. Defaults to the framed version.",
             "inputSchema": schema(["id": idProperty, "variant": variantProperty], required: ["id"]),
             "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "share_screenshot",
+            "title": "Share screenshot",
+            "description": "Upload a screenshot (framed, like copy_screenshot) or a recording (its latest export, or the raw video) to the user's Scrunny Cloud and return its share link. If it was already uploaded and has not changed, returns the same link without uploading again. Needs a connected Scrunny Cloud account with an active plan. Returns {id, shareUrl}.",
+            "inputSchema": schema(["id": ["type": "string", "description": "Screenshot or recording id, as returned by the other tools."]], required: ["id"]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true]
+        ],
+        [
+            "name": "list_recording_targets",
+            "title": "List recording targets",
+            "description": "List what start_recording can record: displays {id, name, width, height, main} and on-screen windows {id, app, title, width, height}. Requires macOS 15.",
+            "inputSchema": schema([:]),
+            "annotations": readOnly
+        ],
+        [
+            "name": "start_recording",
+            "title": "Start recording",
+            "description": "Record the screen into the Scrunny library as a video (Scrunny Pro, macOS 15). Pick one target: display, window or area; with none, the main display. Without duration_seconds it returns {status: \"started\"} and keeps recording until stop_recording. With duration_seconds it waits, stops by itself and returns {id, path, duration, folder} like stop_recording.",
+            "inputSchema": schema([
+                "display": ["type": "integer", "description": "Display id from list_recording_targets."],
+                "window": ["type": "integer", "description": "Window id from list_recording_targets."],
+                "area": schema([
+                    "x": ["type": "integer", "description": "Left edge, in points from the top-left of the main display."],
+                    "y": ["type": "integer", "description": "Top edge, in points from the top-left of the main display."],
+                    "width": ["type": "integer", "minimum": 1],
+                    "height": ["type": "integer", "minimum": 1]
+                ], required: ["x", "y", "width", "height"]),
+                "duration_seconds": ["type": "integer", "minimum": 1, "description": "Stop automatically after this many seconds and return the result."],
+                "mic": ["type": "boolean", "default": false, "description": "Record the microphone."],
+                "system_audio": ["type": "boolean", "default": false, "description": "Record the audio playing on the Mac."],
+                "webcam": ["type": "boolean", "default": false, "description": "Show and record the webcam bubble."],
+                "countdown": ["type": "boolean", "default": false, "description": "Show the 3-2-1 countdown before recording."]
+            ]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "openWorldHint": false]
+        ],
+        [
+            "name": "stop_recording",
+            "title": "Stop recording",
+            "description": "Stop the current recording and save it in the library. Returns {id, path of screen.mp4, duration in seconds, folder}.",
+            "inputSchema": schema([:]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "recording_status",
+            "title": "Recording status",
+            "description": "Whether a recording is running and how many seconds it has been going. Returns {recording, elapsed}.",
+            "inputSchema": schema([:]),
+            "annotations": readOnly
         ]
     ]
 }

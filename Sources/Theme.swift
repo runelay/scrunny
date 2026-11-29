@@ -42,6 +42,7 @@ enum Theme {
     static let silver = Color(nsColor: nsSilver)
     static let control = Color(nsColor: nsControl)
     static let controlActive = Color(nsColor: .ink(light: 0.1, dark: 0.16))
+    static let segment = Color(nsColor: .adaptive(light: 0xFFFFFF, dark: 0x464B55))
     static let primaryText = Color(nsColor: nsPrimaryText)
     static let secondaryText = silver
     static let dimText = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x6A6D75), dark: NSColor(white: 1, alpha: 0.5)))
@@ -60,6 +61,8 @@ enum Theme {
     static let floating = Color(nsColor: .adaptive(light: NSColor(white: 1, alpha: 0.94), dark: NSColor(white: 0, alpha: 0.72)))
     static let badgeText = Color(nsColor: .adaptive(light: 0x1F56C8, dark: 0x8FB4FF))
     static let badgeFill = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.13), dark: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.28)))
+    static let speedText = Color(nsColor: .adaptive(light: 0xA14D00, dark: 0xFFB86B))
+    static let speedFill = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0xF08A1C).withAlphaComponent(0.15), dark: BackgroundStyle.rgb(0xF08A1C).withAlphaComponent(0.28)))
     static let silverTop = Color(nsColor: .adaptive(light: 0x4D535D, dark: 0xFFFFFF))
     static let silverBottom = Color(nsColor: .adaptive(light: 0x2A2D33, dark: 0x9AA1AE))
     static let silverGradient = LinearGradient(colors: [silverTop, silverBottom], startPoint: .top, endPoint: .bottom)
@@ -106,5 +109,38 @@ struct PillButtonStyle: ButtonStyle {
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
             .clickableCursor()
+    }
+}
+
+struct IconPillButtonStyle: ButtonStyle {
+    var size: CGFloat = 30
+
+    func makeBody(configuration: Configuration) -> some View {
+        IconPill(configuration: configuration, size: size)
+    }
+
+    private struct IconPill: View {
+        let configuration: ButtonStyleConfiguration
+        let size: CGFloat
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovered = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isHovered ? Theme.primaryText : Theme.secondaryText)
+                .frame(width: size + 4, height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(isHovered ? Theme.controlActive : Theme.control)
+                )
+                .contentShape(Rectangle())
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
+                .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.15), value: isHovered)
+                .onHover { isHovered = $0 && isEnabled }
+                .clickableCursor()
+        }
     }
 }

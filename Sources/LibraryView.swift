@@ -628,6 +628,7 @@ struct LibraryView: View {
             barButton("pencil.and.outline", L10n.tr("library.action.open")) { library.open(items) }
             barButton("doc.on.doc", L10n.tr("library.action.copy")) { library.copy(items) }
             barButton("square.and.arrow.down", L10n.tr("library.action.save_desktop")) { library.saveToDesktop(items) }
+            barButton("link", L10n.tr("cloud.action.copy_link")) { Cloud.shared.copyLinks(items) }
             Menu {
                 Button(L10n.tr("library.section.unfiled")) { library.move(items, to: nil) }
                 ForEach(library.folders, id: \.self) { folder in

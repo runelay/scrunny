@@ -210,6 +210,9 @@ Para Cursor, Codex e outros clientes que usam configuração em JSON:
 | `delete_screenshots` | Manda capturas para o Lixo do macOS |
 | `organize_library` | Organiza as capturas sem pasta por app e site |
 | `copy_screenshot` | Copia uma captura para a área de transferência |
+| `list_recording_targets` | Telas e janelas que dá para gravar |
+| `start_recording` · `stop_recording` | Grava uma tela, janela ou área (Pro, macOS 15), com `duration_seconds` opcional para parar sozinho, e salva o vídeo na biblioteca |
+| `recording_status` | Se há gravação em andamento e há quantos segundos |
 
 **Exemplos de pedido.**
 

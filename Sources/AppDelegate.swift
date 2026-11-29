@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private let capture = ScreenCapture()
     private var editors: [EditorWindow] = []
     private var captureMenuItem: NSMenuItem?
+    private var recordMenuItem: NSMenuItem?
+    private var recordingTimer: Timer?
     private var updateMenuItem: NSMenuItem?
     private var aboutWindow: AboutWindow?
     private var libraryWindow: LibraryWindow?
@@ -33,14 +35,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         languageObserver = NotificationCenter.default.addObserver(forName: L10n.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.setupMainMenu()
-                self?.statusItem?.menu = self?.makeStatusMenu()
+                self?.refreshStatusItem()
             }
         }
+        _ = License.shared
+        _ = Cloud.shared
         connectLibrary()
         library.start()
         AgentServer.shared.start()
         HotKeyCenter.shared.action = { [weak self] in self?.startCapture(fromHotKey: true) }
         HotKeyCenter.shared.register()
+        if #available(macOS 15, *) {
+            connectRecorder()
+        }
         UpdateCenter.shared.onWillInstall = { [weak self] in
             self?.editors.forEach { $0.persist() }
             self?.library.flush()
@@ -57,6 +64,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             } else if !isLoginLaunch {
                 showLibrary()
             }
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach {
+            License.shared.handle($0)
+            Cloud.shared.handle($0)
         }
     }
 
@@ -77,18 +91,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func applicationWillTerminate(_ notification: Notification) {
         AgentServer.shared.stop()
         editors.forEach { $0.persist() }
+        RecordingEditorWindow.persistAll()
         library.flush()
     }
 
     private func connectLibrary() {
         library.onOpen = { [weak self] items in
-            items.forEach { self?.openEditor(capture: $0.url) }
+            for item in items {
+                if item.isVideo {
+                    RecordingEditorWindow.show(capture: item.url)
+                } else {
+                    self?.openEditor(capture: item.url)
+                }
+            }
         }
         library.onWillRemove = { [weak self] urls in
             let paths = Set(urls.map(\.path))
+            RecordingEditorWindow.close(capturesAt: paths)
             self?.editors.filter { paths.contains($0.model.captureURL?.path ?? "") }.forEach { $0.close() }
         }
         library.onRelocated = { [weak self] relocations in
+            RecordingEditorWindow.relocate(relocations)
             self?.editors.forEach { editor in
                 guard let path = editor.model.captureURL?.path else { return }
                 for relocation in relocations {
@@ -200,6 +223,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         captureItem.target = self
         menu.addItem(captureItem)
         captureMenuItem = captureItem
+        if #available(macOS 15, *) {
+            let recordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
+            recordItem.target = self
+            menu.addItem(recordItem)
+            recordMenuItem = recordItem
+        }
         let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "")
         libraryItem.target = self
         menu.addItem(libraryItem)
@@ -224,6 +253,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         updateMenuItem?.title = available.map { L10n.tr("menu.update_to", $0.version) } ?? ""
         updateMenuItem?.isHidden = available == nil
         captureMenuItem?.title = L10n.tr("menu.capture_with_shortcut", HotKeyCenter.shared.spec.label)
+        recordMenuItem?.title = HotKeyCenter.recording.isRegistered
+            ? L10n.tr("menu.record_with_shortcut", HotKeyCenter.recording.spec.label)
+            : L10n.tr("menu.record")
     }
 
     private func setupMainMenu() {
@@ -255,6 +287,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "0")
         libraryItem.target = self
         fileMenu.addItem(libraryItem)
+        if #available(macOS 15, *) {
+            let recordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
+            recordItem.target = self
+            fileMenu.addItem(recordItem)
+        }
         fileMenu.addItem(NSMenuItem(title: L10n.tr("menu.save_to_desktop"), action: #selector(EditorWindow.moldSave(_:)), keyEquivalent: "s"))
         fileMenu.addItem(NSMenuItem(title: L10n.tr("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
         fileItem.submenu = fileMenu
@@ -284,20 +321,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    private func ensureScreenAccess() async -> Bool {
+        await SetupHealth.shared.refreshScreen()
+        guard SetupHealth.shared.screenAccess else {
+            if let setupWindow, !setupWindow.model.isRepair {
+                setupWindow.model.go(to: .screen)
+                setupWindow.present()
+            } else {
+                showSetup(at: .screen, isRepair: true)
+            }
+            return false
+        }
+        return true
+    }
+
     private func startCapture(fromHotKey: Bool) {
+        if #available(macOS 15, *), RecordingController.shared.phase != .idle { return }
         quickPreview.dismiss(animated: false)
         let frontmost = SystemChecks.frontmostSource()
         Task { [self] in
-            await SetupHealth.shared.refreshScreen()
-            guard SetupHealth.shared.screenAccess else {
-                if let setupWindow, !setupWindow.model.isRepair {
-                    setupWindow.model.go(to: .screen)
-                    setupWindow.present()
-                } else {
-                    showSetup(at: .screen, isRepair: true)
-                }
-                return
-            }
+            guard await ensureScreenAccess() else { return }
             let hidden = [libraryWindow, setupWindow].compactMap { $0 }.filter { $0.isVisible }
             guard !capture.isRunning else { return }
             setHidden(true, windows: hidden)
@@ -311,6 +354,113 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 if let url {
                     receiveCapture(url, source: source, fromHotKey: fromHotKey)
                 }
+            }
+        }
+    }
+
+    @objc private func recordFromMenu() {
+        guard #available(macOS 15, *) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.toggleRecording()
+        }
+    }
+
+    @available(macOS 15, *)
+    private func toggleRecording() {
+        let controller = RecordingController.shared
+        guard controller.phase == .idle else {
+            controller.toggle()
+            return
+        }
+        guard License.shared.isPro else {
+            License.shared.presentUpgrade()
+            return
+        }
+        guard !capture.isRunning else { return }
+        quickPreview.dismiss(animated: false)
+        Task { [self] in
+            guard await ensureScreenAccess() else { return }
+            controller.toggle()
+        }
+    }
+
+    @available(macOS 15, *)
+    private func connectRecorder() {
+        let controller = RecordingController.shared
+        HotKeyCenter.recording.action = { [weak self] in self?.toggleRecording() }
+        HotKeyCenter.recording.register()
+        controller.onPhaseChange = { [weak self] _ in self?.refreshStatusItem() }
+        controller.onStored = { [weak self] url in self?.previewRecording(url) }
+        controller.onFailure = { [weak self] message in
+            NSSound.beep()
+            self?.library.showToast(message)
+        }
+    }
+
+    @objc private func stopRecordingFromStatus() {
+        guard #available(macOS 15, *) else { return }
+        RecordingController.shared.toggle()
+    }
+
+    private var recordingStartedAt: Date? {
+        guard #available(macOS 15, *), RecordingController.shared.isRecording else { return nil }
+        return RecordingController.shared.startedAt ?? Date()
+    }
+
+    private func refreshStatusItem() {
+        guard let statusItem, let button = statusItem.button else { return }
+        guard let started = recordingStartedAt else {
+            recordingTimer?.invalidate()
+            recordingTimer = nil
+            statusItem.length = NSStatusItem.squareLength
+            button.image = ScrunnyMark.menuBarImage
+            button.title = ""
+            button.imagePosition = .imageOnly
+            button.action = nil
+            button.target = nil
+            button.toolTip = "Scrunny"
+            statusItem.menu = makeStatusMenu()
+            return
+        }
+        statusItem.menu = nil
+        statusItem.length = NSStatusItem.variableLength
+        button.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: L10n.tr("menu.stop_recording"))
+        button.imagePosition = .imageLeading
+        button.target = self
+        button.action = #selector(stopRecordingFromStatus)
+        button.toolTip = L10n.tr("menu.stop_recording")
+        let update = { [weak button] in
+            button?.attributedTitle = NSAttributedString(
+                string: " " + Format.duration(Date().timeIntervalSince(started)),
+                attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
+            )
+        }
+        update()
+        guard recordingTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { _ in
+            MainActor.assumeIsolated { update() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        recordingTimer = timer
+    }
+
+    private func previewRecording(_ url: URL) {
+        let file = LibraryDisk.video(in: url)
+        let copied = Exporter.copyFiles([file])
+        let visible = NSWindow.visibleFrameUnderMouse
+        let disk = LibraryDisk.standard
+        let frame = library.defaultFrame
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
+            DispatchQueue.main.async {
+                guard let self, let thumbnail else { return }
+                let model = QuickPreviewModel(thumbnail: thumbnail, framed: Data(), name: url.deletingPathExtension().lastPathComponent, file: file, capture: url)
+                model.status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("menu.preview.copy_failed")
+                model.onEdit = { [weak self] in
+                    self?.quickPreview.dismiss(animated: true)
+                    RecordingEditorWindow.show(capture: url)
+                }
+                self.quickPreview.show(model, on: visible)
             }
         }
     }
@@ -366,7 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 guard let self, let result else { return }
                 let copied = Exporter.copyImage(result.copied, tiff: result.tiff)
                 let name = url.deletingPathExtension().lastPathComponent
-                let model = QuickPreviewModel(thumbnail: result.thumbnail, framed: result.framed, name: name)
+                let model = QuickPreviewModel(thumbnail: result.thumbnail, framed: result.framed, name: name, capture: url)
                 model.status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("menu.preview.copy_failed")
                 model.onEdit = { [weak self] in
                     self?.quickPreview.dismiss(animated: true)

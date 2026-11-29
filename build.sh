@@ -10,6 +10,10 @@ SDK="$(xcrun --show-sdk-path --sdk macosx)"
 MIN_OS="13.0"
 
 IDENTITY="Scrunny Local"
+DEFINES=""
+if [ "${SCRUNNY_DEBUG:-0}" = "1" ]; then
+  DEFINES="-DDEBUG"
+fi
 
 if ! security find-identity -p codesigning | grep -qF "\"$IDENTITY\""; then
   echo "Erro: a identidade de assinatura \"$IDENTITY\" não está no chaveiro de login." >&2
@@ -26,10 +30,11 @@ BINARIES=()
 for ARCH in arm64 x86_64; do
   OUT="$BUILD_DIR/$APP_NAME-$ARCH"
   echo "Compilando ($ARCH)..."
-  xcrun swiftc -Osize -whole-module-optimization -swift-version 5 \
+  xcrun swiftc -Osize -whole-module-optimization -swift-version 5 $DEFINES \
     -target "$ARCH-apple-macos$MIN_OS" \
     -sdk "$SDK" \
     -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement \
+    -framework ScreenCaptureKit -framework AVFoundation -framework AVKit -framework CoreMedia \
     -o "$OUT" Sources/*.swift
   BINARIES+=("$OUT")
 done

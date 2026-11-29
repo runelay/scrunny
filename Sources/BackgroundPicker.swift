@@ -56,12 +56,18 @@ struct BackgroundSwatch: View {
 struct BackgroundPicker: View {
     @ObservedObject var library: Library
     let selectedID: String?
+    var columns: Int?
     let onPick: (BackgroundStyle) -> Void
     @State private var showsCreator = false
 
+    private var gridItems: [GridItem] {
+        guard let columns else { return [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)] }
+        return Array(repeating: GridItem(.flexible(), spacing: 6), count: columns)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)], alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: gridItems, alignment: .leading, spacing: 6) {
                 ForEach(library.backgrounds) { style in
                     BackgroundSwatch(style: style, isSelected: style.id == selectedID) { onPick(style) }
                 }
@@ -73,7 +79,7 @@ struct BackgroundPicker: View {
                         .foregroundStyle(Theme.secondaryText)
                         .rotationEffect(.degrees(showsCreator ? 45 : 0))
                         .frame(width: 34, height: 34)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.control))
+                        .background(RoundedRectangle(cornerRadius: 34 * 0.3, style: .continuous).fill(Theme.control))
                         .padding(3)
                 }
                 .buttonStyle(ClickableButtonStyle())
@@ -201,8 +207,8 @@ struct FrameSliders: View {
 }
 
 struct HotKeyRecorder: View {
+    @ObservedObject var center: HotKeyCenter = .shared
     let onRecord: (HotKeySpec) -> Void
-    @ObservedObject private var center = HotKeyCenter.shared
     @State private var monitor: Any?
     @State private var hint = false
 
@@ -219,7 +225,7 @@ struct HotKeyRecorder: View {
     }
 
     private func start() {
-        center.suspend()
+        HotKeyCenter.all.forEach { $0.suspend() }
         hint = false
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 {
@@ -238,6 +244,6 @@ struct HotKeyRecorder: View {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
-        center.register()
+        HotKeyCenter.all.forEach { $0.register() }
     }
 }

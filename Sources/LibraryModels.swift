@@ -54,6 +54,8 @@ struct CaptureMetadata: Codable {
     var placedByUser = false
     var composition: Composition?
     var text: String?
+    var duration: Double?
+    var cloud: CloudLink?
 
     init(
         createdAt: Date,
@@ -83,6 +85,8 @@ struct CaptureMetadata: Codable {
         placedByUser = (try? container.decode(Bool.self, forKey: .placedByUser)) ?? false
         composition = try? container.decode(Composition.self, forKey: .composition)
         text = try? container.decode(String.self, forKey: .text)
+        duration = try? container.decode(Double.self, forKey: .duration)
+        cloud = try? container.decode(CloudLink.self, forKey: .cloud)
     }
 }
 
@@ -140,6 +144,9 @@ struct CaptureItem: Identifiable, Equatable {
     let revision: TimeInterval
     var appBundleID: String?
     var appName: String?
+    var isVideo = false
+    var duration: Double?
+    var cloud: CloudLink?
 
     var id: String { url.path }
     var name: String { url.deletingPathExtension().lastPathComponent }

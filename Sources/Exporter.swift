@@ -24,10 +24,23 @@ enum Exporter {
         return pasteboard.writeObjects(urls.map { $0 as NSURL })
     }
 
-    static func saveToDesktop(_ png: Data, name: String) -> URL? {
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+    private static var desktop: URL {
+        FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        return write(png, to: LibraryDisk.uniqueURL(in: desktop, base: name, ext: "png"))
+    }
+
+    static func saveToDesktop(_ png: Data, name: String) -> URL? {
+        write(png, to: LibraryDisk.uniqueURL(in: desktop, base: name, ext: "png"))
+    }
+
+    static func copyToDesktop(_ file: URL, name: String) -> URL? {
+        let destination = LibraryDisk.uniqueURL(in: desktop, base: name, ext: file.pathExtension)
+        do {
+            try FileManager.default.copyItem(at: file, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
     }
 
     private static var dragDirectory: URL {

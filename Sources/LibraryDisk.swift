@@ -6,6 +6,8 @@ final class ScanCache: @unchecked Sendable {
         let createdAt: Date?
         let appBundleID: String?
         let appName: String?
+        let duration: Double?
+        let cloud: CloudLink?
     }
 
     var entries: [String: Entry] = [:]
@@ -13,7 +15,14 @@ final class ScanCache: @unchecked Sendable {
 
 struct LibraryDisk {
     static let captureExtension = "scrunny"
+    static let recordingExtension = "scrunnyrec"
     static let originalName = "original.png"
+    static let videoName = "screen.mp4"
+    static let webcamName = "webcam.mov"
+    static let eventsName = "events.json"
+    static let projectName = "project.json"
+    static let exportVideoName = "export.mp4"
+    static let exportGIFName = "export.gif"
     static let metadataName = ".meta.json"
     static let thumbnailName = ".thumb-2.jpg"
     static let staleThumbnailName = ".thumb.jpg"
@@ -33,11 +42,11 @@ struct LibraryDisk {
 
     static func isCaptureExtension(_ ext: String) -> Bool {
         let ext = ext.lowercased()
-        return ext == captureExtension || ext == Migration.legacyExtension
+        return ext == captureExtension || ext == recordingExtension || ext == Migration.legacyExtension
     }
 
     private static func isExactCaptureExtension(_ ext: String) -> Bool {
-        ext == captureExtension || ext == Migration.legacyExtension
+        ext == captureExtension || ext == recordingExtension || ext == Migration.legacyExtension
     }
 
     init(root: URL) {
@@ -77,6 +86,24 @@ struct LibraryDisk {
     }
 
     static func original(in capture: URL) -> URL { capture.appendingPathComponent(originalName) }
+    static func video(in capture: URL) -> URL { capture.appendingPathComponent(videoName) }
+    static func webcam(in capture: URL) -> URL { capture.appendingPathComponent(webcamName) }
+    static func events(in capture: URL) -> URL { capture.appendingPathComponent(eventsName) }
+    static func project(in capture: URL) -> URL { capture.appendingPathComponent(projectName) }
+    static func isVideo(_ capture: URL) -> Bool { capture.pathExtension == recordingExtension }
+    static func exported(in capture: URL, format: ExportFormat) -> URL {
+        capture.appendingPathComponent(format == .mp4 ? exportVideoName : exportGIFName)
+    }
+    static func latestExport(in capture: URL) -> (url: URL, date: Date)? {
+        [exportVideoName, exportGIFName]
+            .map { capture.appendingPathComponent($0) }
+            .compactMap { url in
+                (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate.map { (url, $0) }
+            }
+            .max { $0.1 < $1.1 }
+    }
+    static func shareableVideo(in capture: URL) -> URL { latestExport(in: capture)?.url ?? video(in: capture) }
+    static func media(in capture: URL) -> URL { isVideo(capture) ? video(in: capture) : original(in: capture) }
     static func metadata(in capture: URL) -> URL { capture.appendingPathComponent(metadataName) }
     static func thumbnail(in capture: URL) -> URL { capture.appendingPathComponent(thumbnailName) }
 
@@ -133,8 +160,12 @@ struct LibraryDisk {
 
     func isOwnedCapture(_ url: URL) -> Bool {
         guard Self.isExactCaptureExtension(url.pathExtension), !url.lastPathComponent.hasPrefix(".") else { return false }
-        guard isRealDirectory(url), files.fileExists(atPath: Self.original(in: url).path) else { return false }
+        guard isRealDirectory(url), hasMedia(url) else { return false }
         return depthBelowRoot(url.deletingLastPathComponent()) != nil
+    }
+
+    private func hasMedia(_ capture: URL) -> Bool {
+        files.fileExists(atPath: (Self.isVideo(capture) ? Self.video(in: capture) : Self.original(in: capture)).path)
     }
 
     private func isInsideRoot(_ url: URL) -> Bool {
@@ -180,13 +211,15 @@ struct LibraryDisk {
         seen: inout [String: ScanCache.Entry]
     ) -> CaptureItem? {
         let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
-        guard let original = try? Self.original(in: url).resourceValues(forKeys: keys) else { return nil }
+        let isVideo = Self.isVideo(url)
+        guard let original = try? (isVideo ? Self.video(in: url) : Self.original(in: url)).resourceValues(forKeys: keys) else { return nil }
         let metadata = try? Self.metadata(in: url).resourceValues(forKeys: keys)
         let thumbnail = try? Self.thumbnail(in: url).resourceValues(forKeys: keys)
         let bytes = [original, metadata, thumbnail].reduce(Int64(0)) { total, values in
             total + Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
         }
-        let revision = metadata?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let exportDate = isVideo ? Self.latestExport(in: url)?.date.timeIntervalSince1970 ?? 0 : 0
+        let revision = max(metadata?.contentModificationDate?.timeIntervalSince1970 ?? 0, exportDate)
         let entry: ScanCache.Entry
         if let cached = cache.entries[url.path], cached.revision == revision {
             entry = cached
@@ -197,7 +230,9 @@ struct LibraryDisk {
                 revision: revision,
                 createdAt: stored?.createdAt,
                 appBundleID: source?.windowBundleID ?? source?.appBundleID,
-                appName: source?.windowBundleID == nil ? source?.appName : (source?.windowAppName ?? source?.windowBundleID.flatMap(AppIcons.name))
+                appName: source?.windowBundleID == nil ? source?.appName : (source?.windowAppName ?? source?.windowBundleID.flatMap(AppIcons.name)),
+                duration: stored?.duration,
+                cloud: stored?.cloud
             )
         }
         seen[url.path] = entry
@@ -208,7 +243,10 @@ struct LibraryDisk {
             bytes: bytes,
             revision: revision,
             appBundleID: entry.appBundleID,
-            appName: entry.appName
+            appName: entry.appName,
+            isVideo: isVideo,
+            duration: isVideo ? (entry.duration ?? 0) : nil,
+            cloud: entry.cloud
         )
     }
 
@@ -247,14 +285,21 @@ struct LibraryDisk {
 
     func storeCapture(from temporary: URL, metadata: CaptureMetadata) throws -> URL {
         try prepare()
-        let staging = incomingDirectory.appendingPathComponent("\(UUID().uuidString).\(Self.captureExtension)", isDirectory: true)
-        try files.createDirectory(at: staging, withIntermediateDirectories: false)
-        try files.moveItem(at: temporary, to: Self.original(in: staging))
+        let isVideo = temporary.pathExtension == Self.recordingExtension
+        let ext = isVideo ? Self.recordingExtension : Self.captureExtension
+        let staging = incomingDirectory.appendingPathComponent("\(UUID().uuidString).\(ext)", isDirectory: true)
+        if isVideo {
+            try files.moveItem(at: temporary, to: staging)
+        } else {
+            try files.createDirectory(at: staging, withIntermediateDirectories: false)
+            try files.moveItem(at: temporary, to: Self.original(in: staging))
+        }
         try? Self.encoder.encode(metadata).write(to: Self.metadata(in: staging), options: .atomic)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let destination = Self.uniqueURL(in: root, base: L10n.tr("library.capture_name", formatter.string(from: metadata.createdAt)), ext: Self.captureExtension)
+        let base = L10n.tr(isVideo ? "library.recording_name" : "library.capture_name", formatter.string(from: metadata.createdAt))
+        let destination = Self.uniqueURL(in: root, base: base, ext: ext)
         try files.moveItem(at: staging, to: destination)
         return destination
     }
@@ -264,8 +309,8 @@ struct LibraryDisk {
             for name in (try? files.contentsOfDirectory(atPath: incoming.path)) ?? [] {
                 let staging = incoming.appendingPathComponent(name, isDirectory: true)
                 guard Self.isExactCaptureExtension(staging.pathExtension), isRealDirectory(staging) else { continue }
-                guard files.fileExists(atPath: Self.original(in: staging).path) else { continue }
-                try? files.moveItem(at: staging, to: Self.uniqueURL(in: root, base: L10n.tr("library.capture_name.recovered"), ext: Self.captureExtension))
+                guard hasMedia(staging) else { continue }
+                try? files.moveItem(at: staging, to: Self.uniqueURL(in: root, base: L10n.tr("library.capture_name.recovered"), ext: staging.pathExtension))
             }
         }
     }
@@ -412,7 +457,7 @@ struct LibraryDisk {
         guard let target = directory(forFolder: folder) else { throw LibraryError.missingFolder }
         guard !samePath(capture.deletingLastPathComponent(), target) else { return nil }
         let base = capture.deletingPathExtension().lastPathComponent
-        let destination = Self.uniqueURL(in: target, base: base, ext: Self.captureExtension)
+        let destination = Self.uniqueURL(in: target, base: base, ext: capture.pathExtension)
         try files.moveItem(at: capture, to: destination)
         let previous = setPlacedByUser(byUser, at: destination)
         return Relocation(origin: capture, destination: destination, previouslyPlacedByUser: previous)
@@ -426,9 +471,9 @@ struct LibraryDisk {
         let parent = capture.deletingLastPathComponent()
         let destination: URL
         if base.folding(options: [.caseInsensitive], locale: nil) == current.folding(options: [.caseInsensitive], locale: nil) {
-            destination = parent.appendingPathComponent("\(base).\(Self.captureExtension)", isDirectory: true)
+            destination = parent.appendingPathComponent("\(base).\(capture.pathExtension)", isDirectory: true)
         } else {
-            destination = Self.uniqueURL(in: parent, base: base, ext: Self.captureExtension)
+            destination = Self.uniqueURL(in: parent, base: base, ext: capture.pathExtension)
         }
         guard rename(capture.path, destination.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         return Relocation(origin: capture, destination: destination)
@@ -438,6 +483,16 @@ struct LibraryDisk {
         guard var metadata = readMetadata(at: capture), metadata.text != text else { return }
         let revision = metadataRevision(of: capture)
         metadata.text = text
+        guard (try? writeMetadata(metadata, at: capture)) != nil else { return }
+        if let revision {
+            try? files.setAttributes([.modificationDate: revision], ofItemAtPath: Self.metadata(in: capture).path)
+        }
+    }
+
+    func storeCloud(_ link: CloudLink?, at capture: URL) {
+        guard var metadata = readMetadata(at: capture), metadata.cloud != link else { return }
+        let revision = metadataRevision(of: capture)
+        metadata.cloud = link
         guard (try? writeMetadata(metadata, at: capture)) != nil else { return }
         if let revision {
             try? files.setAttributes([.modificationDate: revision], ofItemAtPath: Self.metadata(in: capture).path)
@@ -548,7 +603,8 @@ struct LibraryDisk {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
         let url = Self.thumbnail(in: capture)
         guard let date = (try? url.resourceValues(forKeys: keys))?.contentModificationDate else { return nil }
-        for source in [Self.metadata(in: capture), Self.original(in: capture)] {
+        let exports = Self.isVideo(capture) ? [Self.exported(in: capture, format: .mp4), Self.exported(in: capture, format: .gif)] : []
+        for source in [Self.metadata(in: capture), Self.original(in: capture), Self.video(in: capture)] + exports {
             if let other = (try? source.resourceValues(forKeys: keys))?.contentModificationDate, other > date {
                 return nil
             }
@@ -559,6 +615,9 @@ struct LibraryDisk {
     @discardableResult
     func renderThumbnail(for capture: URL, defaultFrame: FrameSettings) -> CGImage? {
         let revision = metadataRevision(of: capture)
+        if Self.isVideo(capture) {
+            return renderVideoThumbnail(for: capture, revision: revision)
+        }
         guard let scene = scene(for: capture, defaultFrame: defaultFrame, maxPixel: Int(Self.thumbnailPixels)) else { return nil }
         let size = scene.canvasSize
         let scale = min(1, Self.thumbnailPixels / max(size.width, size.height, 1))
@@ -568,6 +627,20 @@ struct LibraryDisk {
            revision == metadataRevision(of: capture), isOwnedCapture(capture) {
             try? data.write(to: Self.thumbnail(in: capture), options: .atomic)
             try? files.removeItem(at: capture.appendingPathComponent(Self.staleThumbnailName))
+        }
+        return image
+    }
+
+    private func renderVideoThumbnail(for capture: URL, revision: Date?) -> CGImage? {
+        let source = Self.shareableVideo(in: capture)
+        let frame = source.pathExtension.lowercased() == "gif"
+            ? ImageLoading.downsampled(source, maxPixel: Int(Self.thumbnailPixels))
+            : VideoFiles.firstFrame(source, maxPixel: Self.thumbnailPixels)
+        guard let image = frame else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.84]),
+           revision == metadataRevision(of: capture), isOwnedCapture(capture) {
+            try? data.write(to: Self.thumbnail(in: capture), options: .atomic)
         }
         return image
     }
