@@ -187,14 +187,9 @@ struct SettingsSidebarFooter: View {
                 .interpolation(.high)
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.tr("settings.sidebar.version", UpdateCenter.currentVersion))
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Theme.secondaryText)
-                Text(L10n.tr("settings.sidebar.build", UpdateCenter.currentBuild))
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(Theme.dimText)
-            }
+            Text(L10n.tr("settings.sidebar.version", UpdateCenter.currentVersion))
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(Theme.secondaryText)
             .lineLimit(1)
             .textSelection(.enabled)
             Spacer(minLength: 4)

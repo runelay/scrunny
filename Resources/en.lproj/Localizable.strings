@@ -29,7 +29,6 @@
 "agents.manual.title" = "Manual setup";
 "agents.manual.terminal" = "Run in Terminal";
 "settings.sidebar.version" = "Scrunny %@";
-"settings.sidebar.build" = "Build %@";
 "dialog.newfolder.title" = "New folder";
 "dialog.newfolder.detail" = "%@ will move into it.";
 "dialog.renamefolder.title" = "Rename folder";

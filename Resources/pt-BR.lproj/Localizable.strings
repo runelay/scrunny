@@ -29,7 +29,6 @@
 "agents.manual.title" = "Configuração manual";
 "agents.manual.terminal" = "Rode no Terminal";
 "settings.sidebar.version" = "Scrunny %@";
-"settings.sidebar.build" = "Build %@";
 "dialog.newfolder.title" = "Nova pasta";
 "dialog.newfolder.detail" = "%@ vão para ela.";
 "dialog.renamefolder.title" = "Renomear pasta";
