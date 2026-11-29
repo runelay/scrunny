@@ -161,8 +161,7 @@ enum MCPServer {
     - delete_screenshots moves to the macOS Trash, so the user can restore them. Only delete when the user asks.
     - Images come back downscaled (max_size, default 1568 px). "framed" renders the user's background and padding; \
     "original" is the raw pixels.
-    - Screenshots stay on this Mac. Only share_screenshot talks to the network: it uploads to the user's Scrunny Cloud \
-    and returns a share link, so call it only when the user wants a link.
+    - Screenshots stay on this Mac. Nothing here talks to the network.\(Cloud.isAvailable ? " Only share_screenshot uploads, to the user's Scrunny Cloud, and returns a share link, so call it only when the user wants a link." : "")
     """
 
     private static func schema(_ properties: [String: Any], required: [String] = []) -> [String: Any] {
@@ -185,7 +184,9 @@ enum MCPServer {
     ]
     private static let readOnly: [String: Any] = ["readOnlyHint": true, "openWorldHint": false]
 
-    static let tools: [[String: Any]] = [
+    static let tools: [[String: Any]] = allTools.filter { Cloud.isAvailable || $0["name"] as? String != "share_screenshot" }
+
+    private static let allTools: [[String: Any]] = [
         [
             "name": "take_screenshot",
             "title": "Take screenshot",

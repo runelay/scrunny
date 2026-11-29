@@ -216,18 +216,20 @@ struct RecordingExportPopover: View {
                 Button(L10n.tr("video.export.save")) { saveAs() }
                     .buttonStyle(PillButtonStyle(height: 32))
                     .frame(maxWidth: .infinity)
-                Button {
-                    if Cloud.shared.isConnected {
-                        model.startExport(.link)
-                    } else {
-                        Cloud.shared.openSettings()
+                if Cloud.isAvailable {
+                    Button {
+                        if Cloud.shared.isConnected {
+                            model.startExport(.link)
+                        } else {
+                            Cloud.shared.openSettings()
+                        }
+                    } label: {
+                        Label(L10n.tr("cloud.action.copy_link"), systemImage: "link")
+                            .frame(maxWidth: .infinity)
                     }
-                } label: {
-                    Label(L10n.tr("cloud.action.copy_link"), systemImage: "link")
-                        .frame(maxWidth: .infinity)
+                    .buttonStyle(PillButtonStyle(height: 32))
+                    .help(L10n.tr("video.export.link_help"))
                 }
-                .buttonStyle(PillButtonStyle(height: 32))
-                .help(L10n.tr("video.export.link_help"))
                 Button {
                     model.startExport(.copy)
                 } label: {

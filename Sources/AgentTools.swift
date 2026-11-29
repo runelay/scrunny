@@ -35,7 +35,7 @@ enum AgentTools {
             case "delete_screenshots": return try deleteScreenshots(args)
             case "organize_library": return organizeLibrary()
             case "copy_screenshot": return try copyScreenshot(args)
-            case "share_screenshot": return try shareScreenshot(args)
+            case "share_screenshot" where Cloud.isAvailable: return try shareScreenshot(args)
             case "list_recording_targets": return try listRecordingTargets()
             case "start_recording": return try startRecording(args)
             case "stop_recording": return try stopRecording()

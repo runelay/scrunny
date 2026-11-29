@@ -39,7 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         _ = License.shared
-        _ = Cloud.shared
         connectLibrary()
         library.start()
         AgentServer.shared.start()
@@ -70,7 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func application(_ application: NSApplication, open urls: [URL]) {
         urls.forEach {
             License.shared.handle($0)
-            Cloud.shared.handle($0)
+            if Cloud.isAvailable {
+                Cloud.shared.handle($0)
+            }
         }
     }
 

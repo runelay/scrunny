@@ -612,6 +612,7 @@ struct CloudAPI: Sendable {
 
 @MainActor
 final class Cloud: ObservableObject {
+    nonisolated static let isAvailable = false
     static let shared = Cloud()
     static let loginURL = URL(string: "https://scrunny.runelay.com/cloud/login?app=1")!
     static let manageURL = CloudAPI.baseURL.appendingPathComponent("cloud")
@@ -642,6 +643,7 @@ final class Cloud: ObservableObject {
         let defaults = UserDefaults.standard
         autoUpload = defaults.bool(forKey: Keys.autoUpload)
         defaultExpiry = CloudExpiry(rawValue: defaults.string(forKey: Keys.expiry) ?? "") ?? .never
+        guard Self.isAvailable else { return }
         token = CloudTokenStore.load()
         if token != nil {
             Task { await refresh() }
@@ -656,6 +658,7 @@ final class Cloud: ObservableObject {
 
     func handle(_ url: URL) {
         guard
+            Self.isAvailable,
             url.scheme?.lowercased() == License.urlScheme,
             url.host?.lowercased() == "cloud",
             url.path.lowercased() == "/connect"
@@ -744,6 +747,7 @@ final class Cloud: ObservableObject {
     }
 
     func badge(for item: CaptureItem) -> CloudBadge? {
+        guard Self.isAvailable else { return nil }
         if let percent = progress[item.id] { return .uploading(percent) }
         return link(of: item) == nil ? nil : .uploaded
     }
@@ -944,7 +948,7 @@ final class Cloud: ObservableObject {
     }
 
     func didStore(_ capture: URL) {
-        guard autoUpload, isConnected else { return }
+        guard Self.isAvailable, autoUpload, isConnected else { return }
         queue.append(capture)
         drain()
     }

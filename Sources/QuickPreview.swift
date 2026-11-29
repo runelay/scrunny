@@ -174,7 +174,7 @@ struct QuickPreviewView: View {
                     .padding(.leading, 4)
                     .help(uploading.map { L10n.tr("cloud.uploading", $0) } ?? model.status)
                 Spacer(minLength: 4)
-                if model.capture != nil {
+                if Cloud.isAvailable, model.capture != nil {
                     action("link", L10n.tr("cloud.action.copy_link")) { model.copyLink() }
                         .disabled(uploading != nil)
                 }

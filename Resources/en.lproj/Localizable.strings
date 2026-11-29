@@ -606,3 +606,5 @@
 "video.speed.hint" = "Select a speed-up on the timeline to change it.";
 "video.timeline.speed_empty" = "Double-click to add a speed-up";
 "video.timeline.speed_help" = "Drag to move, drag the edges to resize";
+
+"settings.capture.record_shortcut.pro" = "Available with Scrunny Pro.";

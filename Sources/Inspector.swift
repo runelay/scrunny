@@ -300,7 +300,7 @@ enum Inspector {
         ))
         let settings = SettingsWindowController.shared
         settings.show(library: library)
-        for section in SettingsSection.allCases {
+        for section in SettingsSection.visible {
             settings.model.section = section
             await wait(1.2)
             guard let settingsWindow = settings.window else { break }

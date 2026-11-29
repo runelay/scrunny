@@ -325,10 +325,14 @@ final class GridCollectionView: NSCollectionView {
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.open"), symbol: "pencil.and.outline") { library.open(items) })
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.copy"), symbol: "doc.on.doc") { library.copy(items) })
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.save_desktop"), symbol: "square.and.arrow.down") { library.saveToDesktop(items) })
-        menu.addItem(.separator())
+        if Cloud.isAvailable {
+            menu.addItem(.separator())
+        }
         let cloud = Cloud.shared
-        menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.copy_link"), symbol: "link") { cloud.copyLinks(items) })
-        if items.count == 1, let item = items.first, let link = cloud.link(of: item) {
+        if Cloud.isAvailable {
+            menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.copy_link"), symbol: "link") { cloud.copyLinks(items) })
+        }
+        if Cloud.isAvailable, items.count == 1, let item = items.first, let link = cloud.link(of: item) {
             let anchor = self.item(at: hit)?.view ?? self
             menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.open_link"), symbol: "safari") { cloud.open(link) })
             menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.link_settings"), symbol: "slider.horizontal.3") {

@@ -606,3 +606,5 @@
 "video.speed.hint" = "Selecione uma aceleração na linha do tempo para mudar.";
 "video.timeline.speed_empty" = "Clique duas vezes para acelerar um trecho";
 "video.timeline.speed_help" = "Arraste para mover, arraste as bordas para redimensionar";
+
+"settings.capture.record_shortcut.pro" = "Disponível no Scrunny Pro.";
