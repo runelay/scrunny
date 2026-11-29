@@ -377,7 +377,28 @@ enum Renderer {
             (annotation.text as NSString).draw(at: annotation.start, withAttributes: annotation.textAttributes)
         case .pixelate:
             drawPixelated(annotation, scene: scene, ctx: ctx)
+        case .step:
+            drawStep(annotation, ctx: ctx)
         }
+    }
+
+    static func drawStep(_ annotation: Annotation, ctx: CGContext) {
+        let rect = annotation.bounds
+        ctx.addPath(CGPath(roundedRect: rect, cornerWidth: rect.height / 2, cornerHeight: rect.height / 2, transform: nil))
+        ctx.setFillColor(annotation.color.cgColor)
+        ctx.fillPath()
+        ctx.setShadow(offset: .zero, blur: 0, color: nil)
+        let rgb = annotation.color.usingColorSpace(.sRGB) ?? annotation.color
+        let luminance = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: annotation.stepFont,
+            .foregroundColor: luminance > 0.6 ? NSColor.black : NSColor.white
+        ]
+        let size = (annotation.text as NSString).size(withAttributes: attributes)
+        (annotation.text as NSString).draw(
+            at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+            withAttributes: attributes
+        )
     }
 
     static func drawArrow(_ annotation: Annotation, ctx: CGContext) {
