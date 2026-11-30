@@ -105,8 +105,8 @@ enum LicenseStore {
 @MainActor
 final class License: ObservableObject {
     static let shared = License()
-    static let checkoutURL = URL(string: "https://scrunny.runelay.com/pro/buy")!
-    static let price = "R$ 97"
+    static let checkoutURL = URL(string: "https://pay.runelay.com/scrunny/buy")!
+    static let price = "R$ 49,90"
     static let urlScheme = "scrunny"
 
     @Published private(set) var isPro = false

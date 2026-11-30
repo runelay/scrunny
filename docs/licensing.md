@@ -7,7 +7,7 @@ Pro unlocks screen recording and the video editor (auto-zoom, smooth cursor, bac
 
 A license key is checked offline, with no server involved. The app embeds only an Ed25519 public key
 (`LicenseKey.publicKey` in `Sources/License.swift`) and verifies the key's signature on activation and on every launch.
-Keys are issued by the private Scrunny service after purchase; this repository can verify keys but cannot create them.
+Keys are issued by the private `payments` worker (`pay.runelay.com/scrunny/buy`) after purchase; this repository can verify keys but cannot create them.
 
 The key is stored in the login Keychain. Code gates with `License.shared.isPro`, or `License.shared.requirePro()`,
 which opens the upgrade window when needed.
