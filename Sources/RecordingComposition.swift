@@ -30,6 +30,17 @@ enum VideoFiles {
         guard let time = try? await AVURLAsset(url: url).load(.duration), time.isNumeric else { return nil }
         return time.seconds
     }
+
+    static func readableDuration(_ url: URL, timeout: Double) async -> Double? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if let value = await duration(url), value > 0 {
+                return value
+            }
+            guard Date() < deadline else { return nil }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
 }
 
 enum RecordingMediaError: LocalizedError {

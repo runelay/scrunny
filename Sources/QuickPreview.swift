@@ -87,42 +87,78 @@ final class QuickPreviewThumbnail: NSView, NSDraggingSource {
 
 struct QuickPreviewThumbnailRepresentable: NSViewRepresentable {
     let model: QuickPreviewModel
+    let image: CGImage?
 
     func makeNSView(context: Context) -> QuickPreviewThumbnail {
         let view = QuickPreviewThumbnail(frame: .zero)
-        view.image = model.thumbnail
+        view.image = image
         view.onClick = { model.onEdit?() }
         view.writerForDrag = { model.dragWriter() }
-        view.onDragEnded = { model.onClose?() }
+        view.onDragEnded = { model.dragEnded() }
         return view
     }
 
-    func updateNSView(_ nsView: QuickPreviewThumbnail, context: Context) {}
+    func updateNSView(_ nsView: QuickPreviewThumbnail, context: Context) {
+        nsView.image = image
+    }
 }
 
 @MainActor
 final class QuickPreviewModel: ObservableObject {
-    let thumbnail: CGImage
+    @Published private(set) var thumbnail: CGImage?
     let framed: Data
-    let name: String
-    let capture: URL?
+    private(set) var name: String
+    @Published private(set) var capture: URL?
     let isVideo: Bool
     @Published var isShown = false
     @Published var status = L10n.tr("common.copied")
     @Published private(set) var isPreparing = false
+    @Published private(set) var isPending = false
+    @Published private(set) var progress: Double?
+    private var closesAfterRender = false
     private(set) var file: URL?
     var onEdit: (() -> Void)?
     var onClose: (() -> Void)?
+    var onRenderEnd: (() -> Void)?
 
-    init(thumbnail: CGImage, framed: Data, name: String, capture: URL? = nil, isVideo: Bool = false) {
+    init(thumbnail: CGImage?, framed: Data, name: String, capture: URL? = nil, isVideo: Bool = false) {
         self.thumbnail = thumbnail
         self.framed = framed
         self.name = name
         self.capture = capture
         self.isVideo = isVideo
         if isVideo {
-            status = L10n.tr("video.ready")
+            status = ""
         }
+    }
+
+    static func pendingRecording() -> QuickPreviewModel {
+        let model = QuickPreviewModel(thumbnail: nil, framed: Data(), name: "", isVideo: true)
+        model.isPending = true
+        return model
+    }
+
+    func complete(capture: URL, thumbnail: CGImage?) {
+        name = capture.deletingPathExtension().lastPathComponent
+        withAnimation(Theme.spring) {
+            self.capture = capture
+            self.thumbnail = thumbnail
+            isPending = false
+        }
+    }
+
+    private func flash(_ message: String) {
+        withAnimation(Theme.spring) { status = message }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.status == message else { return }
+                withAnimation(Theme.spring) { self.status = "" }
+            }
+        }
+    }
+
+    func prepareVideo() {
+        renderVideo { _ in }
     }
 
     private func renderVideo(then finish: @escaping @MainActor (URL) -> Void) {
@@ -136,19 +172,55 @@ final class QuickPreviewModel: ObservableObject {
             finish(fresh)
             return
         }
-        isPreparing = true
-        status = L10n.tr("video.preparing")
+        beginRender()
         Task {
             do {
                 let file = try await RecordingDelivery.shared.deliverable(capture, name: name) { [weak self] value in
-                    self?.status = L10n.tr("video.preparing_progress", Int((min(1, max(0, value)) * 100).rounded()))
+                    self?.progress = min(1, max(0, value))
                 }
                 self.file = file
-                isPreparing = false
+                endRender(succeeded: true)
                 finish(file)
             } catch {
-                isPreparing = false
-                withAnimation(Theme.spring) { status = L10n.tr("video.error.export") }
+                endRender(succeeded: false)
+            }
+        }
+    }
+
+    private func beginRender() {
+        withAnimation(Theme.spring) {
+            isPreparing = true
+            progress = 0
+        }
+    }
+
+    private func endRender(succeeded: Bool) {
+        withAnimation(Theme.spring) {
+            isPreparing = false
+            progress = nil
+        }
+        if !succeeded {
+            flash(L10n.tr("video.error.export"))
+        }
+        if closesAfterRender {
+            closesAfterRender = false
+            onClose?()
+            return
+        }
+        onRenderEnd?()
+    }
+
+    func dragEnded() {
+        guard isVideo, file == nil else {
+            onClose?()
+            return
+        }
+        closesAfterRender = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.closesAfterRender, !self.isPreparing else { return }
+                self.closesAfterRender = false
+                self.onClose?()
             }
         }
     }
@@ -156,12 +228,29 @@ final class QuickPreviewModel: ObservableObject {
     func dragWriter() -> NSPasteboardWriting? {
         if let file { return file as NSURL }
         guard !isVideo else {
-            return capture.map { RecordingPromiseProvider(capture: $0, name: name) }
+            guard let capture, !isPreparing else { return nil }
+            return RecordingPromiseProvider(
+                capture: capture,
+                name: name,
+                onProgress: { [weak self] value in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        if !self.isPreparing {
+                            self.beginRender()
+                        }
+                        self.progress = min(1, max(0, value))
+                    }
+                },
+                onFinish: { [weak self] succeeded in
+                    Task { @MainActor in self?.endRender(succeeded: succeeded) }
+                }
+            )
         }
         return Exporter.temporaryFile(framed, name: name).map { $0 as NSURL }
     }
 
     var thumbnailSize: CGSize {
+        guard let thumbnail else { return CGSize(width: 212, height: 132) }
         let size = CGSize(width: thumbnail.width, height: thumbnail.height)
         let fit = min(212 / size.width, 140 / size.height)
         return CGSize(width: max(60, size.width * fit), height: max(40, size.height * fit))
@@ -172,12 +261,20 @@ final class QuickPreviewModel: ObservableObject {
             renderVideo { [weak self] file in
                 guard let self else { return }
                 let saved = Exporter.copyToDesktop(file, name: name) != nil
-                withAnimation(Theme.spring) { self.status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
+                self.flash(saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed"))
             }
             return
         }
         let saved = Exporter.saveToDesktop(framed, name: name) != nil
         withAnimation(Theme.spring) { status = saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed") }
+    }
+
+    func copyVideo() {
+        renderVideo { [weak self] file in
+            guard let self else { return }
+            let copied = Exporter.copyFiles([file])
+            self.flash(copied ? L10n.tr("common.copied") : L10n.tr("menu.preview.copy_failed"))
+        }
     }
 
     func copyLink() {
@@ -204,32 +301,55 @@ struct QuickPreviewView: View {
         model.capture.flatMap { cloud.progress[$0.path] }
     }
 
+    private var isWorking: Bool {
+        model.isPending || model.isPreparing
+    }
+
+    private var showsActions: Bool {
+        !model.isVideo || (!isWorking && model.status.isEmpty)
+    }
+
+    private var showsStatus: Bool {
+        !model.isVideo || (!isWorking && !model.status.isEmpty)
+    }
+
     var body: some View {
         VStack(spacing: 8) {
-            QuickPreviewThumbnailRepresentable(model: model)
+            QuickPreviewThumbnailRepresentable(model: model, image: model.thumbnail)
+                .overlay { placeholder }
+                .overlay { progressBar }
                 .frame(width: model.thumbnailSize.width, height: model.thumbnailSize.height)
                 .frame(width: 212)
                 .help(model.isVideo ? L10n.tr("preview.edit_video") : L10n.tr("preview.edit"))
             HStack(spacing: 2) {
-                Image(systemName: uploading != nil ? "icloud.and.arrow.up" : model.isPreparing ? "hourglass" : "checkmark.circle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.silverGradient)
-                Text(uploading.map { "\($0)%" } ?? model.status)
-                    .font(.system(size: 12, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Theme.primaryText)
-                    .lineLimit(1)
-                    .padding(.leading, 4)
-                    .help(uploading.map { L10n.tr("cloud.uploading", $0) } ?? model.status)
-                Spacer(minLength: 4)
-                if Cloud.isAvailable, model.capture != nil {
-                    action("link", L10n.tr("cloud.action.copy_link")) { model.copyLink() }
-                        .disabled(uploading != nil)
+                if showsStatus {
+                    Image(systemName: uploading != nil ? "icloud.and.arrow.up" : "checkmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.silverGradient)
+                    Text(uploading.map { "\($0)%" } ?? model.status)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Theme.primaryText)
+                        .lineLimit(1)
+                        .padding(.leading, 4)
+                        .help(uploading.map { L10n.tr("cloud.uploading", $0) } ?? model.status)
+                        .transition(.opacity)
                 }
-                action("square.and.arrow.down", L10n.tr("preview.save")) { model.save() }
-                if model.isVideo {
-                    action("wand.and.stars", L10n.tr("preview.edit_video")) { model.onEdit?() }
-                } else {
-                    action("pencil.and.outline", L10n.tr("preview.edit")) { model.onEdit?() }
+                Spacer(minLength: 4)
+                if showsActions {
+                    Group {
+                        if Cloud.isAvailable, model.capture != nil {
+                            action("link", L10n.tr("cloud.action.copy_link")) { model.copyLink() }
+                                .disabled(uploading != nil)
+                        }
+                        action("square.and.arrow.down", L10n.tr("preview.save")) { model.save() }
+                        if model.isVideo {
+                            action("doc.on.doc", L10n.tr("common.copy")) { model.copyVideo() }
+                            action("wand.and.stars", L10n.tr("preview.edit_video")) { model.onEdit?() }
+                        } else {
+                            action("pencil.and.outline", L10n.tr("preview.edit")) { model.onEdit?() }
+                        }
+                    }
+                    .transition(.opacity)
                 }
                 action("xmark", L10n.tr("common.close")) { model.onClose?() }
             }
@@ -241,11 +361,60 @@ struct QuickPreviewView: View {
                 .fill(Theme.panel)
                 .shadow(color: Theme.shadow, radius: 8, y: 4)
         )
-        .offset(x: model.isShown ? 0 : 36)
-        .scaleEffect(model.isShown ? 1 : 0.94, anchor: .bottomTrailing)
+        .offset(x: model.isShown ? 0 : model.isVideo ? -36 : 36)
+        .scaleEffect(model.isShown ? 1 : 0.94, anchor: model.isVideo ? .bottomLeading : .bottomTrailing)
         .opacity(model.isShown ? 1 : 0)
         .padding(16)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .bottomTrailing)
+        .frame(width: Self.size.width, height: Self.size.height, alignment: model.isVideo ? .bottomLeading : .bottomTrailing)
+    }
+
+    @ViewBuilder
+    private var placeholder: some View {
+        if model.thumbnail == nil {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Theme.fill)
+                .overlay {
+                    if !isWorking {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Theme.silverGradient)
+                    }
+                }
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var progressBar: some View {
+        if isWorking {
+            let width = min(150, model.thumbnailSize.width - 48)
+            ZStack {
+                if model.thumbnail != nil {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.scrim)
+                }
+                TimelineView(.animation(paused: model.progress != nil)) { context in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.24))
+                        if let progress = model.progress {
+                            Capsule()
+                                .fill(Color.white)
+                                .frame(width: max(8, width * progress))
+                                .animation(.linear(duration: 0.25), value: progress)
+                        } else {
+                            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
+                            Capsule()
+                                .fill(Color.white)
+                                .frame(width: width * 0.35)
+                                .offset(x: (width * 1.35) * phase - width * 0.35)
+                        }
+                    }
+                    .frame(width: width, height: 6)
+                    .clipShape(Capsule())
+                }
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
     }
 
     private func action(_ symbol: String, _ title: String, run: @escaping () -> Void) -> some View {
@@ -267,12 +436,14 @@ final class QuickPreview {
     private var timer: DispatchWorkItem?
     private var deadline = Date()
     private var remaining: TimeInterval = 6
+    private var isHovered = false
+    private var pendingRecording: QuickPreviewModel?
 
     func show(_ model: QuickPreviewModel, on visible: NSRect) {
         dismiss(animated: false)
         let size = QuickPreviewView.size
         let panel = QuickPreviewPanel(
-            contentRect: NSRect(x: visible.maxX - size.width, y: visible.minY, width: size.width, height: size.height),
+            contentRect: NSRect(x: model.isVideo ? visible.minX : visible.maxX - size.width, y: visible.minY, width: size.width, height: size.height),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -291,17 +462,21 @@ final class QuickPreview {
         self.panel = panel
         self.model = model
         model.onClose = { [weak self] in self?.dismiss(animated: true) }
+        model.onRenderEnd = { [weak self, weak model] in
+            guard let self, let model, self.model === model else { return }
+            self.restartTimer()
+        }
         panel.orderFrontRegardless()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { model.isShown = true }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.dismiss(animated: true) }
+            MainActor.assumeIsolated { self?.dismissUnlessPending() }
         }) {
             monitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self, weak panel] event in
             if event.window !== panel {
-                MainActor.assumeIsolated { self?.dismiss(animated: true) }
+                MainActor.assumeIsolated { self?.dismissUnlessPending() }
             }
             return event
         }) {
@@ -311,11 +486,73 @@ final class QuickPreview {
         schedule()
     }
 
+    func showPendingRecording(on visible: NSRect) {
+        let model = QuickPreviewModel.pendingRecording()
+        show(model, on: visible)
+        pendingRecording = model
+    }
+
+    func showRecording(_ url: URL, defaultFrame: FrameSettings, on visible: NSRect) {
+        let disk = LibraryDisk.standard
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var thumbnail: CGImage?
+            for attempt in 0..<4 where thumbnail == nil {
+                if attempt > 0 {
+                    Thread.sleep(forTimeInterval: 0.75)
+                }
+                thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: defaultFrame)
+            }
+            DispatchQueue.main.async { [thumbnail] in
+                MainActor.assumeIsolated { self?.completeRecording(url, thumbnail: thumbnail, on: visible) }
+            }
+        }
+    }
+
+    func cancelPendingRecording() {
+        guard let pending = pendingRecording else { return }
+        pendingRecording = nil
+        if model === pending {
+            dismiss(animated: true)
+        }
+    }
+
+    private func completeRecording(_ url: URL, thumbnail: CGImage?, on visible: NSRect) {
+        let pending = pendingRecording
+        pendingRecording = nil
+        let model: QuickPreviewModel
+        if let pending {
+            guard self.model === pending else { return }
+            model = pending
+        } else {
+            model = QuickPreviewModel(thumbnail: nil, framed: Data(), name: "", isVideo: true)
+            show(model, on: visible)
+        }
+        model.complete(capture: url, thumbnail: thumbnail)
+        model.onEdit = { [weak self] in
+            self?.dismiss(animated: true)
+            RecordingEditorWindow.show(capture: url)
+        }
+        model.prepareVideo()
+        restartTimer()
+    }
+
+    private func restartTimer() {
+        remaining = 6
+        if !isHovered {
+            schedule()
+        }
+    }
+
+    private func dismissUnlessPending() {
+        guard model?.isPending != true else { return }
+        dismiss(animated: true)
+    }
+
     private func schedule() {
         timer?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                if self?.model?.isPreparing == true {
+                if self?.model?.isPreparing == true || self?.model?.isPending == true {
                     self?.schedule()
                 } else {
                     self?.dismiss(animated: true)
@@ -329,6 +566,7 @@ final class QuickPreview {
 
     private func setHovered(_ hovered: Bool) {
         guard panel != nil else { return }
+        isHovered = hovered
         if hovered {
             timer?.cancel()
             remaining = max(1.5, deadline.timeIntervalSinceNow)
@@ -346,6 +584,7 @@ final class QuickPreview {
         let model = model
         self.panel = nil
         self.model = nil
+        isHovered = false
         guard animated else {
             panel.orderOut(nil)
             panel.contentView = nil
