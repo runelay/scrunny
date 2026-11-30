@@ -390,9 +390,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let controller = RecordingController.shared
         HotKeyCenter.recording.action = { [weak self] in self?.toggleRecording() }
         HotKeyCenter.recording.register()
-        controller.onPhaseChange = { [weak self] _ in self?.refreshStatusItem() }
-        controller.onStored = { [weak self] url in self?.previewRecording(url) }
+        controller.onPhaseChange = { [weak self] phase in
+            self?.refreshStatusItem()
+            if phase == .stopping {
+                self?.quickPreview.showPendingRecording(on: NSWindow.visibleFrameUnderMouse)
+            }
+        }
+        controller.onStored = { [weak self] url in
+            guard let self else { return }
+            quickPreview.showRecording(url, defaultFrame: library.defaultFrame, on: NSWindow.visibleFrameUnderMouse)
+        }
         controller.onFailure = { [weak self] message in
+            self?.quickPreview.cancelPendingRecording()
             NSSound.beep()
             self?.library.showToast(message)
         }
@@ -443,24 +452,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         RunLoop.main.add(timer, forMode: .common)
         recordingTimer = timer
-    }
-
-    private func previewRecording(_ url: URL) {
-        let visible = NSWindow.visibleFrameUnderMouse
-        let disk = LibraryDisk.standard
-        let frame = library.defaultFrame
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
-            DispatchQueue.main.async {
-                guard let self, let thumbnail else { return }
-                let model = QuickPreviewModel(thumbnail: thumbnail, framed: Data(), name: url.deletingPathExtension().lastPathComponent, capture: url, isVideo: true)
-                model.onEdit = { [weak self] in
-                    self?.quickPreview.dismiss(animated: true)
-                    RecordingEditorWindow.show(capture: url)
-                }
-                self.quickPreview.show(model, on: visible)
-            }
-        }
     }
 
     private func setHidden(_ hidden: Bool, windows: [NSWindow]) {

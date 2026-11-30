@@ -177,7 +177,7 @@ final class RecordingController {
             finishSession()
             return nil
         }
-        let duration = await VideoFiles.duration(screen)
+        let duration = await VideoFiles.readableDuration(screen, timeout: 10)
         if let log = events {
             let file = log.file(
                 target: pick.mode.rawValue,

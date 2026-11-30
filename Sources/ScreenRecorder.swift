@@ -210,9 +210,10 @@ final class ScreenRecorder {
     func stop() async throws -> URL {
         guard isRecording, let stream, let fileURL, !isStopping else { throw RecordingError.notRecording }
         isStopping = true
+        let length = elapsed
         if !finished {
             try? await stream.stopCapture()
-            await waitForFinish(timeout: 6)
+            await waitForFinish(timeout: 15 + length)
         }
         let error = finishError
         let timing = sink?.timing
