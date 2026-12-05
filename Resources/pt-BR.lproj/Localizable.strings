@@ -416,6 +416,8 @@
 "menu.record" = "Gravar tela";
 "menu.record_with_shortcut" = "Gravar tela (%@)";
 "menu.stop_recording" = "Parar gravação";
+"recording.hud.pause" = "Pausar";
+"recording.hud.resume" = "Continuar";
 "settings.capture.record_shortcut" = "Atalho de gravação";
 "settings.capture.record_shortcut.help" = "Inicia e para uma gravação de tela.";
 "library.recording_name" = "Gravação %@";
@@ -436,6 +438,7 @@
 "recording.bar.microphone_blocked" = "Microfone bloqueado";
 "recording.hint.camera_missing" = "Nenhuma câmera encontrada. Conecte uma e tente de novo.";
 "recording.bar.record" = "Gravar";
+"recording.bar.record.pick" = "Escolha uma janela ou área primeiro";
 "recording.hint.microphone_denied" = "Libere o microfone para o Scrunny em Ajustes do Sistema > Privacidade e Segurança.";
 "recording.hint.camera_denied" = "Libere a câmera para o Scrunny em Ajustes do Sistema > Privacidade e Segurança.";
 "recording.hint.keystrokes" = "Registrar teclas precisa de Acessibilidade. Libere o Scrunny em Ajustes do Sistema e ative de novo.";
@@ -501,6 +504,10 @@
 "video.trash.help" = "Apagar gravação";
 "video.trash.title" = "Apagar esta gravação?";
 "video.trash.detail" = "“%@” vai para o Lixo do macOS. Dá para recuperar de lá.";
+"video.close.title" = "O que fazer com esta gravação?";
+"video.close.detail" = "Suas edições já ficam salvas na biblioteca.";
+"video.close.save" = "Salvar vídeo";
+"video.close.close" = "Só fechar";
 "video.timeline.play" = "Reproduzir ou pausar (Espaço)";
 "video.timeline.split" = "Dividir (⌥-clique ou ⌘B)";
 "video.timeline.add_zoom" = "Adicionar zoom no cursor de reprodução";

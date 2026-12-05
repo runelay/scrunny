@@ -172,7 +172,7 @@ struct SettingsSidebarRow: View {
             .padding(.horizontal, 10)
             .frame(height: 30)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .fill(isSelected ? Theme.rowActive : (isHovered ? Theme.hover : Color.clear))
             )
         }
@@ -237,7 +237,7 @@ struct SettingsGroup<Content: View>: View {
             }
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.fill))
+                .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.fill))
             if let footer {
                 Text(footer)
                     .font(.system(size: 11))
@@ -389,12 +389,10 @@ struct CaptureSettings: View {
                 }
             }
             .animation(Theme.spring, value: model.shortcutMessage)
-            if #available(macOS 15, *) {
-                SettingsGroup(footer: model.recordingShortcutMessage) {
-                    RecordingShortcutRow(model: model)
-                }
-                .animation(Theme.spring, value: model.recordingShortcutMessage)
+            SettingsGroup(footer: model.recordingShortcutMessage) {
+                RecordingShortcutRow(model: model)
             }
+            .animation(Theme.spring, value: model.recordingShortcutMessage)
             SettingsGroup {
                 SettingsRow(L10n.tr("settings.capture.after")) {
                     SegmentedChoice(options: AfterCapture.allCases, selection: library.afterCapture, title: \.title) { library.afterCapture = $0 }

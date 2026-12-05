@@ -416,6 +416,8 @@
 "menu.record" = "Record screen";
 "menu.record_with_shortcut" = "Record screen (%@)";
 "menu.stop_recording" = "Stop recording";
+"recording.hud.pause" = "Pause";
+"recording.hud.resume" = "Resume";
 "settings.capture.record_shortcut" = "Recording shortcut";
 "settings.capture.record_shortcut.help" = "Starts and stops a screen recording.";
 "library.recording_name" = "Recording %@";
@@ -436,6 +438,7 @@
 "recording.bar.microphone_blocked" = "Microphone blocked";
 "recording.hint.camera_missing" = "No camera found. Connect one and try again.";
 "recording.bar.record" = "Record";
+"recording.bar.record.pick" = "Pick a window or area first";
 "recording.hint.microphone_denied" = "Allow the microphone for Scrunny in System Settings > Privacy & Security.";
 "recording.hint.camera_denied" = "Allow the camera for Scrunny in System Settings > Privacy & Security.";
 "recording.hint.keystrokes" = "Capturing keystrokes needs Accessibility. Allow Scrunny in System Settings, then turn it on.";
@@ -501,6 +504,10 @@
 "video.trash.help" = "Delete recording";
 "video.trash.title" = "Delete this recording?";
 "video.trash.detail" = "“%@” will be moved to the macOS Trash. You can recover it from there.";
+"video.close.title" = "What do you want to do with this recording?";
+"video.close.detail" = "Your edits are already saved in the library.";
+"video.close.save" = "Save video";
+"video.close.close" = "Just close";
 "video.timeline.play" = "Play or pause (Space)";
 "video.timeline.split" = "Split (⌥-click or ⌘B)";
 "video.timeline.add_zoom" = "Add zoom at playhead";

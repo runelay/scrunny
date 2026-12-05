@@ -3,7 +3,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-@available(macOS 15, *)
 @MainActor
 final class RecordingController {
     enum Phase {
@@ -44,10 +43,69 @@ final class RecordingController {
     private var webcam: WebcamBubble?
     private var border: RecordingBorder?
     private var events: RecordingEventLog?
+    private var hudPanel: OverlayPanel?
+    private var hudModel: RecordingHUDModel?
+    private var hudDrag: (mouse: NSPoint, origin: NSPoint)?
     private var bundle: URL?
 
     var isRecording: Bool { phase == .recording }
     var startedAt: Date? { ScreenRecorder.shared.startedAt }
+    var elapsed: TimeInterval { ScreenRecorder.shared.elapsed }
+    var isPaused: Bool { ScreenRecorder.shared.isPaused }
+
+    func togglePause() {
+        guard phase == .recording else { return }
+        let recorder = ScreenRecorder.shared
+        let now = HostClock.now
+        if recorder.isPaused {
+            recorder.resume(at: now)
+            events?.resume(at: now)
+        } else {
+            recorder.pause(at: now)
+            events?.pause(at: now)
+        }
+        webcam?.setRecordingPaused(recorder.isPaused)
+        hudModel?.isPaused = recorder.isPaused
+    }
+
+    private func showHUD() {
+        let model = RecordingHUDModel()
+        model.elapsed = { ScreenRecorder.shared.elapsed }
+        model.onPause = { [weak self] in self?.togglePause() }
+        model.onStop = { [weak self] in
+            Task { await self?.stop() }
+        }
+        model.onDragChanged = { [weak self] in self?.dragHUD() }
+        model.onDragEnded = { [weak self] in self?.hudDrag = nil }
+        let host = FirstMouseHostingView(rootView: RecordingHUD(model: model).localizedRoot())
+        let size = host.fittingSize
+        var origin = barOrigin(size: size)
+        if let barAnchor {
+            origin = NSPoint(x: (barAnchor.x - size.width / 2).rounded(), y: barAnchor.y.rounded())
+        }
+        let panel = OverlayPanel(
+            frame: NSRect(origin: origin, size: size),
+            level: NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1),
+            clickThrough: false
+        )
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.hasShadow = true
+        panel.contentView = host
+        hudModel = model
+        hudPanel = panel
+        events?.ignoredWindow = panel
+        panel.orderFrontRegardless()
+    }
+
+    private func dragHUD() {
+        guard let panel = hudPanel else { return }
+        let mouse = NSEvent.mouseLocation
+        guard let drag = hudDrag else {
+            hudDrag = (mouse, panel.frame.origin)
+            return
+        }
+        panel.setFrameOrigin(NSPoint(x: (drag.origin.x + mouse.x - drag.mouse.x).rounded(), y: (drag.origin.y + mouse.y - drag.mouse.y).rounded()))
+    }
 
     func toggle() {
         switch phase {
@@ -71,6 +129,7 @@ final class RecordingController {
         selection.onReturn = { [weak self] in self?.recordPressed() }
         barAnchor = nil
         showBar(mode: preferences.mode)
+        enter(preferences.mode)
         webcamObserver = preferences.$webcam
             .removeDuplicates()
             .sink { [weak self] isOn in
@@ -160,6 +219,7 @@ final class RecordingController {
     func stop() async -> URL? {
         guard phase == .recording, let bundle, let pick else { return nil }
         phase = .stopping
+        hudPanel?.orderOut(nil)
         let webcamStart = await webcam?.stopRecording()
         events?.stop()
         let recorder = ScreenRecorder.shared
@@ -243,6 +303,7 @@ final class RecordingController {
     private func showBar(mode: RecordingMode) {
         let model = barModel ?? RecordingBarModel(mode: mode)
         model.mode = mode
+        model.canRecord = mode == .display || pick != nil
         model.keystrokesAllowed = SystemChecks.hasAccessibility
         model.refreshPermissions()
         model.onRecord = { [weak self] in self?.recordPressed() }
@@ -512,6 +573,7 @@ final class RecordingController {
         events = log
         bundle = folder
         phase = .recording
+        showHUD()
     }
 
     private func fail(_ message: String) {
@@ -522,6 +584,10 @@ final class RecordingController {
     }
 
     private func closeOverlays() {
+        hudPanel?.orderOut(nil)
+        hudPanel = nil
+        hudModel = nil
+        hudDrag = nil
         webcam?.close()
         webcam = nil
         border?.close()

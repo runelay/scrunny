@@ -301,7 +301,7 @@ For Cursor, Codex and other clients that take a JSON config:
 | `organize_library` | File unfiled captures by app and site |
 | `copy_screenshot` | Put a capture on the clipboard |
 | `list_recording_targets` | Displays and windows you can record |
-| `start_recording` · `stop_recording` | Record a display, window or area (Pro, macOS 15), with optional `duration_seconds` to stop by itself, and save the video in the library |
+| `start_recording` · `stop_recording` | Record a display, window or area (Pro), with optional `duration_seconds` to stop by itself, and save the video in the library |
 | `recording_status` | Whether a recording is running and for how long |
 
 **Example prompts.**

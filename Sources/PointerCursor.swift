@@ -59,3 +59,48 @@ struct ClickableButtonStyle: ButtonStyle {
             .clickableCursor()
     }
 }
+
+enum BackgroundCursor {
+    static let enable: Void = {
+        typealias Connection = @convention(c) () -> Int32
+        typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        guard
+            let handle = dlopen(nil, RTLD_NOW),
+            let connection = dlsym(handle, "_CGSDefaultConnection"),
+            let setProperty = dlsym(handle, "CGSSetConnectionProperty")
+        else { return }
+        let id = unsafeBitCast(connection, to: Connection.self)()
+        _ = unsafeBitCast(setProperty, to: SetProperty.self)(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }()
+}
+
+final class AlwaysPointerView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        NSCursor.arrow.set()
+    }
+}
+
+struct AlwaysPointer: NSViewRepresentable {
+    func makeNSView(context: Context) -> AlwaysPointerView {
+        _ = BackgroundCursor.enable
+        return AlwaysPointerView()
+    }
+
+    func updateNSView(_ nsView: AlwaysPointerView, context: Context) {}
+}
