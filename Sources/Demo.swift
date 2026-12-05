@@ -33,6 +33,10 @@ enum Demo {
         case "organize": await organize(stage, temporary)
         case "cleanup": await cleanup(stage, temporary)
         case "post": await post(stage, temporary)
+        case "record": await record(stage, temporary)
+        case "autozoom": await autozoom(stage, temporary)
+        case "webcam": await webcam(stage, temporary)
+        case "export": await export(stage, temporary)
         case "hero":
             await hero(output, temporary)
             return
@@ -283,7 +287,7 @@ enum Demo {
         let host = NSHostingView(rootView: AnyView(
             content
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
+                .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
                 .padding(14)
                 .demoPace()
         ))

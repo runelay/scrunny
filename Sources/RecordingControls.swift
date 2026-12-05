@@ -50,6 +50,7 @@ final class RecordingBarModel: ObservableObject {
     @Published var keystrokesAllowed = SystemChecks.hasAccessibility
     @Published var cameraBlocked = false
     @Published var microphoneBlocked = false
+    @Published var canRecord = true
     let preferences = RecordingPreferences.shared
     var onRecord: (() -> Void)?
     var onCancel: (() -> Void)?
@@ -154,8 +155,8 @@ struct RecordingBar: View {
     static let modes: [RecordingMode] = [.display, .window, .area]
     static let height: CGFloat = 44
     static let inset: CGFloat = 6
-    static let controlRadius: CGFloat = 14
-    static let radius: CGFloat = controlRadius + inset
+    static let controlRadius: CGFloat = Radius.lg
+    static let radius: CGFloat = Radius.xl
     static let iconSize: CGFloat = 17
 
     var body: some View {
@@ -199,7 +200,7 @@ struct RecordingBar: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 24, height: 24)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
+                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Color.white.opacity(0.08)))
                     .frame(width: 32, height: Self.height)
             }
             .buttonStyle(BarButtonStyle(radius: Self.controlRadius, hoverFill: false))
@@ -248,12 +249,17 @@ struct RecordingBar: View {
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(Capsule().fill(Color(nsColor: .systemRed)))
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Color(nsColor: .systemRed)))
                 .frame(height: Self.height)
                 .padding(.trailing, 2)
             }
             .buttonStyle(BarButtonStyle(radius: Self.controlRadius, hoverFill: false))
+            .inspectFrame("recording.bar.record")
             .keyboardShortcut(.defaultAction)
+            .disabled(!model.canRecord)
+            .opacity(model.canRecord ? 1 : 0.35)
+            .help(model.canRecord ? "" : L10n.tr("recording.bar.record.pick"))
+            .animation(BarMotion.toggle, value: model.canRecord)
         }
     }
 
@@ -282,6 +288,7 @@ struct RecordingBar: View {
             )
         }
         .buttonStyle(BarButtonStyle(radius: Self.controlRadius, hoverFill: !selected))
+        .inspectFrame("recording.bar.\(mode.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -433,5 +440,72 @@ struct CountdownView: View {
         .background(Circle().fill(Color(nsColor: NSColor(white: 0.06, alpha: 0.78))))
         .animation(Theme.spring, value: model.value)
         .frame(width: 160, height: 160)
+    }
+}
+
+@MainActor
+final class RecordingHUDModel: ObservableObject {
+    @Published var isPaused = false
+    var elapsed: () -> TimeInterval = { 0 }
+    var onPause: (() -> Void)?
+    var onStop: (() -> Void)?
+    var onDragChanged: (() -> Void)?
+    var onDragEnded: (() -> Void)?
+}
+
+struct RecordingHUD: View {
+    @ObservedObject var model: RecordingHUDModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(model.isPaused ? Color.white.opacity(0.35) : Color(nsColor: .systemRed))
+                    .frame(width: 8, height: 8)
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    Text(Format.duration(model.elapsed()))
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(model.isPaused ? 0.6 : 1))
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, 10)
+            BarDivider()
+                .padding(.horizontal, 4)
+            Button {
+                model.onPause?()
+            } label: {
+                Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: RecordingBar.height)
+            }
+            .buttonStyle(BarButtonStyle(radius: RecordingBar.controlRadius))
+            .overlay(AlwaysPointer())
+            .help(L10n.tr(model.isPaused ? "recording.hud.resume" : "recording.hud.pause"))
+            .accessibilityLabel(L10n.tr(model.isPaused ? "recording.hud.resume" : "recording.hud.pause"))
+            Button {
+                model.onStop?()
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(nsColor: .systemRed))
+                    .frame(width: 40, height: RecordingBar.height)
+            }
+            .buttonStyle(BarButtonStyle(radius: RecordingBar.controlRadius))
+            .overlay(AlwaysPointer())
+            .help(L10n.tr("menu.stop_recording"))
+            .accessibilityLabel(L10n.tr("menu.stop_recording"))
+        }
+        .padding(RecordingBar.inset)
+        .background(BarSurface(radius: RecordingBar.radius))
+        .contentShape(RoundedRectangle(cornerRadius: RecordingBar.radius, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { _ in model.onDragChanged?() }
+                .onEnded { _ in model.onDragEnded?() }
+        )
+        .fixedSize()
+        .animation(BarMotion.toggle, value: model.isPaused)
     }
 }

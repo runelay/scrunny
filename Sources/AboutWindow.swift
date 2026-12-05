@@ -47,7 +47,7 @@ struct AboutView: View {
                             .disabled(updates.state.isBusy)
                     }
                     .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.control))
+                    .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
                 }
             }
             .padding(.top, 20)
@@ -85,7 +85,7 @@ struct AboutLink: View {
                 .foregroundStyle(Theme.primaryText)
                 .padding(.horizontal, 12)
                 .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
         }
         .buttonStyle(ClickableButtonStyle())
         .help(url.absoluteString)

@@ -66,6 +66,7 @@ final class SelectionView: NSView {
     let screen: NSScreen
     var picked: NSRect? { didSet { needsDisplay = true } }
     var hovered: NSRect? { didSet { if hovered != oldValue { needsDisplay = true } } }
+    var hoveredApp: (icon: NSImage?, name: String?)? { didSet { needsDisplay = true } }
     var showsHint = true { didSet { needsDisplay = true } }
     private var dragStart: NSPoint?
     private var dragRect: NSRect?
@@ -164,9 +165,42 @@ final class SelectionView: NSView {
             let border = NSBezierPath(rect: rect.insetBy(dx: 1, dy: 1))
             border.lineWidth = 2
             border.stroke()
+            drawApp(in: rect)
         }
-        if showsHint, hole == nil {
+        if showsHint, hole == nil, hovered == nil || hoveredApp == nil {
             drawLabel(selection?.mode == .window ? L10n.tr("recording.selection.hint.window") : L10n.tr("recording.selection.hint"), center: NSPoint(x: bounds.midX, y: bounds.midY))
+        }
+    }
+
+    private func drawApp(in rect: NSRect) {
+        guard let app = hoveredApp, rect.width >= 120, rect.height >= 96 else { return }
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(white: 0, alpha: 0.55)
+        shadow.shadowBlurRadius = 8
+        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        let showsText = rect.height >= 190
+        let name = showsText ? app.name : nil
+        let nameAttributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 22, weight: .semibold), .foregroundColor: NSColor.white, .shadow: shadow]
+        let sizeAttributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white.withAlphaComponent(0.9), .shadow: shadow]
+        let nameSize = name.map { ($0 as NSString).size(withAttributes: nameAttributes) } ?? .zero
+        let detail = showsText ? "\(Int(rect.width)) × \(Int(rect.height))" : nil
+        let detailSize = detail.map { ($0 as NSString).size(withAttributes: sizeAttributes) } ?? .zero
+        let side: CGFloat = app.icon == nil ? 0 : 72
+        let total = side + (name == nil ? 0 : nameSize.height + 10) + (detail == nil ? 0 : detailSize.height + 4)
+        var top = rect.midY + total / 2
+        if let icon = app.icon {
+            NSGraphicsContext.saveGraphicsState()
+            shadow.set()
+            icon.draw(in: NSRect(x: rect.midX - side / 2, y: top - side, width: side, height: side))
+            NSGraphicsContext.restoreGraphicsState()
+            top -= side + 10
+        }
+        if let name {
+            (name as NSString).draw(at: NSPoint(x: rect.midX - nameSize.width / 2, y: top - nameSize.height), withAttributes: nameAttributes)
+            top -= nameSize.height + 4
+        }
+        if let detail {
+            (detail as NSString).draw(at: NSPoint(x: rect.midX - detailSize.width / 2, y: top - detailSize.height), withAttributes: sizeAttributes)
         }
     }
 
@@ -195,7 +229,7 @@ final class SelectionView: NSView {
         let size = labelSize(text)
         let frame = NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
         NSColor(white: 0.08, alpha: 0.85).setFill()
-        NSBezierPath(roundedRect: frame, xRadius: 8, yRadius: 8).fill()
+        NSBezierPath(roundedRect: frame, xRadius: Radius.md, yRadius: Radius.md).fill()
         (text as NSString).draw(at: NSPoint(x: frame.minX + 10, y: frame.minY + 5), withAttributes: labelAttributes)
     }
 }
@@ -205,6 +239,7 @@ final class RecordingSelection {
     private var panels: [SelectionPanel] = []
     private var views: [SelectionView] = []
     private var windows: [WindowCandidate] = []
+    private var icons: [String: NSImage] = [:]
     var onPick: ((RecordingPick) -> Void)?
     var onDragStart: (() -> Void)?
     var onCancel: (() -> Void)?
@@ -284,8 +319,21 @@ final class RecordingSelection {
     }
 
     func hover(at point: NSPoint) {
-        let found = mode == .display ? nil : windows.first { $0.rect.contains(point) }?.rect
-        views.forEach { $0.hovered = found }
+        let found = mode == .display ? nil : windows.first { $0.rect.contains(point) }
+        let app = found.map { (icon: icon(for: $0.source.windowBundleID), name: $0.source.windowAppName) }
+        views.forEach {
+            $0.hoveredApp = app
+            $0.hovered = found?.rect
+        }
+    }
+
+    private func icon(for bundleID: String?) -> NSImage? {
+        guard let bundleID else { return nil }
+        if let cached = icons[bundleID] { return cached }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        icons[bundleID] = image
+        return image
     }
 
     func beginDrag() {

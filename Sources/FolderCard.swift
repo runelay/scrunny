@@ -106,9 +106,9 @@ struct PaperThumbnail: View {
             }
         }
         .frame(width: 78, height: 62)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
         .padding(1.5)
-        .background(RoundedRectangle(cornerRadius: 8.5, style: .continuous).fill(Color.white.opacity(0.92)))
+        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Color.white.opacity(0.92)))
         .task(id: item.thumbnailKey) {
             if let cached = ThumbnailLoader.shared.cached(item) {
                 image = cached
@@ -210,7 +210,7 @@ struct FolderArt: View {
                     .foregroundStyle(Color.white.opacity(0.95))
                     .padding(.horizontal, 8)
                     .frame(height: 20)
-                    .background(Capsule().fill(Color.white.opacity(0.2)))
+                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Color.white.opacity(0.2)))
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 9)
@@ -263,7 +263,7 @@ struct FolderCard: View {
             }
             .padding(.horizontal, 14)
             .frame(width: Self.width, height: Self.height)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isLit ? Theme.hover : Color.clear))
+            .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(isLit ? Theme.hover : Color.clear))
         }
         .buttonStyle(ClickableButtonStyle())
         .onHover { hovering in

@@ -66,6 +66,7 @@ final class RecordingEditorModel: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var exportPhase: ExportPhase = .idle
     @Published var showsExport = false
+    @Published var showsCloseDialog = false
     @Published var splitMode = false
     @Published private(set) var exportAction: ExportAction = .copy
     @Published private(set) var isUploading = false

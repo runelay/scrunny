@@ -690,8 +690,6 @@ enum AgentTools {
         }
     }
 
-    private static let recordingUnavailable = AgentError("Screen recording requires macOS 15 or later")
-
     private static func blocking<Value>(_ work: @escaping @Sendable () async -> Value) -> Value {
         let box = Box<Value>()
         let done = DispatchSemaphore(value: 0)
@@ -711,7 +709,6 @@ enum AgentTools {
     }
 
     private static func listRecordingTargets() throws -> [String: Any] {
-        guard #available(macOS 15, *) else { throw recordingUnavailable }
         let windows = blocking { await RecordingSelection.candidates() }
         let displays: [[String: Any]] = onMain {
             NSScreen.screens.compactMap { screen in
@@ -724,7 +721,6 @@ enum AgentTools {
         ])
     }
 
-    @available(macOS 15, *)
     @MainActor
     private static func recordingPick(_ args: Arguments) async throws -> RecordingPick {
         guard let primary = NSScreen.screens.first else { throw AgentError("No display found") }
@@ -754,7 +750,6 @@ enum AgentTools {
     }
 
     private static func startRecording(_ args: Arguments) throws -> [String: Any] {
-        guard #available(macOS 15, *) else { throw recordingUnavailable }
         try requireRecordingAccess()
         let seconds = args.int("duration_seconds")
         if let seconds, seconds < 1 { throw AgentError("duration_seconds must be at least 1") }
@@ -783,7 +778,6 @@ enum AgentTools {
         return try result(outcome.get())
     }
 
-    @available(macOS 15, *)
     @MainActor
     private static func finishRecording() async -> Result<[String: Any], AgentError> {
         guard let stored = await RecordingController.shared.stop() else { return .failure(AgentError("No recording in progress, or it could not be saved")) }
@@ -797,13 +791,11 @@ enum AgentTools {
     }
 
     private static func stopRecording() throws -> [String: Any] {
-        guard #available(macOS 15, *) else { throw recordingUnavailable }
         let outcome = blocking { @MainActor in await finishRecording() }
         return try result(outcome.get())
     }
 
     private static func recordingStatus() throws -> [String: Any] {
-        guard #available(macOS 15, *) else { throw recordingUnavailable }
         let state = onMain { (RecordingController.shared.isRecording, RecordingController.shared.startedAt) }
         return result(["recording": state.0, "elapsed": state.0 ? state.1.map { Date().timeIntervalSince($0) } ?? 0 : 0])
     }

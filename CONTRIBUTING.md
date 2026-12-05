@@ -14,13 +14,17 @@ You need Xcode or the Command Line Tools with the macOS 15 SDK or newer. `SKIP_I
 
 There is no Xcode project and no package manager. `build.sh` compiles `Sources/*.swift` with `swiftc` for arm64 and x86_64.
 
+## Checks
+
+`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. CI runs it on every pull request and on pushes to `main`.
+
 ## Demos
 
 The animations in `.github/assets/features/` and `.github/assets/library.png` come from `scripts/render-demos.sh`. It builds a separate binary with `-D DEMO`, renders the real views offscreen with sample data in a temporary library and encodes them with `img2webp`. `build.sh` and `make-dmg.sh` leave the demo code out.
 
 ## Before opening a PR
 
-There are no automated tests and no CI yet. Build, run the flow you touched and say in the PR what you checked and on which macOS version and chip.
+Run `./scripts/check.sh`. It covers the pure recording logic only, so also build, run the flow you touched and say in the PR what you checked and on which macOS version and chip.
 
 Reports from macOS 13, macOS 14 and Intel Macs are welcome. None of them has been tested.
 

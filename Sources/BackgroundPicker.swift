@@ -79,7 +79,7 @@ struct BackgroundPicker: View {
                         .foregroundStyle(Theme.secondaryText)
                         .rotationEffect(.degrees(showsCreator ? 45 : 0))
                         .frame(width: 34, height: 34)
-                        .background(RoundedRectangle(cornerRadius: 34 * 0.3, style: .continuous).fill(Theme.control))
+                        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
                         .padding(3)
                 }
                 .buttonStyle(ClickableButtonStyle())
@@ -131,11 +131,11 @@ struct BackgroundCreator: View {
                     .foregroundStyle(mode == item ? Theme.primaryText : Theme.secondaryText)
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(mode == item ? Theme.controlActive : .clear))
+                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(mode == item ? Theme.controlActive : .clear))
                 }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
 
             HStack(spacing: 10) {
                 switch mode {

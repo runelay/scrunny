@@ -22,7 +22,7 @@ struct ChipButtonStyle: ButtonStyle {
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .fill(isActive ? Theme.controlActive : (configuration.isPressed ? Theme.controlActive : Theme.control))
             )
             .contentShape(Rectangle())
@@ -45,7 +45,7 @@ struct BarIconButton: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(isActive ? Theme.primaryText : Theme.secondaryText)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isActive ? Theme.controlActive : Theme.control))
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(isActive ? Theme.controlActive : Theme.control))
                 .contentShape(Rectangle())
         }
         .buttonStyle(ClickableButtonStyle())
@@ -100,7 +100,7 @@ struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                     .fill(configuration.isPressed ? Theme.controlActive : Theme.control.opacity(0.5))
             )
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
@@ -124,7 +124,7 @@ struct StickerThumb: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control)
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control)
             if let image = StickerImages.image(file, maxPixel: 128) {
                 Image(decorative: image, scale: 1).resizable().scaledToFit().padding(4)
             }
@@ -158,7 +158,7 @@ struct StickerShelf: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .padding(.horizontal, 12)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.control))
+                .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
                 .transition(.opacity)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 44), spacing: 6)], alignment: .leading, spacing: 6) {
@@ -216,7 +216,7 @@ struct StickerShelf: View {
         .padding(.horizontal, 6)
         .frame(height: 32)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                 .fill(model.selectedStickerID == sticker.id ? Theme.controlActive : Theme.control.opacity(0.5))
         )
         .contentShape(Rectangle())
@@ -257,7 +257,7 @@ struct StickerBar: View {
             button("trash", L10n.tr("editor.sticker.delete")) { model.deleteSelected() }
         }
         .padding(3)
-        .background(Capsule().fill(Theme.floating).shadow(color: Theme.shadow, radius: 6, y: 3))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.floating).shadow(color: Theme.shadow, radius: 6, y: 3))
     }
 
     private var divider: some View {
@@ -303,7 +303,7 @@ struct SplitPanel: View {
                         .foregroundStyle(Theme.secondaryText)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+                        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
                     SlicesDragSourceRepresentable(model: model)
                 }
                 .fixedSize()

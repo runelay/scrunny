@@ -47,7 +47,7 @@ struct CloudSettings: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .frame(minHeight: 44)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.badgeFill))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.badgeFill))
     }
 
     private var disconnected: some View {
@@ -162,7 +162,7 @@ struct CloudStatusBadge: View {
             .foregroundStyle(plan.isActive ? Theme.badgeText : Theme.secondaryText)
             .padding(.horizontal, 9)
             .frame(height: 20)
-            .background(Capsule().fill(plan.isActive ? Theme.badgeFill : Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(plan.isActive ? Theme.badgeFill : Theme.control))
     }
 }
 
@@ -252,7 +252,7 @@ struct CloudLinkSettingsView: View {
             .padding(.leading, 10)
             .padding(.trailing, 2)
             .frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
             VStack(alignment: .leading, spacing: 6) {
                 ComposeTitle(text: L10n.tr("cloud.link.password"))
                 HStack(spacing: 8) {
@@ -261,7 +261,7 @@ struct CloudLinkSettingsView: View {
                         .font(.system(size: 12))
                         .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
+                        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
                         .onSubmit(savePassword)
                     Button(L10n.tr("cloud.link.password.set"), action: savePassword)
                         .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
@@ -371,7 +371,7 @@ final class CloudBadgeView: NSView {
         wantsLayer = true
         if overlay {
             layer?.backgroundColor = NSColor(white: 0, alpha: 0.62).cgColor
-            layer?.cornerRadius = 5
+            layer?.cornerRadius = Radius.xs
             layer?.cornerCurve = .continuous
         }
         icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)

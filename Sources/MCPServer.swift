@@ -303,14 +303,14 @@ enum MCPServer {
         [
             "name": "list_recording_targets",
             "title": "List recording targets",
-            "description": "List what start_recording can record: displays {id, name, width, height, main} and on-screen windows {id, app, title, width, height}. Requires macOS 15.",
+            "description": "List what start_recording can record: displays {id, name, width, height, main} and on-screen windows {id, app, title, width, height}.",
             "inputSchema": schema([:]),
             "annotations": readOnly
         ],
         [
             "name": "start_recording",
             "title": "Start recording",
-            "description": "Record the screen into the Scrunny library as a video (Scrunny Pro, macOS 15). Pick one target: display, window or area; with none, the main display. Without duration_seconds it returns {status: \"started\"} and keeps recording until stop_recording. With duration_seconds it waits, stops by itself and returns {id, path, duration, folder} like stop_recording.",
+            "description": "Record the screen into the Scrunny library as a video (Scrunny Pro). Pick one target: display, window or area; with none, the main display. Without duration_seconds it returns {status: \"started\"} and keeps recording until stop_recording. With duration_seconds it waits, stops by itself and returns {id, path, duration, folder} like stop_recording.",
             "inputSchema": schema([
                 "display": ["type": "integer", "description": "Display id from list_recording_targets."],
                 "window": ["type": "integer", "description": "Window id from list_recording_targets."],

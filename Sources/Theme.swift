@@ -23,6 +23,14 @@ extension NSColor {
     }
 }
 
+enum Radius {
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 6
+    static let md: CGFloat = 8
+    static let lg: CGFloat = 12
+    static let xl: CGFloat = 16
+}
+
 enum Theme {
     static let nsWindow = NSColor.adaptive(light: 0xF5F5F7, dark: 0x0C0D0F)
     static let nsSilver = NSColor.adaptive(light: 0x5A606B, dark: 0x9AA1AE)
@@ -77,7 +85,7 @@ struct ToolButtonStyle: ButtonStyle {
             .foregroundStyle(isActive ? Theme.primaryText : Theme.secondaryText)
             .frame(width: 32, height: 30)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .fill(isActive ? Theme.controlActive : (configuration.isPressed ? Theme.control : Color.clear))
             )
             .contentShape(Rectangle())
@@ -101,7 +109,7 @@ struct PillButtonStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(height: height)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .fill(prominent ? AnyShapeStyle(Theme.silverGradient) : AnyShapeStyle(Theme.control))
             )
             .contentShape(Rectangle())
@@ -131,7 +139,7 @@ struct IconPillButtonStyle: ButtonStyle {
                 .foregroundStyle(isHovered ? Theme.primaryText : Theme.secondaryText)
                 .frame(width: size + 4, height: size)
                 .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                         .fill(isHovered ? Theme.controlActive : Theme.control)
                 )
                 .contentShape(Rectangle())

@@ -159,13 +159,13 @@ struct RecordingExportPopover: View {
         let size = model.exportSize(model.project.export)
         return VStack(alignment: .leading, spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                     .fill(Theme.canvas)
                 if let preview {
                     Image(decorative: preview, scale: 1)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
                         .padding(8)
                         .transition(.opacity)
                 } else {
@@ -192,10 +192,12 @@ struct RecordingExportPopover: View {
         VStack(alignment: .leading, spacing: 12) {
             row(L10n.tr("video.export.format")) {
                 SegmentedPicker(values: ExportFormat.allCases, selected: settings.wrappedValue.format, title: \.title) { settings.wrappedValue.format = $0 }
+                    .inspectFrame("recording.export.format")
             }
             if settings.wrappedValue.format == .mp4 {
                 row(L10n.tr("video.export.resolution")) {
                     SegmentedPicker(values: ExportResolution.allCases, selected: settings.wrappedValue.resolution, title: \.title) { settings.wrappedValue.resolution = $0 }
+                        .inspectFrame("recording.export.resolution")
                 }
                 row(L10n.tr("video.export.fps")) {
                     SegmentedPicker(values: ExportSettings.videoRates, selected: settings.wrappedValue.fps, title: { "\($0) fps" }) { settings.wrappedValue.fps = $0 }
@@ -235,6 +237,7 @@ struct RecordingExportPopover: View {
                 }
                 .buttonStyle(PillButtonStyle(prominent: true, height: 32))
                 .keyboardShortcut(.defaultAction)
+                .inspectFrame("recording.export.save")
             }
             .disabled(!model.canExport)
             .padding(.top, 4)

@@ -224,7 +224,7 @@ struct SetupPreview: View {
             Image(decorative: image, scale: 2)
                 .resizable()
                 .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
         }
     }
 
@@ -254,7 +254,7 @@ struct SetupHelperView: View {
         }
         .padding(12)
         .frame(width: 230, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel))
     }
 }
 

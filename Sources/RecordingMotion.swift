@@ -57,6 +57,45 @@ struct TimeRange: Codable, Equatable {
     }
 }
 
+struct PauseMap: Equatable {
+    private struct Gap: Equatable {
+        var start: Double
+        var end: Double?
+    }
+
+    private var gaps: [Gap] = []
+
+    var isPaused: Bool { gaps.last.map { $0.end == nil } ?? false }
+
+    mutating func pause(at time: Double) {
+        guard !isPaused else { return }
+        gaps.append(Gap(start: max(time, gaps.last?.end ?? time), end: nil))
+    }
+
+    mutating func resume(at time: Double) {
+        guard isPaused, let last = gaps.indices.last else { return }
+        gaps[last].end = max(time, gaps[last].start)
+    }
+
+    func adjusted(_ time: Double) -> Double? {
+        let mapped = clamped(time)
+        return mapped.inside ? nil : mapped.time
+    }
+
+    func end(at time: Double) -> Double {
+        clamped(time).time
+    }
+
+    private func clamped(_ time: Double) -> (time: Double, inside: Bool) {
+        var skipped = 0.0
+        for gap in gaps where time >= gap.start {
+            guard let end = gap.end, time >= end else { return (gap.start - skipped, true) }
+            skipped += end - gap.start
+        }
+        return (time - skipped, false)
+    }
+}
+
 struct ZoomSegment: Codable, Equatable, Identifiable {
     static let scaleRange: ClosedRange<Double> = 1.25...4
     static let defaultScale = 2.0
@@ -187,6 +226,7 @@ struct MotionPoint: Equatable {
     var t: Double
     var x: Double
     var y: Double
+    var onTarget = false
 }
 
 struct MotionMove: Equatable {
@@ -598,6 +638,8 @@ enum ZoomPlanner {
     static let minimumGap = 0.8
     static let minimumLength = 1.0
     static let panLead = 1.0
+    static let minimumDwell = 1.8
+    static let untargetedDwell = 3.0
 
     private struct Cluster {
         var first: Double
@@ -606,8 +648,11 @@ enum ZoomPlanner {
         var maxX: Double
         var minY: Double
         var maxY: Double
+        var left: Double?
+        var onTarget: Bool
 
         init(_ point: MotionPoint) {
+            onTarget = point.onTarget
             first = point.t
             last = point.t
             minX = point.x
@@ -621,6 +666,7 @@ enum ZoomPlanner {
         }
 
         mutating func absorb(_ other: Cluster) {
+            onTarget = onTarget || other.onTarget
             first = min(first, other.first)
             last = max(last, other.last)
             minX = min(minX, other.minX)
@@ -630,29 +676,45 @@ enum ZoomPlanner {
         }
     }
 
-    static func segments(clicks: [MotionPoint], activity: [MotionPoint] = [], duration: Double, scale: Double = ZoomSegment.defaultScale) -> [ZoomSegment] {
+    static func segments(clicks: [MotionPoint], activity: [MotionPoint] = [], scrolls: [MotionPoint] = [], duration: Double, scale: Double = ZoomSegment.defaultScale) -> [ZoomSegment] {
         let span = areaFraction / max(scale, 1)
         let valid: (MotionPoint) -> Bool = { point in
             point.t.isFinite && point.t >= 0 && point.t <= duration && (0...1).contains(point.x) && (0...1).contains(point.y)
         }
-        let events = (clicks.filter(valid).map { (point: $0, isClick: true) } + activity.filter(valid).map { (point: $0, isClick: false) })
+        let events = (clicks.filter(valid).map { (point: $0, isClick: true, leaves: true) }
+            + scrolls.filter(valid).map { (point: $0, isClick: false, leaves: true) }
+            + activity.filter(valid).map { (point: $0, isClick: false, leaves: false) })
             .sorted { $0.point.t < $1.point.t }
         var clusters: [Cluster] = []
-        for (point, isClick) in events {
-            let single = Cluster(point)
+        let usesTargets = clicks.contains { $0.onTarget }
+        for (point, isClick, leaves) in events {
+            var single = Cluster(point)
+            if !leaves {
+                single.onTarget = true
+            }
             if var current = clusters.last, point.t - current.last <= clusterGap, current.fits(single, span: span) {
                 if point.t - current.first + lead + hold <= maxLength {
                     current.absorb(single)
                     clusters[clusters.count - 1] = current
                 } else {
+                    clusters[clusters.count - 1].left = point.t
                     clusters.append(single)
                 }
-            } else if isClick {
-                clusters.append(single)
+            } else {
+                if leaves, let last = clusters.indices.last, clusters[last].left == nil {
+                    clusters[last].left = point.t
+                }
+                if isClick {
+                    clusters.append(single)
+                }
             }
         }
+        let settled = clusters.filter { cluster in
+            let needed = usesTargets && !cluster.onTarget ? untargetedDwell : minimumDwell
+            return cluster.left.map { $0 - cluster.first >= needed } ?? true
+        }
         var planned: [(range: TimeRange, cluster: Cluster)] = []
-        for cluster in clusters {
+        for cluster in settled {
             var range = TimeRange(start: max(0, cluster.first - lead), end: min(duration, cluster.last + hold))
             guard range.end > range.start else { continue }
             guard var previous = planned.last, range.start - previous.range.end < minimumGap else {

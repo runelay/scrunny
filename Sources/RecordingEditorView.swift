@@ -68,6 +68,11 @@ struct RecordingEditorView: View {
                 .opacity(model.phase == .ready ? 1 : 0.4)
         }
         .background(Theme.window)
+        .overlay {
+            if model.showsCloseDialog {
+                RecordingCloseDialog(model: model)
+            }
+        }
         .ignoresSafeArea()
     }
 
@@ -96,6 +101,7 @@ struct RecordingEditorView: View {
                     Label(L10n.tr("video.export.open"), systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(PillButtonStyle(prominent: true))
+                .inspectFrame("recording.export")
                 .disabled(model.phase != .ready)
                 .help(L10n.tr("video.export.help"))
                 .popover(isPresented: $model.showsExport, arrowEdge: .bottom) {
@@ -131,6 +137,7 @@ struct RecordingEditorView: View {
             case .ready:
                 PlayerSurface(player: model.player)
                     .aspectRatio(model.canvasAspect, contentMode: .fit)
+                    .inspectFrame("recording.player")
                     .shadow(color: Theme.shadow, radius: 14, y: 6)
                     .padding(28)
                     .contentShape(Rectangle())
@@ -138,6 +145,51 @@ struct RecordingEditorView: View {
                     .help(L10n.tr("video.player.help"))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+    }
+}
+
+struct RecordingCloseDialog: View {
+    @ObservedObject var model: RecordingEditorModel
+
+    var body: some View {
+        ZStack {
+            Theme.scrim
+                .contentShape(Rectangle())
+                .onTapGesture(perform: dismiss)
+            VStack(alignment: .leading, spacing: 14) {
+                DialogHeading(title: L10n.tr("video.close.title"), detail: L10n.tr("video.close.detail"))
+                VStack(spacing: 6) {
+                    option(L10n.tr("video.close.save"), prominent: true) {
+                        dismiss()
+                        model.pause()
+                        model.showsExport = true
+                    }
+                    .disabled(model.phase != .ready)
+                    option(L10n.tr("video.trash.help")) {
+                        RecordingEditorWindow.trash(for: model)
+                    }
+                    option(L10n.tr("video.close.close")) {
+                        RecordingEditorWindow.close(for: model)
+                    }
+                }
+            }
+            .padding(18)
+            .frame(width: 340)
+            .background(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
+            .transition(.scale(scale: 0.95).combined(with: .opacity))
+        }
+        .transition(.opacity)
+    }
+
+    private func dismiss() {
+        withAnimation(Theme.spring) { model.showsCloseDialog = false }
+    }
+
+    private func option(_ title: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PillButtonStyle(prominent: prominent))
     }
 }

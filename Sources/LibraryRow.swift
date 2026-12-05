@@ -18,9 +18,9 @@ final class CaptureRowView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        highlight.cornerRadius = 8
+        highlight.cornerRadius = Radius.md
         highlight.cornerCurve = .continuous
-        preview.cornerRadius = 4
+        preview.cornerRadius = Radius.xs
         preview.masksToBounds = true
         preview.contentsGravity = .resizeAspectFill
         [surface, highlight, separator, preview].forEach { layer?.addSublayer($0) }

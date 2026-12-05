@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 xcrun swiftc -O -swift-version 5 -D DEMO -target "$(uname -m)-apple-macos13.0" -o "$WORK/scrunny-demo" Sources/*.swift
 
 if [ "$#" -eq 0 ]; then
-  set -- capture editor background library organize cleanup hero
+  set -- capture editor background library organize cleanup record autozoom webcam export hero
 fi
 
 for NAME in "$@"; do

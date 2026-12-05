@@ -67,6 +67,16 @@ final class RecordingEventLog {
     private var lastCursorKey: String?
     private var lastCursorName: String?
     private var lastScrollHost = -Double.infinity
+    private var pauses = PauseMap()
+    weak var ignoredWindow: NSWindow?
+
+    func pause(at host: Double) {
+        pauses.pause(at: host)
+    }
+
+    func resume(at host: Double) {
+        pauses.resume(at: host)
+    }
 
     init(rect: NSRect, capturesKeystrokes: Bool) {
         self.rect = rect
@@ -79,6 +89,7 @@ final class RecordingEventLog {
         startHostTime = HostClock.now
         pending = []
         lastLocation = nil
+        pauses = PauseMap()
         lastScrollHost = -.infinity
         sampleCursor()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
@@ -119,9 +130,10 @@ final class RecordingEventLog {
         duration: Double?
     ) -> RecordingEventsFile {
         let base = firstFrame ?? recordingStart ?? startHostTime
-        let events = pending.map { item -> RecordingEvent in
+        let events = pending.compactMap { item -> RecordingEvent? in
+            guard let host = pauses.adjusted(item.host) else { return nil }
             var event = item.event
-            event.t = (max(0, item.host - base) * 1000).rounded() / 1000
+            event.t = (max(0, host - base) * 1000).rounded() / 1000
             return event
         }
         let primary = NSScreen.screens.first?.frame.maxY ?? rect.maxY
@@ -170,6 +182,7 @@ final class RecordingEventLog {
     }
 
     private func record(_ event: NSEvent) {
+        if let window = event.window, window === ignoredWindow { return }
         let host = hostTime(of: event)
         switch event.type {
         case .keyDown:

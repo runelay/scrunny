@@ -35,14 +35,14 @@ struct EditorView: View {
                         .foregroundStyle(Theme.primaryText)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Capsule().fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
+                        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
                         .padding(.bottom, 16)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(Theme.spring, value: model.selectedStickerID)
             .animation(Theme.spring, value: model.tool)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
             .inspectFrame("editor.canvas")
             .padding(.horizontal, 10)
             bottomBar
@@ -66,7 +66,7 @@ struct EditorView: View {
                 }
             }
             .padding(3)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
 
             HStack(spacing: 6) {
                 ForEach(PaletteColor.allCases) { color in
@@ -104,7 +104,7 @@ struct EditorView: View {
                 }
             }
             .padding(3)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
 
             HStack(spacing: 2) {
                 Button {
@@ -154,7 +154,7 @@ struct EditorView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Theme.secondaryText)
                             .frame(width: 22, height: 22)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.control))
+                            .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.control))
                     }
                     .buttonStyle(ClickableButtonStyle())
                     .help(L10n.tr("background.create"))
@@ -218,7 +218,7 @@ struct EditorView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
                     .frame(width: 34, height: 30)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
                 DragSourceRepresentable(model: model)
             }
             .fixedSize(horizontal: true, vertical: true)

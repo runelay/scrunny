@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var updateMenuItem: NSMenuItem?
     private var aboutWindow: AboutWindow?
     private var libraryWindow: LibraryWindow?
+    private var hiddenForRecording: [NSWindow] = []
     private var setupWindow: SetupWindow?
     private let library = Library.shared
     private var terminationSignal: DispatchSourceSignal?
@@ -44,9 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         AgentServer.shared.start()
         HotKeyCenter.shared.action = { [weak self] in self?.startCapture(fromHotKey: true) }
         HotKeyCenter.shared.register()
-        if #available(macOS 15, *) {
-            connectRecorder()
-        }
+        connectRecorder()
         UpdateCenter.shared.onWillInstall = { [weak self] in
             self?.editors.forEach { $0.persist() }
             self?.library.flush()
@@ -224,12 +223,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         captureItem.target = self
         menu.addItem(captureItem)
         captureMenuItem = captureItem
-        if #available(macOS 15, *) {
-            let recordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
-            recordItem.target = self
-            menu.addItem(recordItem)
-            recordMenuItem = recordItem
-        }
+        let recordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
+        recordItem.target = self
+        menu.addItem(recordItem)
+        recordMenuItem = recordItem
         let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "")
         libraryItem.target = self
         menu.addItem(libraryItem)
@@ -288,11 +285,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "0")
         libraryItem.target = self
         fileMenu.addItem(libraryItem)
-        if #available(macOS 15, *) {
-            let recordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
-            recordItem.target = self
-            fileMenu.addItem(recordItem)
-        }
+        let fileRecordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
+        fileRecordItem.target = self
+        fileMenu.addItem(fileRecordItem)
         fileMenu.addItem(NSMenuItem(title: L10n.tr("menu.save_to_desktop"), action: #selector(EditorWindow.moldSave(_:)), keyEquivalent: "s"))
         fileMenu.addItem(NSMenuItem(title: L10n.tr("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
         fileItem.submenu = fileMenu
@@ -337,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func startCapture(fromHotKey: Bool) {
-        if #available(macOS 15, *), RecordingController.shared.phase != .idle { return }
+        if RecordingController.shared.phase != .idle { return }
         quickPreview.dismiss(animated: false)
         let frontmost = SystemChecks.frontmostSource()
         Task { [self] in
@@ -360,13 +355,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func recordFromMenu() {
-        guard #available(macOS 15, *) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.toggleRecording()
         }
     }
 
-    @available(macOS 15, *)
     private func toggleRecording() {
         let controller = RecordingController.shared
         guard controller.phase == .idle else {
@@ -381,17 +374,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         quickPreview.dismiss(animated: false)
         Task { [self] in
             guard await ensureScreenAccess() else { return }
+            hiddenForRecording = NSApp.windows.filter { $0.isVisible && $0.level == .normal && !($0 is NSPanel) }
+            setHidden(true, windows: hiddenForRecording)
             controller.toggle()
         }
     }
 
-    @available(macOS 15, *)
     private func connectRecorder() {
         let controller = RecordingController.shared
         HotKeyCenter.recording.action = { [weak self] in self?.toggleRecording() }
         HotKeyCenter.recording.register()
         controller.onPhaseChange = { [weak self] phase in
             self?.refreshStatusItem()
+            if phase == .idle, let self {
+                setHidden(false, windows: hiddenForRecording)
+                hiddenForRecording = []
+            }
             if phase == .stopping {
                 self?.quickPreview.showPendingRecording(on: NSWindow.visibleFrameUnderMouse)
             }
@@ -408,18 +406,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func stopRecordingFromStatus() {
-        guard #available(macOS 15, *) else { return }
         RecordingController.shared.toggle()
     }
 
     private var recordingStartedAt: Date? {
-        guard #available(macOS 15, *), RecordingController.shared.isRecording else { return nil }
+        guard RecordingController.shared.isRecording else { return nil }
         return RecordingController.shared.startedAt ?? Date()
     }
 
     private func refreshStatusItem() {
         guard let statusItem, let button = statusItem.button else { return }
-        guard let started = recordingStartedAt else {
+        guard recordingStartedAt != nil else {
             recordingTimer?.invalidate()
             recordingTimer = nil
             statusItem.length = NSStatusItem.squareLength
@@ -441,7 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         button.toolTip = L10n.tr("menu.stop_recording")
         let update = { [weak button] in
             button?.attributedTitle = NSAttributedString(
-                string: " " + Format.duration(Date().timeIntervalSince(started)),
+                string: " " + Format.duration(RecordingController.shared.elapsed),
                 attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
             )
         }

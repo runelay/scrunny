@@ -395,6 +395,18 @@ final class WebcamBubble {
         }
     }
 
+    func setRecordingPaused(_ paused: Bool) {
+        guard recording != nil else { return }
+        let box = CaptureBox(session, movie)
+        queue.async {
+            if paused {
+                box.movie.pauseRecording()
+            } else {
+                box.movie.resumeRecording()
+            }
+        }
+    }
+
     func waitUntilRecording(timeout: TimeInterval) async -> Bool {
         guard let recording else { return !session.outputs.contains(movie) }
         _ = await recording.didStart.wait(timeout: timeout)
