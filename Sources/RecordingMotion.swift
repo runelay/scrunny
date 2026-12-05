@@ -57,6 +57,45 @@ struct TimeRange: Codable, Equatable {
     }
 }
 
+struct PauseMap: Equatable {
+    private struct Gap: Equatable {
+        var start: Double
+        var end: Double?
+    }
+
+    private var gaps: [Gap] = []
+
+    var isPaused: Bool { gaps.last.map { $0.end == nil } ?? false }
+
+    mutating func pause(at time: Double) {
+        guard !isPaused else { return }
+        gaps.append(Gap(start: max(time, gaps.last?.end ?? time), end: nil))
+    }
+
+    mutating func resume(at time: Double) {
+        guard isPaused, let last = gaps.indices.last else { return }
+        gaps[last].end = max(time, gaps[last].start)
+    }
+
+    func adjusted(_ time: Double) -> Double? {
+        let mapped = clamped(time)
+        return mapped.inside ? nil : mapped.time
+    }
+
+    func end(at time: Double) -> Double {
+        clamped(time).time
+    }
+
+    private func clamped(_ time: Double) -> (time: Double, inside: Bool) {
+        var skipped = 0.0
+        for gap in gaps where time >= gap.start {
+            guard let end = gap.end, time >= end else { return (gap.start - skipped, true) }
+            skipped += end - gap.start
+        }
+        return (time - skipped, false)
+    }
+}
+
 struct ZoomSegment: Codable, Equatable, Identifiable {
     static let scaleRange: ClosedRange<Double> = 1.25...4
     static let defaultScale = 2.0

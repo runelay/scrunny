@@ -67,16 +67,15 @@ final class RecordingEventLog {
     private var lastCursorKey: String?
     private var lastCursorName: String?
     private var lastScrollHost = -Double.infinity
-    private var gaps: [(start: Double, end: Double?)] = []
+    private var pauses = PauseMap()
     weak var ignoredWindow: NSWindow?
 
     func pause(at host: Double) {
-        gaps.append((host, nil))
+        pauses.pause(at: host)
     }
 
     func resume(at host: Double) {
-        guard let last = gaps.indices.last, gaps[last].end == nil else { return }
-        gaps[last].end = host
+        pauses.resume(at: host)
     }
 
     init(rect: NSRect, capturesKeystrokes: Bool) {
@@ -90,7 +89,7 @@ final class RecordingEventLog {
         startHostTime = HostClock.now
         pending = []
         lastLocation = nil
-        gaps = []
+        pauses = PauseMap()
         lastScrollHost = -.infinity
         sampleCursor()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
@@ -132,13 +131,9 @@ final class RecordingEventLog {
     ) -> RecordingEventsFile {
         let base = firstFrame ?? recordingStart ?? startHostTime
         let events = pending.compactMap { item -> RecordingEvent? in
-            var skipped = 0.0
-            for gap in gaps where item.host >= gap.start {
-                guard let end = gap.end, item.host >= end else { return nil }
-                skipped += end - gap.start
-            }
+            guard let host = pauses.adjusted(item.host) else { return nil }
             var event = item.event
-            event.t = (max(0, item.host - base - skipped) * 1000).rounded() / 1000
+            event.t = (max(0, host - base) * 1000).rounded() / 1000
             return event
         }
         let primary = NSScreen.screens.first?.frame.maxY ?? rect.maxY

@@ -26,6 +26,7 @@ struct RecordingCheck {
         checkCursor()
         checkKeystrokes()
         checkWebcamAlignment()
+        checkPauses()
         if failures == 0 {
             print("recording checks passed")
         } else {
@@ -305,5 +306,30 @@ struct RecordingCheck {
         let after = WebcamAlignment.segments(start: 10, end: 11, offset: 0, duration: 5)
         expect(after == [WebcamAlignment.Segment(kind: .holdLast, at: 0, duration: 1, source: 5)], "piece entirely after the webcam holds its last frame")
         expect(WebcamAlignment.segments(start: 0, end: 1, offset: 0, duration: 0).isEmpty, "empty webcam adds nothing")
+    }
+
+    static func checkPauses() {
+        var map = PauseMap()
+        expect(map.adjusted(5) == 5 && !map.isPaused, "without pauses time is untouched")
+        map.pause(at: 10)
+        expect(map.isPaused, "pausing marks the map as paused")
+        expect(map.adjusted(9.5) == 9.5, "time before a pause is untouched")
+        expect(map.adjusted(10) == nil && map.adjusted(12) == nil, "time inside an open pause is dropped")
+        expect(close(map.end(at: 12), 10), "stopping while paused ends at the pause start")
+        map.pause(at: 11)
+        map.resume(at: 13)
+        expect(!map.isPaused, "resuming clears the paused state")
+        expect(map.adjusted(11) == nil, "time inside a closed pause is dropped")
+        expect(close(map.adjusted(13) ?? -1, 10), "the first instant after a pause continues where it stopped")
+        expect(close(map.adjusted(15) ?? -1, 12), "time after a pause shifts back by its length")
+        map.resume(at: 20)
+        expect(close(map.adjusted(15) ?? -1, 12), "resuming twice changes nothing")
+        map.pause(at: 16)
+        map.resume(at: 20)
+        expect(close(map.adjusted(21) ?? -1, 14), "pauses add up")
+        expect(close(map.adjusted(14) ?? -1, 11), "time between two pauses only loses the first")
+        expect(close(map.end(at: 22), 15), "stopping after pauses ends on the shifted clock")
+        map.pause(at: 19)
+        expect(map.adjusted(20.5) == nil && close(map.end(at: 25), 13), "a pause stamped before the last resume starts at that resume")
     }
 }
