@@ -7,6 +7,7 @@ struct RecordingInput: @unchecked Sendable {
     let media: RecordingMedia
     let clicks: [MotionPoint]
     let activity: [MotionPoint]
+    let scrolls: [MotionPoint]
     let typingTimes: [Double]
     let cursor: CursorTrack?
     let pills: [KeystrokePill]
@@ -17,15 +18,17 @@ struct RecordingInput: @unchecked Sendable {
         var strokes: [KeyStroke] = []
         var keyTimes: [Double] = []
         var scrolls: [MotionPoint] = []
+        var kind = CursorKind.arrow
         for event in media.events?.events ?? [] where event.t.isFinite {
             switch event.type {
             case "move":
                 if let x = event.x, let y = event.y {
-                    moves.append(MotionMove(t: event.t, x: x, y: y, kind: CursorKind(rawValue: event.cursor ?? "") ?? .arrow))
+                    kind = CursorKind(rawValue: event.cursor ?? "") ?? .arrow
+                    moves.append(MotionMove(t: event.t, x: x, y: y, kind: kind))
                 }
             case "down":
                 if let x = event.x, let y = event.y {
-                    clicks.append(MotionPoint(t: event.t, x: x, y: y))
+                    clicks.append(MotionPoint(t: event.t, x: x, y: y, onTarget: kind == .pointingHand))
                 }
             case "key":
                 if let key = event.key, let keys = event.keys {
@@ -46,7 +49,8 @@ struct RecordingInput: @unchecked Sendable {
         typingTimes = keyTimes.isEmpty ? strokes.map(\.t) : keyTimes
         let cursor = CursorTrack(moves: moves, clicks: clicks, duration: media.duration)
         self.cursor = cursor
-        activity = scrolls + typingTimes.compactMap { time in
+        self.scrolls = scrolls
+        activity = typingTimes.compactMap { time in
             cursor.map { track in
                 let point = track.position(at: time, smooth: false)
                 return MotionPoint(t: time, x: Double(point.x), y: Double(point.y))
@@ -76,7 +80,7 @@ struct RecordingInput: @unchecked Sendable {
     }
 
     func autoZoomSegments() -> [ZoomSegment] {
-        ZoomPlanner.segments(clicks: clicks, activity: activity, duration: media.duration)
+        ZoomPlanner.segments(clicks: clicks, activity: activity, scrolls: scrolls, duration: media.duration)
     }
 
     var keyTimingMissing: Bool {
