@@ -16,11 +16,20 @@ There is no Xcode project and no package manager. `build.sh` compiles `Sources/*
 
 ## Checks
 
-`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. CI runs it on every pull request and on pushes to `main`.
+`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. CI runs it on every pull request, and the Release workflow runs it again before building.
 
 ## Demos
 
 The animations in `.github/assets/features/` and `.github/assets/library.png` come from `scripts/render-demos.sh`. It builds a separate binary with `-D DEMO`, renders the real views offscreen with sample data in a temporary library and encodes them with `img2webp`. `build.sh` and `make-dmg.sh` leave the demo code out.
+
+## Releasing
+
+1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist` and merge that to `main`.
+2. Tag that commit `vX.Y.Z` and push the tag.
+3. The Release workflow checks that the tag matches `Info.plist`, runs `scripts/check.sh`, builds the universal DMG with `scripts/make-dmg.sh` and opens a **draft** release with `Scrunny-X.Y.Z.dmg` and `Scrunny.dmg`.
+4. Edit the notes and publish the draft. Installed copies only see a release once it is published.
+
+The workflow signs with the same **Scrunny Local** certificate as every earlier release, read from the `SIGNING_P12_BASE64` and `SIGNING_P12_PASSWORD` repository secrets. It stops if the imported certificate is a different one, because installed copies refuse an update signed by anything else.
 
 ## Before opening a PR
 
