@@ -30,6 +30,7 @@ struct RecordingTimelineView: View {
                 .coordinateSpace(name: Self.space)
             }
             .frame(height: tracksHeight)
+            .inspectFrame("recording.timeline")
         }
     }
 
@@ -42,6 +43,7 @@ struct RecordingTimelineView: View {
                     .font(.system(size: 13, weight: .semibold))
             }
             .buttonStyle(ToolButtonStyle(isActive: false))
+            .inspectFrame("recording.play")
             .help(L10n.tr("video.timeline.play"))
             TimelineTimeLabel(model: model, clock: model.clock)
             Spacer()
@@ -60,6 +62,7 @@ struct RecordingTimelineView: View {
                 Button(clip.isCut ? L10n.tr("video.timeline.restore") : L10n.tr("video.timeline.cut")) { model.toggleClip(clip) }
                     .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
                     .disabled(!clip.isCut && model.clips.filter { !$0.isCut }.count <= 1)
+                    .inspectFrame("recording.timeline.cut")
                     .transition(.opacity)
             }
         case .zoom(let id):
@@ -89,6 +92,9 @@ struct RecordingTimelineView: View {
         return ZStack(alignment: .topLeading) {
             ThumbnailStrip(images: model.thumbnails)
                 .frame(width: width, height: clipHeight)
+            CursorRect(cursor: .pointingHand)
+                .frame(width: max(0, x(trim.end, width) - x(trim.start, width) - 20), height: clipHeight)
+                .offset(x: x(trim.start, width) + 10)
             ForEach(model.clips) { clip in
                 clipOverlay(clip, width: width)
             }
@@ -106,7 +112,7 @@ struct RecordingTimelineView: View {
             }
         }
         .frame(width: width, height: clipHeight, alignment: .topLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
         .contentShape(Rectangle())
         .onContinuousHover(coordinateSpace: .local) { phase in
             switch phase {
@@ -155,7 +161,7 @@ struct RecordingTimelineView: View {
                     .foregroundStyle(Color.white.opacity(0.8))
                     .opacity(length > 28 ? 1 : 0)
             }
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                 .strokeBorder(selected ? Theme.emphasis : Color.white.opacity(0.18), lineWidth: selected ? 2 : 1)
         }
         .frame(width: length, height: clipHeight)
@@ -165,7 +171,7 @@ struct RecordingTimelineView: View {
 
     private func trimHandle(at position: CGFloat, edge: ZoomEdge, width: CGFloat) -> some View {
         let handleWidth: CGFloat = 10
-        return RoundedRectangle(cornerRadius: 4, style: .continuous)
+        return RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
             .fill(Theme.emphasis)
             .overlay(
                 Capsule()
@@ -195,7 +201,7 @@ struct RecordingTimelineView: View {
 
     private func zoomTrack(width: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                 .fill(Theme.control)
                 .frame(width: width, height: trackHeight)
                 .contentShape(Rectangle())
@@ -227,7 +233,7 @@ struct RecordingTimelineView: View {
 
     private func speedTrack(width: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                 .fill(Theme.control)
                 .frame(width: width, height: trackHeight)
                 .contentShape(Rectangle())
@@ -282,9 +288,9 @@ struct RecordingTimelineView: View {
         let selected = model.selection == selection
         let edgeWidth: CGFloat = min(8, length / 3)
         return ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                 .fill(selected ? colors.text.opacity(0.42) : colors.fill)
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                 .strokeBorder(selected ? colors.text : Color.clear, lineWidth: 1.5)
             HStack(spacing: 3) {
                 Image(systemName: symbol)
@@ -298,7 +304,7 @@ struct RecordingTimelineView: View {
             HStack(spacing: 0) {
                 edgeHandle(selection: selection, edge: .leading, width: width, resize: resize)
                     .frame(width: edgeWidth)
-                Spacer(minLength: 0)
+                CursorRect(cursor: .pointingHand)
                 edgeHandle(selection: selection, edge: .trailing, width: width, resize: resize)
                     .frame(width: edgeWidth)
             }

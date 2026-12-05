@@ -49,6 +49,14 @@ final class RecordingEditorWindow: NSWindow, NSWindowDelegate {
         windows.first { $0.model === model }?.confirmTrash()
     }
 
+    static func trash(for model: RecordingEditorModel) {
+        windows.first { $0.model === model }?.trashRecording()
+    }
+
+    static func close(for model: RecordingEditorModel) {
+        windows.first { $0.model === model }?.close()
+    }
+
     static func persistAll() {
         windows.forEach { $0.model.save() }
     }
@@ -127,6 +135,12 @@ final class RecordingEditorWindow: NSWindow, NSWindowDelegate {
             return false
         }
         guard event.window === self, attachedSheet == nil, !(firstResponder is NSTextView) else { return false }
+        if model.showsCloseDialog {
+            if event.keyCode == 53 {
+                withAnimation(Theme.spring) { model.showsCloseDialog = false }
+            }
+            return true
+        }
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "b" {
             guard model.phase == .ready else { return true }
@@ -157,7 +171,12 @@ final class RecordingEditorWindow: NSWindow, NSWindowDelegate {
             model.step(frames: flags == .shift ? 60 : 1)
             return true
         case 53 where flags.isEmpty:
-            model.selection = nil
+            if model.selection != nil {
+                model.selection = nil
+            } else if !model.showsExport {
+                model.pause()
+                withAnimation(Theme.spring) { model.showsCloseDialog = true }
+            }
             return true
         default:
             return false
@@ -198,3 +217,13 @@ final class RecordingEditorWindow: NSWindow, NSWindowDelegate {
         Self.windows.removeAll { $0 === self }
     }
 }
+
+#if DEMO
+extension RecordingEditorWindow {
+    static func demo(capture: URL) -> RecordingEditorWindow {
+        let window = RecordingEditorWindow(capture: capture)
+        windows.append(window)
+        return window
+    }
+}
+#endif
