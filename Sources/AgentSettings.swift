@@ -174,7 +174,7 @@ struct SnippetBox: View {
                     .padding(10)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
         }
     }
 }

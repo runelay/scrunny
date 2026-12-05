@@ -41,7 +41,7 @@ final class QuickPreviewThumbnail: NSView, NSDraggingSource {
         super.init(frame: frame)
         wantsLayer = true
         layer?.contentsGravity = .resizeAspect
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = Radius.md
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
     }
@@ -357,7 +357,7 @@ struct QuickPreviewView: View {
         }
         .padding(8)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                 .fill(Theme.panel)
                 .shadow(color: Theme.shadow, radius: 8, y: 4)
         )
@@ -371,7 +371,7 @@ struct QuickPreviewView: View {
     @ViewBuilder
     private var placeholder: some View {
         if model.thumbnail == nil {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                 .fill(Theme.fill)
                 .overlay {
                     if !isWorking {
@@ -390,7 +390,7 @@ struct QuickPreviewView: View {
             let width = min(150, model.thumbnailSize.width - 48)
             ZStack {
                 if model.thumbnail != nil {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.scrim)
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.scrim)
                 }
                 TimelineView(.animation(paused: model.progress != nil)) { context in
                     ZStack(alignment: .leading) {

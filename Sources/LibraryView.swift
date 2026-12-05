@@ -74,7 +74,7 @@ struct Sidebar: View {
                     .resizable()
                     .frame(width: 34, height: 34)
                     .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.controlActive))
+                    .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.controlActive))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Scrunny")
                         .font(.system(size: 13, weight: .semibold))
@@ -99,12 +99,12 @@ struct Sidebar: View {
                     .foregroundStyle(Theme.dimText)
                     .padding(.horizontal, 5)
                     .frame(height: 16)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.control))
+                    .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(Theme.control))
             }
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 10)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.fill))
             .padding(.bottom, 12)
             .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
 
@@ -187,7 +187,7 @@ struct Sidebar: View {
                     .foregroundStyle(Theme.badgeText)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 18, minHeight: 15)
-                    .background(Capsule().fill(Theme.badgeFill))
+                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.badgeFill))
             }
         }
         .font(.system(size: 12.5, weight: .regular))
@@ -263,7 +263,7 @@ struct Sidebar: View {
                 .foregroundStyle(isActive || isTarget ? Theme.primaryText : Theme.secondaryText)
                 .frame(height: height)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                         .fill(isTarget ? Theme.rowTarget : (isActive ? Theme.rowActive : Color.clear))
                         .padding(.vertical, 1)
                 )
@@ -337,7 +337,7 @@ struct LibraryHeader: View {
                     modeButton("list.bullet", L10n.tr("library.mode.list"), list: true)
                 }
                 .padding(2)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
             }
             .padding(.trailing, 19)
             .frame(height: Self.printsHeight)
@@ -367,7 +367,7 @@ struct LibraryHeader: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(library.showsList == list ? Theme.primaryText : Theme.secondaryText)
                 .frame(width: 28, height: 24)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(library.showsList == list ? Theme.controlActive : .clear))
+                .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(library.showsList == list ? Theme.controlActive : .clear))
         }
         .buttonStyle(ClickableButtonStyle())
         .help(label)
@@ -402,7 +402,7 @@ struct LibraryHeader: View {
         .fixedSize()
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
         .clickableCursor()
     }
 
@@ -577,7 +577,7 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel))
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -595,7 +595,7 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(Capsule().fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -613,7 +613,7 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(Capsule().fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -651,7 +651,7 @@ struct LibraryView: View {
             barButton("trash", L10n.tr("library.action.delete")) { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) }
         }
         .padding(5)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 

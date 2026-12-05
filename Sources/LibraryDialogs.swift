@@ -12,7 +12,7 @@ struct LibraryDialogView: View {
             content
                 .padding(18)
                 .frame(width: 380)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
+                .background(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 10, y: 5))
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
         }
         .transition(.opacity)
@@ -187,7 +187,7 @@ struct FolderNameDialog: View {
                 .focused($isFocused)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
                 .onSubmit(submit)
                 .onAppear { isFocused = true }
             HStack(spacing: 8) {
@@ -263,7 +263,7 @@ struct RulesEditor: View {
             .font(.system(size: 12))
             .padding(.horizontal, 9)
             .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
     }
 }
 
@@ -296,11 +296,11 @@ struct SegmentedChoice<Option: Hashable & Identifiable>: View {
                     .foregroundStyle(selection == option ? Theme.primaryText : Theme.secondaryText)
                     .padding(.horizontal, 10)
                     .frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection == option ? Theme.controlActive : .clear))
+                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(selection == option ? Theme.controlActive : .clear))
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
         .animation(Theme.spring, value: selection)
     }
 }

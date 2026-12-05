@@ -523,7 +523,7 @@ struct UpdateCard: View {
                 }
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
     }

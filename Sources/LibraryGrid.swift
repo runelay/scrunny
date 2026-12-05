@@ -59,9 +59,9 @@ final class CaptureCellView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        highlight.cornerRadius = 12
+        highlight.cornerRadius = Radius.lg
         highlight.cornerCurve = .continuous
-        preview.cornerRadius = 6
+        preview.cornerRadius = Radius.sm
         preview.cornerCurve = .continuous
         preview.masksToBounds = true
         preview.contentsGravity = .resize
@@ -78,7 +78,7 @@ final class CaptureCellView: NSView {
         badge.alignment = .center
         badge.wantsLayer = true
         badge.layer?.backgroundColor = NSColor(white: 0, alpha: 0.62).cgColor
-        badge.layer?.cornerRadius = 5
+        badge.layer?.cornerRadius = Radius.xs
         badge.layer?.cornerCurve = .continuous
         badge.isHidden = true
         addSubview(title)

@@ -5,6 +5,9 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     case background, frame, zoom, speed, cursor, camera, keystrokes
 
     nonisolated(unsafe) static var last = InspectorTab.background
+    #if DEMO
+    static let demoSelect = Notification.Name("ScrunnyDemoInspectorTab")
+    #endif
 
     var id: String { rawValue }
 
@@ -69,6 +72,12 @@ struct RecordingInspector: View {
             .id(current)
             .transition(.opacity)
         }
+        #if DEMO
+        .onReceive(NotificationCenter.default.publisher(for: InspectorTab.demoSelect)) { note in
+            guard let tab = note.object as? InspectorTab else { return }
+            withAnimation(Theme.spring) { selected = tab }
+        }
+        #endif
     }
 
     private var tabs: [InspectorTab] {
@@ -101,7 +110,7 @@ struct RecordingInspector: View {
                         .frame(height: 30)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                                     .fill(Theme.segment)
                                     .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
                                     .matchedGeometryEffect(id: "tab", in: namespace)
@@ -116,7 +125,8 @@ struct RecordingInspector: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
+        .inspectFrame("recording.tabs")
     }
 
     @ViewBuilder
@@ -141,6 +151,7 @@ struct RecordingInspector: View {
             BackgroundPicker(library: library, selectedID: model.project.frame.background.id, columns: 5) { style in
                 model.project.frame.background = style
             }
+            .inspectFrame("recording.background")
         }
     }
 
@@ -157,6 +168,7 @@ struct RecordingInspector: View {
                         range: 0...160,
                         label: { "\(Int($0.rounded()))" }
                     )
+                    .inspectFrame("recording.frame.padding")
                     InspectorSlider(
                         title: L10n.tr("background.frame.corners"),
                         value: project.frame.cornerRadius,
@@ -303,6 +315,7 @@ struct RecordingInspector: View {
                         label: { String(format: "%.1f×", $0) }
                     )
                     InspectorToggle(title: L10n.tr("video.cursor.smooth"), isOn: project.cursor.smooth)
+                        .inspectFrame("recording.cursor.smooth")
                     InspectorToggle(title: L10n.tr("video.cursor.click"), isOn: project.cursor.clickEffect)
                 }
                 InspectorCard {
@@ -334,9 +347,11 @@ struct RecordingInspector: View {
                     VStack(alignment: .leading, spacing: 4) {
                         InspectorLabel(text: L10n.tr("video.webcam.shape"))
                         SegmentedPicker(values: WebcamShape.allCases, selected: model.project.webcam.shape, title: \.title, fontSize: 11) { model.project.webcam.shape = $0 }
+                            .inspectFrame("recording.webcam.shape")
                     }
                     InspectorRow(title: L10n.tr("video.webcam.size")) {
                         SegmentedPicker(values: WebcamSize.allCases, selected: model.project.webcam.size, title: \.title, fontSize: 11) { model.project.webcam.size = $0 }
+                            .inspectFrame("recording.webcam.size")
                     }
                     InspectorRow(title: L10n.tr("video.webcam.position"), alignment: .top) {
                         CornerPicker(selected: model.project.webcam.corner) { model.project.webcam.corner = $0 }
@@ -378,7 +393,7 @@ struct InspectorCard<Content: View>: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.fill))
         }
     }
 }
@@ -489,7 +504,7 @@ struct SegmentedPicker<Value: Hashable>: View {
                         .frame(height: 26)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                                     .fill(Theme.segment)
                                     .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
                                     .matchedGeometryEffect(id: "segment", in: namespace)
@@ -502,7 +517,7 @@ struct SegmentedPicker<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
     }
 }
 
@@ -522,7 +537,7 @@ struct CornerPicker: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
     }
 
     private func cell(_ corner: WebcamCorner) -> some View {
@@ -531,10 +546,10 @@ struct CornerPicker: View {
             withAnimation(Theme.spring) { pick(corner) }
         } label: {
             ZStack(alignment: alignment(corner)) {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                     .fill(isSelected ? Theme.segment : Color.clear)
                     .shadow(color: Color.black.opacity(isSelected ? 0.18 : 0), radius: 2, y: 1)
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
                     .fill(isSelected ? Theme.primaryText : Theme.dimText)
                     .frame(width: 10, height: 7)
                     .padding(5)

@@ -34,7 +34,7 @@ struct LicenseKeyEntry: View {
                     .font(.system(size: 12, design: .monospaced))
                     .padding(.horizontal, 10)
                     .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
+                    .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
                     .onSubmit { if form.canSubmit { form.submit() } }
                 Button(L10n.tr("license.activate")) { form.submit() }
                     .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
@@ -77,7 +77,7 @@ struct ProBadge: View {
             .foregroundStyle(isPro ? Theme.badgeText : Theme.secondaryText)
             .padding(.horizontal, 9)
             .frame(height: 20)
-            .background(Capsule().fill(isPro ? Theme.badgeFill : Theme.control))
+            .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(isPro ? Theme.badgeFill : Theme.control))
     }
 }
 
@@ -154,7 +154,7 @@ struct UpgradeView: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
     }
 
     private var purchase: some View {
