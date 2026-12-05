@@ -433,6 +433,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             step.fontSize = model.currentFontSize
             model.add(step)
             model.selectedID = step.id
+            model.noteFocusRequests += 1
         default:
             guard let kind = model.tool.annotationKind else { return }
             model.selectedID = nil

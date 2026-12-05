@@ -302,6 +302,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         editMenu.addItem(.separator())
         editMenu.addItem(NSMenuItem(title: L10n.tr("menu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
         editMenu.addItem(NSMenuItem(title: L10n.tr("menu.copy"), action: #selector(EditorWindow.moldCopy(_:)), keyEquivalent: "c"))
+        let copyForAgent = NSMenuItem(title: L10n.tr("editor.copy_agent"), action: #selector(EditorWindow.moldCopyForAgent(_:)), keyEquivalent: "c")
+        copyForAgent.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(copyForAgent)
         editMenu.addItem(NSMenuItem(title: L10n.tr("menu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
         editMenu.addItem(NSMenuItem(title: L10n.tr("menu.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
         editMenu.addItem(NSMenuItem(title: L10n.tr("menu.find"), action: #selector(LibraryWindow.moldFind(_:)), keyEquivalent: "k"))

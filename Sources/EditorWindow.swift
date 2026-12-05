@@ -30,6 +30,7 @@ final class EditorWindow: NSWindow {
         let root = EditorView(
             model: model,
             onCopy: { [weak self] in self?.copyAndClose() },
+            onCopyForAgent: { [weak self] in self?.copyForAgentAndClose() },
             onSave: { [weak self] in self?.save() },
             onSlices: { [weak self] in self?.saveSlices() },
             onKeyCommand: { [weak self] event in self?.handleKey(event) ?? false },
@@ -130,6 +131,10 @@ final class EditorWindow: NSWindow {
         copyAndClose()
     }
 
+    @objc func moldCopyForAgent(_ sender: Any?) {
+        copyForAgentAndClose()
+    }
+
     @objc func moldSave(_ sender: Any?) {
         save()
     }
@@ -163,6 +168,15 @@ final class EditorWindow: NSWindow {
     func copyAndClose() {
         persist()
         if model.copyToPasteboard() {
+            close()
+        } else {
+            model.showToast(L10n.tr("editor.toast.copy_failed"))
+        }
+    }
+
+    func copyForAgentAndClose() {
+        persist()
+        if model.copyForAgent() {
             close()
         } else {
             model.showToast(L10n.tr("editor.toast.copy_failed"))

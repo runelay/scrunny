@@ -478,6 +478,9 @@ enum AgentTools {
         let metadata = disk.readMetadata(at: url)
         info["text"] = metadata?.text ?? NSNull()
         info["annotations"] = metadata?.annotations.count ?? 0
+        info["notes"] = (metadata?.annotations ?? []).filter { $0.kind == .step && !$0.note.isEmpty }.map {
+            ["number": Int($0.text) ?? 0, "x": Int($0.start.x.rounded()), "y": Int($0.start.y.rounded()), "comment": $0.note] as [String: Any]
+        }
         info["variant"] = framed ? "framed" : "original"
         guard let picture = image(url, framed: framed, maxSize: maxSize(args)) else { throw AgentError("Could not read the image") }
         return result(info, image: picture)

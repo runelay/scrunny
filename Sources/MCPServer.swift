@@ -153,6 +153,7 @@ enum MCPServer {
     - Every tool takes and returns ids. An id is the absolute path of the screenshot package; keep it to read, rename, move, copy or delete later.
     - To find an earlier screenshot, use search_screenshots for words seen in it (OCR text and names) and \
     list_screenshots to browse by folder, app or date. Then get_screenshot to look at it.
+    - The user leaves numbered feedback notes on screenshots (pins with a comment each). get_screenshot returns them as notes; treat each one as a request to act on at that spot.
     - Give screenshots short descriptive names with rename_screenshot, or pass name and folder to take_screenshot directly. \
     Call list_folders before inventing new folders, and reuse the existing ones.
     - To record the screen, call list_recording_targets, then start_recording (with duration_seconds to let it stop by itself) \
@@ -237,7 +238,7 @@ enum MCPServer {
         [
             "name": "get_screenshot",
             "title": "Get screenshot",
-            "description": "Look at one screenshot: returns its metadata, its OCR text if already read, and the image.",
+            "description": "Look at one screenshot: returns its metadata, its OCR text if already read, the user's numbered feedback notes (number, x and y in original image pixels, comment), and the image.",
             "inputSchema": schema(["id": idProperty, "variant": variantProperty, "max_size": maxSizeProperty], required: ["id"]),
             "annotations": readOnly
         ],

@@ -6,13 +6,16 @@ enum Exporter {
     }
 
     @discardableResult
-    static func copyImage(_ png: Data, tiff prepared: Data? = nil) -> Bool {
+    static func copyImage(_ png: Data, tiff prepared: Data? = nil, text: String? = nil) -> Bool {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         item.setData(png, forType: .png)
         if let tiff = prepared ?? tiff(from: png) {
             item.setData(tiff, forType: .tiff)
+        }
+        if let text {
+            item.setString(text, forType: .string)
         }
         return pasteboard.writeObjects([item])
     }
