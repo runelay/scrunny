@@ -145,9 +145,10 @@ struct Annotation: Identifiable, Equatable, Codable {
     var lineWidth: CGFloat
     var text: String = ""
     var fontSize: CGFloat = 0
+    var note: String = ""
 
     private enum CodingKeys: String, CodingKey {
-        case kind, start, end, points, color, lineWidth, text, fontSize
+        case kind, start, end, points, color, lineWidth, text, fontSize, note
     }
 
     init(
@@ -176,6 +177,7 @@ struct Annotation: Identifiable, Equatable, Codable {
         lineWidth = try container.decode(CGFloat.self, forKey: .lineWidth)
         text = (try? container.decode(String.self, forKey: .text)) ?? ""
         fontSize = (try? container.decode(CGFloat.self, forKey: .fontSize)) ?? 0
+        note = (try? container.decode(String.self, forKey: .note)) ?? ""
     }
 
     func encode(to encoder: Encoder) throws {
@@ -188,6 +190,7 @@ struct Annotation: Identifiable, Equatable, Codable {
         try container.encode(lineWidth, forKey: .lineWidth)
         try container.encode(text, forKey: .text)
         try container.encode(fontSize, forKey: .fontSize)
+        try container.encode(note, forKey: .note)
     }
 
     var rect: CGRect {

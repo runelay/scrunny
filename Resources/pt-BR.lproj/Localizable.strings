@@ -299,6 +299,9 @@
 "editor.save.help" = "Salvar na Mesa (⌘S)";
 "editor.copy.help" = "Copiar e fechar (⌘C)";
 "editor.toast.copy_failed" = "Não foi possível copiar a imagem";
+"editor.copy_agent" = "Copiar para agente";
+"editor.copy_agent.help" = "Copiar a imagem e as notas numeradas para um agente de IA e fechar (⇧⌘C)";
+"editor.note.placeholder" = "Comentário para o agente";
 "editor.toast.slices_saved" = "%1$ld fatias em %2$@";
 "editor.toast.slices_failed" = "Não foi possível salvar as fatias";
 "editor.toast.saved" = "Salvo na Mesa como %@";

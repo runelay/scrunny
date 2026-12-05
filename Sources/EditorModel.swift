@@ -13,6 +13,7 @@ final class EditorModel: ObservableObject {
     let pixelScale: CGFloat
     let temporaryURL: URL?
     let createdAt: Date
+    let captureSource: CaptureSource?
     var captureURL: URL?
 
     var annotations: [Annotation] = []
@@ -29,6 +30,7 @@ final class EditorModel: ObservableObject {
     @Published var padding: Double
     @Published var cornerRadius: Double
     @Published var toast: String?
+    @Published var noteFocusRequests = 0
 
     struct Snapshot {
         let annotations: [Annotation]
@@ -38,6 +40,7 @@ final class EditorModel: ObservableObject {
     @Published private var undoStack: [Snapshot] = []
     @Published private var redoStack: [Snapshot] = []
     private var toastTask: Task<Void, Never>?
+    private var noteEditID: UUID?
     private var savedFrame: FrameSettings
     private var savedAnnotations: [Annotation]
     private var savedComposition: Composition
@@ -52,6 +55,7 @@ final class EditorModel: ObservableObject {
         self.captureURL = captureURL
         pixelScale = CGFloat(metadata.pixelScale)
         createdAt = metadata.createdAt
+        captureSource = metadata.source
         annotations = metadata.annotations
         background = metadata.frame.background
         padding = metadata.frame.padding
@@ -165,7 +169,18 @@ final class EditorModel: ObservableObject {
         change(&annotations[index])
     }
 
+    func setSelectedNote(_ note: String) {
+        guard let selectedID, let index = annotations.firstIndex(where: { $0.id == selectedID }), annotations[index].note != note else { return }
+        if noteEditID != selectedID {
+            checkpoint()
+            noteEditID = selectedID
+        }
+        annotations[index].note = note
+        objectWillChange.send()
+    }
+
     func checkpoint() {
+        noteEditID = nil
         undoStack.append(Snapshot(annotations: annotations, composition: composition))
         if undoStack.count > 60 {
             undoStack.removeFirst()
@@ -196,6 +211,7 @@ final class EditorModel: ObservableObject {
     }
 
     private func restore(_ snapshot: Snapshot) {
+        noteEditID = nil
         annotations = snapshot.annotations
         composition = snapshot.composition
         dropStaleSelection()
@@ -343,6 +359,29 @@ final class EditorModel: ObservableObject {
     func copyToPasteboard() -> Bool {
         guard let data = renderPNG() else { return false }
         return Exporter.copyImage(data)
+    }
+
+    func copyForAgent() -> Bool {
+        guard let data = renderPNG() else { return false }
+        return Exporter.copyImage(data, text: agentFeedback())
+    }
+
+    func agentFeedback() -> String {
+        let title = [captureSource?.windowAppName ?? captureSource?.appName, captureSource?.windowTitle]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " — ")
+        var lines = ["## Feedback: \(title.isEmpty ? "Scrunny" : title)"]
+        if let original = captureURL.map(LibraryDisk.original) ?? temporaryURL {
+            lines.append("Image: \(original.path) (\(Int(imageSize.width))×\(Int(imageSize.height)) px)")
+        }
+        lines.append("")
+        let steps = annotations.filter { $0.kind == .step }.sorted { (Int($0.text) ?? 0) < (Int($1.text) ?? 0) }
+        for step in steps {
+            let note = step.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            lines.append("\(step.text). (\(Int(step.start.x.rounded())), \(Int(step.start.y.rounded()))) \(note.isEmpty ? "(no comment)" : note)")
+        }
+        return lines.joined(separator: "\n")
     }
 
     static func fileName() -> String {

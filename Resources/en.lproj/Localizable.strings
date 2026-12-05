@@ -299,6 +299,9 @@
 "editor.save.help" = "Save to Desktop (⌘S)";
 "editor.copy.help" = "Copy and close (⌘C)";
 "editor.toast.copy_failed" = "Couldn't copy the image";
+"editor.copy_agent" = "Copy for Agent";
+"editor.copy_agent.help" = "Copy the image and numbered notes for an AI agent and close (⇧⌘C)";
+"editor.note.placeholder" = "Comment for the agent";
 "editor.toast.slices_saved" = "%1$ld slices in %2$@";
 "editor.toast.slices_failed" = "Couldn't save the slices";
 "editor.toast.saved" = "Saved to Desktop as %@";

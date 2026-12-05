@@ -4,6 +4,7 @@ import SwiftUI
 struct EditorView: View {
     @ObservedObject var model: EditorModel
     let onCopy: () -> Void
+    let onCopyForAgent: () -> Void
     let onSave: () -> Void
     let onSlices: () -> Void
     let onKeyCommand: (NSEvent) -> Bool
@@ -14,6 +15,7 @@ struct EditorView: View {
     @State private var showsStickers = false
     @State private var showsFormat = false
     @State private var showsSplit = false
+    @FocusState private var noteFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,6 +26,14 @@ struct EditorView: View {
                 if model.tool == .position, model.selectedStickerID != nil {
                     VStack {
                         StickerBar(model: model)
+                            .padding(.top, 12)
+                        Spacer()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if let step = model.selectedAnnotation, step.kind == .step {
+                    VStack {
+                        noteField(step)
                             .padding(.top, 12)
                         Spacer()
                     }
@@ -41,6 +51,7 @@ struct EditorView: View {
                 }
             }
             .animation(Theme.spring, value: model.selectedStickerID)
+            .animation(Theme.spring, value: model.selectedID)
             .animation(Theme.spring, value: model.tool)
             .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
             .inspectFrame("editor.canvas")
@@ -49,6 +60,30 @@ struct EditorView: View {
         }
         .background(Theme.window)
         .ignoresSafeArea()
+        .onChange(of: model.noteFocusRequests) { _ in
+            DispatchQueue.main.async { noteFocused = true }
+        }
+    }
+
+    private func noteField(_ step: Annotation) -> some View {
+        HStack(spacing: 8) {
+            Text(step.text)
+                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                .foregroundStyle(Color.white)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(Circle().fill(Color(nsColor: step.color)))
+            TextField(L10n.tr("editor.note.placeholder"), text: Binding(
+                get: { model.selectedAnnotation?.note ?? "" },
+                set: { model.setSelectedNote($0) }
+            ))
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .focused($noteFocused)
+            .onSubmit { noteFocused = false }
+        }
+        .padding(.horizontal, 8)
+        .frame(width: 340, height: 34)
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.floating).shadow(color: Theme.shadow, radius: 6, y: 3))
     }
 
     private var topBar: some View {
@@ -241,6 +276,8 @@ struct EditorView: View {
             }
             .buttonStyle(PillButtonStyle(prominent: false))
             .help(L10n.tr("editor.save.help"))
+
+            BarIconButton(symbol: "sparkles", help: L10n.tr("editor.copy_agent.help"), action: onCopyForAgent)
 
             Button(action: onCopy) {
                 Label(L10n.tr("common.copy"), systemImage: "doc.on.doc")

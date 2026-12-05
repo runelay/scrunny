@@ -25,6 +25,7 @@ enum Inspector {
             switch target {
             case "setup": await inspectSetup()
             case "editor": await inspectEditor(temporary)
+            case "agent": await inspectAgent(temporary)
             case "library": await inspectLibrary(temporary)
             case "preview": await inspectPreview(temporary)
             case "about": await inspectAbout()
@@ -234,6 +235,44 @@ enum Inspector {
             }
             window.close()
         }
+    }
+
+    private static func inspectAgent(_ temporary: URL) async {
+        let source = temporary.appendingPathComponent("sample.png")
+        sampleImage(width: 2600, height: 1500, seed: 0, at: source)
+        var steps: [Annotation] = []
+        for (number, point, note) in [("1", CGPoint(x: 400, y: 300), "Button cut off on mobile"), ("2", CGPoint(x: 1800, y: 1100), "")] {
+            var step = Annotation(kind: .step, start: point, end: point, color: .systemRed, lineWidth: 6)
+            step.text = number
+            step.fontSize = 44
+            step.note = note
+            steps.append(step)
+        }
+        let decoded = (try? JSONDecoder().decode([Annotation].self, from: JSONEncoder().encode(steps))) ?? []
+        print("roundtrip notes:", decoded.map(\.note))
+        let legacy = #"{"kind":"step","start":[1,1],"end":[1,1],"lineWidth":6,"text":"1"}"#
+        print("legacy decode:", (try? JSONDecoder().decode(Annotation.self, from: Data(legacy.utf8))).map { "ok note=\"\($0.note)\"" } ?? "FAILED")
+        let app = CaptureSource(appName: "Safari", windowTitle: "Dashboard")
+        let metadata = CaptureMetadata(createdAt: Date(), pixelScale: 2, frame: .fallback, annotations: steps, source: app)
+        guard let model = EditorModel(source: source, metadata: metadata, captureURL: nil) else { return print("no model") }
+        print("--- feedback ---\n" + model.agentFeedback() + "\n---")
+        let window = EditorWindow(model: model)
+        window.prepareForDisplay()
+        show(window)
+        model.selectedID = steps[0].id
+        await wait(0.8)
+        model.setSelectedNote("Button cut off on mobile, fix padding")
+        model.setSelectedNote("Button cut off on mobile, fix padding!")
+        model.undo()
+        print("after undo:", model.annotations[0].note)
+        await wait(0.4)
+        if let path = output("") { render(window, to: path) }
+        window.setFrame(NSRect(x: 20, y: 60, width: 980, height: 640), display: true)
+        await wait(0.5)
+        report(window, label: "agent 980")
+        if let path = output("-980") { render(window, to: path) }
+        print("copied:", model.copyForAgent(), "text on pasteboard:", NSPasteboard.general.string(forType: .string) != nil, "png:", NSPasteboard.general.data(forType: .png) != nil)
+        window.close()
     }
 
     static func seedLibrary(_ temporary: URL) {
