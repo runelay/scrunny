@@ -57,6 +57,8 @@ struct BackgroundPicker: View {
     @ObservedObject var library: Library
     let selectedID: String?
     var columns: Int?
+    var styles: [BackgroundStyle]?
+    var allowsCreate = true
     let onPick: (BackgroundStyle) -> Void
     @State private var showsCreator = false
 
@@ -68,9 +70,10 @@ struct BackgroundPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: gridItems, alignment: .leading, spacing: 6) {
-                ForEach(library.backgrounds) { style in
+                ForEach(styles ?? library.backgrounds) { style in
                     BackgroundSwatch(style: style, isSelected: style.id == selectedID) { onPick(style) }
                 }
+                if allowsCreate {
                 Button {
                     withAnimation(Theme.spring) { showsCreator.toggle() }
                 } label: {
@@ -84,6 +87,7 @@ struct BackgroundPicker: View {
                 }
                 .buttonStyle(ClickableButtonStyle())
                 .help(L10n.tr("background.create"))
+                }
             }
             if showsCreator {
                 BackgroundCreator { style in
@@ -190,6 +194,21 @@ struct FrameSliders: View {
         VStack(spacing: 8) {
             row(L10n.tr("background.frame.padding"), value: $frame.padding, range: 0...160)
             row(L10n.tr("background.frame.corners"), value: $frame.cornerRadius, range: 0...40)
+            Toggle(isOn: Binding(get: { frame.isProportional }, set: { frame.proportionalPadding = $0 })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("background.frame.proportional"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(L10n.tr("background.frame.proportional.help"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.dimText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .clickableCursor()
         }
         .disabled(frame.background.isNone)
         .opacity(frame.background.isNone ? 0.4 : 1)

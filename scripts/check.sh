@@ -14,5 +14,5 @@ echo "Typechecking the demo build..."
 xcrun swiftc -typecheck -suppress-warnings -swift-version 5 -D DEMO -target arm64-apple-macos13.0 -sdk "$SDK" Sources/*.swift
 
 echo "Running recording checks..."
-xcrun swiftc -swift-version 5 -parse-as-library -sdk "$SDK" -o "$WORK/recording-check" Sources/RecordingMotion.swift Tools/RecordingCheck.swift
+xcrun swiftc -swift-version 5 -parse-as-library -sdk "$SDK" -o "$WORK/recording-check" Sources/RecordingMotion.swift Sources/FrameMargin.swift Tools/RecordingCheck.swift
 "$WORK/recording-check"

@@ -196,11 +196,15 @@ final class Library: ObservableObject {
     private init() {
         let settings = disk.readSettings()
         let defaults = UserDefaults.standard
-        defaultFrame = settings?.defaultFrame ?? FrameSettings(
+        var frame = settings?.defaultFrame ?? FrameSettings(
             background: BackgroundStyle.style(for: defaults.string(forKey: "backgroundID") ?? "violet"),
             padding: defaults.object(forKey: "padding") as? Double ?? FrameSettings.fallback.padding,
             cornerRadius: defaults.object(forKey: "cornerRadius") as? Double ?? FrameSettings.fallback.cornerRadius
         )
+        if frame.proportionalPadding == nil {
+            frame.proportionalPadding = true
+        }
+        defaultFrame = frame
         customBackgrounds = settings?.customBackgrounds ?? []
         customStickers = (settings?.customStickers ?? []).filter { !$0.hasPrefix(StickerFiles.retiredPrefix) }
         autoOrganize = settings?.autoOrganize ?? true

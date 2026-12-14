@@ -47,6 +47,7 @@ struct PlayerSurface: NSViewRepresentable {
 
 struct RecordingEditorView: View {
     @ObservedObject var model: RecordingEditorModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var library = Library.shared
 
     var body: some View {
@@ -54,24 +55,27 @@ struct RecordingEditorView: View {
             topBar
             HStack(alignment: .top, spacing: 0) {
                 stage
-                    .padding(.leading, 10)
                 RecordingInspector(model: model, library: library)
-                    .frame(width: 288)
+                    .frame(width: RecordingInspector.width)
                     .disabled(model.phase != .ready)
             }
             RecordingTimelineView(model: model)
-                .frame(height: 178)
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 12)
+                .padding(.top, RecordingTimelineView.topGap)
+                .padding(.bottom, RecordingTimelineView.spacing)
                 .disabled(model.phase != .ready)
                 .opacity(model.phase == .ready ? 1 : 0.4)
         }
-        .background(Theme.window)
+        .animation(reduceMotion ? nil : Theme.spring, value: RecordingTimelineView.laneCount(model))
+        .background(Theme.studio)
         .overlay {
             if model.showsCloseDialog {
                 RecordingCloseDialog(model: model)
             }
+        }
+        .sheet(isPresented: $model.showsVoiceover) {
+            VoiceoverSheet(model: model, recorder: model.voiceRecorder)
+                .localizedRoot()
         }
         .ignoresSafeArea()
     }
@@ -86,6 +90,33 @@ struct RecordingEditorView: View {
                 .frame(maxWidth: 420)
             HStack(spacing: 8) {
                 Spacer()
+                HStack(spacing: 0) {
+                    Button {
+                        model.undo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(GhostIconButtonStyle(size: 30))
+                    .disabled(!model.canUndo)
+                    .help(L10n.tr("editor.undo.help"))
+                    .accessibilityLabel(L10n.tr("editor.undo.help"))
+                    Capsule()
+                        .fill(Theme.hairline)
+                        .frame(width: 1, height: 14)
+                    Button {
+                        model.redo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.forward")
+                    }
+                    .buttonStyle(GhostIconButtonStyle(size: 30))
+                    .disabled(!model.canRedo)
+                    .help(L10n.tr("editor.redo.help"))
+                    .accessibilityLabel(L10n.tr("editor.redo.help"))
+                }
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
+                .disabled(model.phase != .ready)
+                LookPresetButton(model: model)
+                    .disabled(model.phase != .ready)
                 Button {
                     RecordingEditorWindow.confirmTrash(for: model)
                 } label: {
@@ -109,7 +140,7 @@ struct RecordingEditorView: View {
                         .localizedRoot()
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity)
         .frame(height: RecordingEditorWindow.topBarHeight)
@@ -118,7 +149,7 @@ struct RecordingEditorView: View {
 
     private var stage: some View {
         ZStack {
-            Theme.canvas
+            Color.clear
             switch model.phase {
             case .loading:
                 ProgressView()
@@ -139,13 +170,93 @@ struct RecordingEditorView: View {
                     .aspectRatio(model.canvasAspect, contentMode: .fit)
                     .inspectFrame("recording.player")
                     .shadow(color: Theme.shadow, radius: 14, y: 6)
-                    .padding(28)
+                    .padding(.horizontal, 60)
+                    .padding(.top, 16)
+                    .padding(.bottom, RecordingTimelineView.stageGap)
                     .contentShape(Rectangle())
                     .onTapGesture { model.togglePlay() }
                     .help(L10n.tr("video.player.help"))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .overlay(alignment: .top) {
+            if model.isRecordingVoiceover {
+                VoiceoverBanner(model: model)
+                    .padding(.top, 4)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if model.phase == .ready {
+                RecordingToolPill(model: model)
+                    .padding(.leading, 14)
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+
+struct RecordingToolPill: View {
+    @ObservedObject var model: RecordingEditorModel
+
+    var body: some View {
+        VStack(spacing: 2) {
+            tool("plus.magnifyingglass", L10n.tr("video.timeline.add_zoom")) { model.addZoom() }
+            tool("sparkle.magnifyingglass", L10n.tr("video.zoom.auto"), isActive: model.project.autoZoom) {
+                model.setAutoZoom(!model.project.autoZoom)
+            }
+            separator
+            tool("forward", L10n.tr("video.speed.add")) { model.addSpeed() }
+            tool("scissors", L10n.tr("video.timeline.split"), isActive: model.splitMode) { model.splitAtPlayhead() }
+            separator
+            tool("cursorarrow", L10n.tr("video.cursor.show"), isActive: model.project.cursor.visible && model.hasCursor) {
+                model.project.cursor.visible.toggle()
+            }
+            .disabled(!model.hasCursor)
+            if model.hasWebcam {
+                tool(model.project.webcam.visible ? "video" : "video.slash", L10n.tr("video.webcam.show"), isActive: model.project.webcam.visible) {
+                    model.project.webcam.visible.toggle()
+                }
+            }
+            if model.hasKeystrokes {
+                tool("keyboard", L10n.tr("video.keystrokes.show"), isActive: model.project.showsKeystrokes) {
+                    model.project.showsKeystrokes.toggle()
+                }
+            }
+            separator
+            tool("mic", L10n.tr("video.voiceover.title"), isActive: model.isRecordingVoiceover) {
+                if model.isRecordingVoiceover {
+                    model.stopVoiceover()
+                } else {
+                    model.pause()
+                    model.showsVoiceover = true
+                }
+            }
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.xl, style: .continuous)
+                .fill(Theme.floating)
+                .shadow(color: Theme.shadow, radius: 10, y: 4)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.tr("video.tools.label"))
+    }
+
+    private var separator: some View {
+        Capsule()
+            .fill(Theme.hairline)
+            .frame(width: 16, height: 1)
+            .padding(.vertical, 4)
+    }
+
+    private func tool(_ symbol: String, _ help: String, isActive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+        }
+        .buttonStyle(GhostIconButtonStyle(isActive: isActive))
+        .help(help)
+        .accessibilityLabel(help)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 

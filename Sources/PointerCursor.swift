@@ -33,21 +33,51 @@ struct CursorRect: NSViewRepresentable {
     }
 }
 
-struct ClickableCursor: ViewModifier {
+enum PointerKind {
+    case link, resize, grab, grabbing, crosshair
+
+    var cursor: NSCursor {
+        switch self {
+        case .link: return .pointingHand
+        case .resize: return .resizeLeftRight
+        case .grab: return .openHand
+        case .grabbing: return .closedHand
+        case .crosshair: return .crosshair
+        }
+    }
+
+    @available(macOS 15.0, *)
+    var style: PointerStyle {
+        switch self {
+        case .link: return .link
+        case .resize: return .columnResize
+        case .grab: return .grabIdle
+        case .grabbing: return .grabActive
+        case .crosshair: return .rectSelection
+        }
+    }
+}
+
+struct PointerCursor: ViewModifier {
+    let kind: PointerKind
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
-            content.pointerStyle(isEnabled ? .link : nil)
+            content.pointerStyle(isEnabled ? kind.style : nil)
         } else {
-            content.overlay(CursorRect(cursor: isEnabled ? .pointingHand : nil))
+            content.overlay(CursorRect(cursor: isEnabled ? kind.cursor : nil))
         }
     }
 }
 
 extension View {
+    func pointer(_ kind: PointerKind) -> some View {
+        modifier(PointerCursor(kind: kind))
+    }
+
     func clickableCursor() -> some View {
-        modifier(ClickableCursor())
+        pointer(.link)
     }
 }
 

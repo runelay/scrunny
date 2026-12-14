@@ -29,6 +29,7 @@ final class EditorModel: ObservableObject {
     @Published var background: BackgroundStyle
     @Published var padding: Double
     @Published var cornerRadius: Double
+    @Published var proportionalPadding: Bool?
     @Published var toast: String?
     @Published var noteFocusRequests = 0
 
@@ -60,6 +61,7 @@ final class EditorModel: ObservableObject {
         background = metadata.frame.background
         padding = metadata.frame.padding
         cornerRadius = metadata.frame.cornerRadius
+        proportionalPadding = metadata.frame.proportionalPadding
         savedFrame = metadata.frame
         savedAnnotations = metadata.annotations
         composition = metadata.composition ?? .standard
@@ -73,7 +75,7 @@ final class EditorModel: ObservableObject {
     }
 
     var frame: FrameSettings {
-        FrameSettings(background: background, padding: padding, cornerRadius: cornerRadius)
+        FrameSettings(background: background, padding: padding, cornerRadius: cornerRadius, proportionalPadding: proportionalPadding)
     }
 
     func pendingMetadata() -> CaptureMetadata? {
@@ -98,7 +100,7 @@ final class EditorModel: ObservableObject {
         if let draft {
             items.append(draft)
         }
-        return Scene(
+        var scene = Scene(
             image: image,
             imageSize: imageSize,
             pixelScale: pixelScale,
@@ -109,11 +111,13 @@ final class EditorModel: ObservableObject {
             composition: composition,
             stickerMaxPixel: 1024
         )
+        scene.proportionalPadding = proportionalPadding ?? false
+        return scene
     }
 
     var exportScene: Scene? {
         guard let source = captureURL.map(LibraryDisk.original) ?? temporaryURL, let full = ImageLoading.full(source) else { return nil }
-        return Scene(
+        var scene = Scene(
             image: full,
             imageSize: imageSize,
             pixelScale: pixelScale,
@@ -123,6 +127,8 @@ final class EditorModel: ObservableObject {
             annotations: annotations,
             composition: composition
         )
+        scene.proportionalPadding = proportionalPadding ?? false
+        return scene
     }
 
     var selectedAnnotation: Annotation? {

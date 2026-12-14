@@ -114,6 +114,11 @@ struct CursorSettings: Codable, Equatable {
     var hidesWhenIdle = true
     var idleDelay = 2.5
     var clickEffect = true
+    var style: CursorStyle?
+    var alwaysPointer = false
+    var loops = false
+    var clickSound: ClickSoundStyle?
+    var clickVolume = 0.6
 
     init() {}
 
@@ -126,6 +131,11 @@ struct CursorSettings: Codable, Equatable {
         hidesWhenIdle = (try? container.decode(Bool.self, forKey: .hidesWhenIdle)) ?? fallback.hidesWhenIdle
         idleDelay = Placement.finite(try? container.decode(Double.self, forKey: .idleDelay), Self.idleRange, fallback.idleDelay)
         clickEffect = (try? container.decode(Bool.self, forKey: .clickEffect)) ?? fallback.clickEffect
+        style = try? container.decode(CursorStyle.self, forKey: .style)
+        alwaysPointer = (try? container.decode(Bool.self, forKey: .alwaysPointer)) ?? false
+        loops = (try? container.decode(Bool.self, forKey: .loops)) ?? false
+        clickSound = try? container.decode(ClickSoundStyle.self, forKey: .clickSound)
+        clickVolume = Placement.finite(try? container.decode(Double.self, forKey: .clickVolume), ClickSounds.volumeRange, fallback.clickVolume)
     }
 }
 
@@ -134,6 +144,7 @@ struct MotionBlurSettings: Codable, Equatable {
 
     var enabled = true
     var amount = 0.5
+    var cinematic = true
 
     init() {}
 
@@ -142,6 +153,13 @@ struct MotionBlurSettings: Codable, Equatable {
         let fallback = MotionBlurSettings()
         enabled = (try? container.decode(Bool.self, forKey: .enabled)) ?? fallback.enabled
         amount = Placement.finite(try? container.decode(Double.self, forKey: .amount), Self.amountRange, fallback.amount)
+        cinematic = (try? container.decode(Bool.self, forKey: .cinematic)) ?? false
+    }
+
+    static var legacy: MotionBlurSettings {
+        var settings = MotionBlurSettings()
+        settings.cinematic = false
+        return settings
     }
 }
 
@@ -152,6 +170,9 @@ struct WebcamSettings: Codable, Equatable {
     var size = WebcamSize.medium
     var mirrored = true
     var shrinksOnZoom = true
+    var grade = ColorGrade()
+    var crop: CropRect?
+    var tracksFace = false
 
     init() {}
 
@@ -164,6 +185,9 @@ struct WebcamSettings: Codable, Equatable {
         size = (try? container.decode(WebcamSize.self, forKey: .size)) ?? fallback.size
         mirrored = (try? container.decode(Bool.self, forKey: .mirrored)) ?? fallback.mirrored
         shrinksOnZoom = (try? container.decode(Bool.self, forKey: .shrinksOnZoom)) ?? fallback.shrinksOnZoom
+        grade = (try? container.decode(ColorGrade.self, forKey: .grade)) ?? ColorGrade()
+        crop = try? container.decode(CropRect.self, forKey: .crop)
+        tracksFace = (try? container.decode(Bool.self, forKey: .tracksFace)) ?? false
     }
 }
 
@@ -237,6 +261,11 @@ struct RecordingProject: Codable, Equatable {
     var cuts: [TimeRange] = []
     var speed = SpeedSettings()
     var export = ExportSettings()
+    var voiceovers: [VoiceoverClip] = []
+    var wallpaper: RecordingWallpaper?
+    var screenCrop: CropRect?
+    var layouts: [LayoutBlock] = []
+    var masks: [MaskBlock] = []
 
     init(frame: FrameSettings) {
         self.frame = frame
@@ -256,13 +285,18 @@ struct RecordingProject: Codable, Equatable {
         }
         cursor = (try? container.decode(CursorSettings.self, forKey: .cursor)) ?? CursorSettings()
         webcam = (try? container.decode(WebcamSettings.self, forKey: .webcam)) ?? WebcamSettings()
-        motionBlur = (try? container.decode(MotionBlurSettings.self, forKey: .motionBlur)) ?? MotionBlurSettings()
+        motionBlur = (try? container.decode(MotionBlurSettings.self, forKey: .motionBlur)) ?? .legacy
         showsKeystrokes = (try? container.decode(Bool.self, forKey: .showsKeystrokes)) ?? true
         trim = try? container.decode(TimeRange.self, forKey: .trim)
         splits = ((try? container.decode([Double].self, forKey: .splits)) ?? []).filter { $0.isFinite && $0 > 0 }
         cuts = TimeRange.merged(((try? container.decode([Lenient<TimeRange>].self, forKey: .cuts)) ?? []).compactMap(\.value))
         speed = (try? container.decode(SpeedSettings.self, forKey: .speed)) ?? SpeedSettings()
         export = (try? container.decode(ExportSettings.self, forKey: .export)) ?? ExportSettings()
+        voiceovers = ((try? container.decode([Lenient<VoiceoverClip>].self, forKey: .voiceovers)) ?? []).compactMap(\.value)
+        wallpaper = try? container.decode(RecordingWallpaper.self, forKey: .wallpaper)
+        screenCrop = try? container.decode(CropRect.self, forKey: .screenCrop)
+        layouts = ((try? container.decode([Lenient<LayoutBlock>].self, forKey: .layouts)) ?? []).compactMap(\.value)
+        masks = ((try? container.decode([Lenient<MaskBlock>].self, forKey: .masks)) ?? []).compactMap(\.value)
     }
 
     static func decode(_ data: Data?, defaultFrame: FrameSettings) -> RecordingProject? {

@@ -27,6 +27,7 @@ struct RecordingCheck {
         checkKeystrokes()
         checkWebcamAlignment()
         checkPauses()
+        checkFrameMargin()
         if failures == 0 {
             print("recording checks passed")
         } else {
@@ -306,6 +307,17 @@ struct RecordingCheck {
         let after = WebcamAlignment.segments(start: 10, end: 11, offset: 0, duration: 5)
         expect(after == [WebcamAlignment.Segment(kind: .holdLast, at: 0, duration: 1, source: 5)], "piece entirely after the webcam holds its last frame")
         expect(WebcamAlignment.segments(start: 0, end: 1, offset: 0, duration: 0).isEmpty, "empty webcam adds nothing")
+    }
+
+    static func checkFrameMargin() {
+        expect(close(FrameMargin.effective(56, shortSide: 88, proportional: true), 19.6), "88 pt capture uses the floor")
+        expect(close(FrameMargin.effective(160, shortSide: 88, proportional: true), 56), "floor scales the slider linearly")
+        expect(close(FrameMargin.effective(56, shortSide: 200, proportional: true), 40), "200 pt capture scales by 200/280")
+        expect(close(FrameMargin.effective(160, shortSide: 200, proportional: true), 160 * 200 / 280), "200 pt capture at the top of the slider")
+        expect(close(FrameMargin.effective(56, shortSide: 800, proportional: true), 56), "large captures are unchanged")
+        expect(close(FrameMargin.effective(160, shortSide: 280, proportional: true), 160), "reference size is unchanged")
+        expect(close(FrameMargin.effective(56, shortSide: 88, proportional: false), 56), "off keeps the fixed margin")
+        expect(close(FrameMargin.effective(0, shortSide: 88, proportional: true), 0), "zero stays zero")
     }
 
     static func checkPauses() {

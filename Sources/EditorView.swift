@@ -218,6 +218,17 @@ struct EditorView: View {
             sliderControl(title: L10n.tr("background.frame.padding"), value: $model.padding, range: 0...160)
                 .disabled(model.background.isNone)
                 .opacity(model.background.isNone ? 0.4 : 1)
+            Toggle(isOn: Binding(get: { model.proportionalPadding ?? false }, set: { model.proportionalPadding = $0 })) {
+                Text(L10n.tr("background.frame.proportional.short"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .clickableCursor()
+            .help(L10n.tr("background.frame.proportional.help"))
+            .disabled(model.background.isNone)
+            .opacity(model.background.isNone ? 0.4 : 1)
             sliderControl(title: L10n.tr("background.frame.corners"), value: $model.cornerRadius, range: 0...40)
                 .disabled(model.background.isNone)
                 .opacity(model.background.isNone ? 0.4 : 1)

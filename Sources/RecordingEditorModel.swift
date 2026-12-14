@@ -11,6 +11,9 @@ enum TimelineSelection: Equatable {
     case zoom(UUID)
     case speed(UUID)
     case clip(TimeRange)
+    case voice(UUID)
+    case layout(UUID)
+    case mask(UUID)
 }
 
 struct TimelineClip: Identifiable, Equatable {
@@ -46,6 +49,7 @@ final class RecordingEditorModel: ObservableObject {
     private struct CameraKey: Equatable {
         let segments: [ZoomSegment]
         let layout: RecordingLayout
+        let crop: CropRect?
     }
 
     static let previewLongSide = 1600.0
@@ -70,6 +74,13 @@ final class RecordingEditorModel: ObservableObject {
     @Published var splitMode = false
     @Published private(set) var exportAction: ExportAction = .copy
     @Published private(set) var isUploading = false
+    @Published var showsVoiceover = false
+    @Published private(set) var isRecordingVoiceover = false
+
+    let voiceRecorder = VoiceoverRecorder()
+    @Published private(set) var voiceStart: Double?
+    private(set) var voiceLead: Double?
+    private var voiceOrigin: Double?
 
     let clock = PlaybackClock()
     let player = AVPlayer()
@@ -84,7 +95,18 @@ final class RecordingEditorModel: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var saveTask: Task<Void, Never>?
     private var rebuildTask: Task<Void, Never>?
+    static let playbackRates: [Float] = [0.5, 1, 1.5, 2]
+    @Published var playbackRate: Float = 1 {
+        didSet {
+            player.defaultRate = playbackRate
+            if isPlaying, !isRecordingVoiceover {
+                player.rate = playbackRate
+            }
+        }
+    }
+    @Published private(set) var isTrackingFace = false
     private var exportTask: Task<Void, Never>?
+    private(set) var exportStarted = Date()
     private var refreshQueued = false
     private var seekTarget: Double?
     private var isSeeking = false
@@ -116,6 +138,11 @@ final class RecordingEditorModel: ObservableObject {
     var hasTypingData: Bool { !(input?.typingTimes.isEmpty ?? true) }
     var typingNotice: String {
         input?.keyTimingMissing == true ? L10n.tr("video.speed.no_access") : L10n.tr("video.speed.no_events")
+    }
+
+    var screenAspect: CGFloat {
+        guard let size = media?.videoSize, size.height > 0 else { return 16.0 / 9 }
+        return size.width / size.height
     }
 
     var canvasAspect: CGSize {
@@ -166,6 +193,7 @@ final class RecordingEditorModel: ObservableObject {
             timeMap = makeTimeMap(media)
             try rebuildPlayer(keeping: timeMap.source(at: 0))
             phase = .ready
+            loadFaceTrack()
             if needsSave {
                 save()
             }
@@ -209,7 +237,10 @@ final class RecordingEditorModel: ObservableObject {
         comparable.export = project.export
         guard comparable != project else { return }
         recordHistory(old)
-        if old.trim != project.trim || old.cuts != project.cuts || old.speed.segments != project.speed.segments {
+        if project.webcam.tracksFace, !old.webcam.tracksFace {
+            loadFaceTrack()
+        }
+        if old.trim != project.trim || old.cuts != project.cuts || old.speed.segments != project.speed.segments || old.voiceovers != project.voiceovers || old.cursor.clickSound != project.cursor.clickSound || old.cursor.clickVolume != project.cursor.clickVolume {
             scheduleRebuild()
         } else {
             queueRefresh()
@@ -228,6 +259,9 @@ final class RecordingEditorModel: ObservableObject {
         lastEdit = now
         redoStack.removeAll()
     }
+
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
@@ -254,6 +288,12 @@ final class RecordingEditorModel: ObservableObject {
             selection = nil
         } else if case .clip(let range) = selection, !clips.contains(where: { $0.range == range }) {
             selection = nil
+        } else if case .voice(let id) = selection, !project.voiceovers.contains(where: { $0.id == id }) {
+            selection = nil
+        } else if case .layout(let id) = selection, !project.layouts.contains(where: { $0.id == id }) {
+            selection = nil
+        } else if case .mask(let id) = selection, !project.masks.contains(where: { $0.id == id }) {
+            selection = nil
         }
     }
 
@@ -266,18 +306,32 @@ final class RecordingEditorModel: ObservableObject {
             timeMap: timeMap,
             renderSize: renderSize ?? layout.size(longSide: Self.previewLongSide),
             camera: cameraTrack(layout: layout),
-            hasWebcam: composition?.webcamID != nil
+            hasWebcam: composition?.webcamID != nil,
+            bundle: captureURL
         )
     }
 
     private func cameraTrack(layout: RecordingLayout) -> CameraTrack {
-        let key = CameraKey(segments: segments, layout: layout)
+        let key = CameraKey(segments: segments, layout: layout, crop: project.screenCrop)
         if let camera, camera.key == key {
             return camera.track
         }
-        let track = CameraTrack(segments: segments, cursor: input?.cursor, layout: layout, duration: duration)
+        let track = CameraTrack(segments: segments, cursor: input?.cursor(for: project), layout: layout, duration: duration)
         camera = (key, track)
         return track
+    }
+
+    func loadFaceTrack() {
+        guard project.webcam.tracksFace, !isTrackingFace else { return }
+        let url = LibraryDisk.webcam(in: captureURL)
+        guard FileManager.default.fileExists(atPath: url.path), FaceTracker.cached(url) == nil else { return }
+        isTrackingFace = true
+        Task { [weak self] in
+            _ = await FaceTracker.load(url)
+            guard let self else { return }
+            self.isTrackingFace = false
+            self.queueRefresh()
+        }
     }
 
     private func queueRefresh() {
@@ -312,7 +366,10 @@ final class RecordingEditorModel: ObservableObject {
     private func rebuildPlayer(keeping source: Double) throws {
         guard let media else { return }
         let map = makeTimeMap(media)
-        let composition = try RecordingComposition(media: media, timeMap: map)
+        let composition = try RecordingComposition(
+            media: media, timeMap: map, voiceovers: project.voiceovers, bundle: captureURL,
+            clicks: input?.clicks.map(\.t) ?? [], clickSound: ClickSounds.url(for: project.cursor)
+        )
         timeMap = map
         self.composition = composition
         let item = AVPlayerItem(asset: composition.asset)
@@ -337,9 +394,18 @@ final class RecordingEditorModel: ObservableObject {
     private func playerAdvanced(_ output: Double) {
         guard isPlaying, !isSeeking, seekTarget == nil else { return }
         clock.time = timeMap.source(at: output)
+        measureVoiceLead()
+    }
+
+    private func measureVoiceLead() {
+        guard isRecordingVoiceover, let origin = voiceOrigin else { return }
+        let played = player.currentTime().seconds - origin
+        guard played > 0.02, played < 1 else { return }
+        voiceLead = max(voiceLead ?? 0, voiceRecorder.recordedSeconds - played)
     }
 
     private func playbackEnded() {
+        stopVoiceover()
         isPlaying = false
         clock.time = timeMap.source(at: timeMap.duration)
     }
@@ -347,6 +413,7 @@ final class RecordingEditorModel: ObservableObject {
     func togglePlay() {
         guard phase == .ready else { return }
         if isPlaying {
+            stopVoiceover()
             player.pause()
             isPlaying = false
             return
@@ -359,6 +426,7 @@ final class RecordingEditorModel: ObservableObject {
     }
 
     func pause() {
+        stopVoiceover()
         guard isPlaying else { return }
         player.pause()
         isPlaying = false
@@ -436,6 +504,8 @@ final class RecordingEditorModel: ObservableObject {
     func close() {
         save()
         isClosed = true
+        stopVoiceover()
+        voiceRecorder.shutdown()
         cancelExport()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -535,6 +605,44 @@ final class RecordingEditorModel: ObservableObject {
         project.zoomSegments = list
     }
 
+    private func updateZoom(_ id: UUID, _ change: (inout ZoomSegment) -> Void) {
+        var list = segments
+        guard let index = list.firstIndex(where: { $0.id == id }) else { return }
+        change(&list[index])
+        list[index].isAuto = false
+        project.zoomSegments = list
+    }
+
+    func setZoomStyle(_ id: UUID, style: ZoomStyle) {
+        updateZoom(id) { $0.style = style }
+    }
+
+    func setLoupeSize(_ id: UUID, size: Double) {
+        updateZoom(id) { $0.loupeSize = min(max(size, ZoomSegment.loupeSizeRange.lowerBound), ZoomSegment.loupeSizeRange.upperBound) }
+    }
+
+    func setZoomFocus(_ id: UUID, focus: ZoomFocus?) {
+        updateZoom(id) { segment in
+            segment.focus = focus.map { ZoomFocus(x: min(max($0.x, 0), 1), y: min(max($0.y, 0), 1)) }
+        }
+    }
+
+    func suggestedFocus(for segment: ZoomSegment) -> ZoomFocus {
+        guard let cursor = input?.cursor(for: project) else { return ZoomFocus(x: 0.5, y: 0.5) }
+        let point = cursor.position(at: segment.start + min(0.6, (segment.end - segment.start) / 2), smooth: true)
+        return ZoomFocus(x: min(max(Double(point.x), 0), 1), y: min(max(Double(point.y), 0), 1))
+    }
+
+    func thumbnail(at time: Double) -> CGImage? {
+        guard !thumbnails.isEmpty, duration > 0 else { return nil }
+        let index = Int(time / duration * Double(thumbnails.count))
+        let image = thumbnails[min(max(index, 0), thumbnails.count - 1)]
+        guard let crop = project.screenCrop, !crop.isFull else { return image }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let area = CGRect(x: crop.x * bounds.width, y: crop.y * bounds.height, width: crop.width * bounds.width, height: crop.height * bounds.height)
+        return image.cropping(to: area.integral.intersection(bounds)) ?? image
+    }
+
     func deleteZoom(_ id: UUID) {
         project.zoomSegments = segments.filter { $0.id != id }
         if selection == .zoom(id) {
@@ -631,6 +739,111 @@ final class RecordingEditorModel: ObservableObject {
         }
     }
 
+    func startVoiceover() {
+        guard phase == .ready, !isRecordingVoiceover, voiceRecorder.canRecord else { return }
+        pause()
+        if timeMap.output(at: clock.time) >= timeMap.duration - 0.3 {
+            seek(toSource: timeMap.source(at: 0))
+        }
+        let url = captureURL.appendingPathComponent("voiceover-\(UUID().uuidString).m4a")
+        voiceRecorder.onStarted = { [weak self] in self?.voiceoverBegan() }
+        voiceRecorder.onFinished = { [weak self] url, finished in self?.voiceoverEnded(url, finished: finished) }
+        voiceStart = nil
+        guard voiceRecorder.record(to: url) else { return }
+        isRecordingVoiceover = true
+        showsVoiceover = false
+    }
+
+    private func voiceoverBegan() {
+        guard isRecordingVoiceover, !isClosed else { return }
+        voiceOrigin = timeMap.output(at: clock.time)
+        voiceLead = nil
+        withAnimation(Theme.elastic) { voiceStart = clock.time }
+        player.isMuted = true
+        player.play()
+        player.rate = 1
+        isPlaying = true
+    }
+
+    func stopVoiceover() {
+        guard isRecordingVoiceover, voiceRecorder.isRecording else { return }
+        voiceRecorder.stop()
+    }
+
+    private func voiceoverEnded(_ url: URL, finished: Bool) {
+        let start = voiceStart
+        let live = voiceRecorder.livePeaks()
+        let lead = voiceLead
+        let played = voiceOrigin.map { timeMap.output(at: clock.time) - $0 }
+        voiceOrigin = nil
+        isRecordingVoiceover = false
+        player.isMuted = false
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        }
+        guard finished, let start, !isClosed else {
+            try? FileManager.default.removeItem(at: url)
+            withAnimation(Theme.settle) { voiceStart = nil }
+            return
+        }
+        Task { [weak self] in
+            let seconds = (try? await AVURLAsset(url: url).load(.duration))?.seconds ?? 0
+            guard let self else { return }
+            guard !self.isClosed, seconds.isFinite, seconds >= VoiceoverClip.minimumDuration else {
+                try? FileManager.default.removeItem(at: url)
+                withAnimation(Theme.settle) { self.voiceStart = nil }
+                return
+            }
+            var clip = VoiceoverClip(file: url.lastPathComponent, start: start, duration: seconds, length: seconds)
+            if let lead, let played {
+                clip.offset = min(max(0, lead), seconds - VoiceoverClip.minimumDuration)
+                let full = seconds - clip.offset
+                clip.duration = played < full && full - played < 0.5 ? max(VoiceoverClip.minimumDuration, played) : full
+            }
+            if !live.isEmpty {
+                WaveformStore.shared.seed(url, peaks: live)
+            }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                self.project.voiceovers = (self.project.voiceovers + [clip]).sorted { $0.start < $1.start }
+                self.voiceStart = nil
+                self.selection = .voice(clip.id)
+            }
+        }
+    }
+
+    func moveVoiceover(_ id: UUID, start: Double) {
+        guard let index = project.voiceovers.firstIndex(where: { $0.id == id }) else { return }
+        let clip = project.voiceovers[index]
+        project.voiceovers[index].start = min(max(0, start), max(0, duration - clip.duration))
+    }
+
+    func resizeVoiceover(_ id: UUID, edge: ZoomEdge, to time: Double) {
+        guard let index = project.voiceovers.firstIndex(where: { $0.id == id }) else { return }
+        var clip = project.voiceovers[index]
+        switch edge {
+        case .leading:
+            let lowest = max(-clip.offset, -clip.start)
+            let delta = min(max(time - clip.start, lowest), clip.duration - VoiceoverClip.minimumDuration)
+            clip.start += delta
+            clip.offset += delta
+            clip.duration -= delta
+        case .trailing:
+            let longest = min(clip.length - clip.offset, max(VoiceoverClip.minimumDuration, duration - clip.start))
+            clip.duration = min(max(time - clip.start, VoiceoverClip.minimumDuration), longest)
+        }
+        project.voiceovers[index] = clip
+    }
+
+    func deleteVoiceover(_ id: UUID) {
+        project.voiceovers.removeAll { $0.id == id }
+        if selection == .voice(id) {
+            selection = nil
+        }
+    }
+
     func setTrim(start: Double? = nil, end: Double? = nil) {
         var range = project.trimRange(duration: duration)
         if let start {
@@ -674,13 +887,19 @@ final class RecordingEditorModel: ObservableObject {
             if let clip = clips.first(where: { $0.range == range }), !clip.isCut {
                 toggleClip(clip)
             }
+        case .voice(let id):
+            deleteVoiceover(id)
+        case .layout(let id):
+            deleteLayout(id)
+        case .mask(let id):
+            deleteMask(id)
         case nil:
             break
         }
     }
 
     var canExport: Bool {
-        phase == .ready && exportTask == nil
+        phase == .ready && exportTask == nil && !isTrackingFace
     }
 
     func exportSize(_ settings: ExportSettings) -> CGSize {
@@ -716,15 +935,22 @@ final class RecordingEditorModel: ObservableObject {
         pause()
         save()
         let settings = project.export
-        guard let plan = makePlan(renderSize: exportSize(settings)) else { return }
+        guard var plan = makePlan(renderSize: exportSize(settings)) else { return }
+        plan.highQuality = true
         let map = timeMap
+        let voiceovers = project.voiceovers
+        let clicks = input?.clicks.map(\.t) ?? []
+        let clickSound = ClickSounds.url(for: project.cursor)
         let capture = captureURL
         let revision = RecordingRender.revision(of: capture)
         exportAction = action
+        exportStarted = Date()
         exportPhase = .running(0)
         exportTask = Task { [weak self] in
             do {
-                let composition = try RecordingComposition(media: media, timeMap: map)
+                let composition = try RecordingComposition(
+                    media: media, timeMap: map, voiceovers: voiceovers, bundle: capture, clicks: clicks, clickSound: clickSound
+                )
                 let progress: @MainActor (Double) -> Void = { value in
                     guard let self, case .running = self.exportPhase else { return }
                     self.exportPhase = .running(min(1, max(0, value)))
