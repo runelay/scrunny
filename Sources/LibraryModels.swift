@@ -4,13 +4,17 @@ struct FrameSettings: Codable, Equatable {
     var background: BackgroundStyle
     var padding: Double
     var cornerRadius: Double
+    var proportionalPadding: Bool?
+
+    var isProportional: Bool { proportionalPadding ?? false }
 
     static let fallback = FrameSettings(background: BackgroundStyle.all[1], padding: 56, cornerRadius: 12)
 
-    init(background: BackgroundStyle, padding: Double, cornerRadius: Double) {
+    init(background: BackgroundStyle, padding: Double, cornerRadius: Double, proportionalPadding: Bool? = nil) {
         self.background = background
         self.padding = padding
         self.cornerRadius = cornerRadius
+        self.proportionalPadding = proportionalPadding
     }
 
     init(from decoder: Decoder) throws {
@@ -19,6 +23,7 @@ struct FrameSettings: Codable, Equatable {
         background = (try? container.decode(BackgroundStyle.self, forKey: .background)) ?? fallback.background
         padding = FrameSettings.clamp(try? container.decode(Double.self, forKey: .padding), 0...160, fallback.padding)
         cornerRadius = FrameSettings.clamp(try? container.decode(Double.self, forKey: .cornerRadius), 0...40, fallback.cornerRadius)
+        proportionalPadding = try? container.decode(Bool.self, forKey: .proportionalPadding)
     }
 
     private static func clamp(_ value: Double?, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {

@@ -230,6 +230,14 @@ struct RecordingExportPopover: View {
                     .help(L10n.tr("video.export.link_help"))
                 }
                 Button {
+                    model.startExport(.copy)
+                } label: {
+                    Label(L10n.tr("video.export.copy"), systemImage: "doc.on.clipboard")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PillButtonStyle(height: 32))
+                .help(L10n.tr("video.export.copy_help"))
+                Button {
                     saveAs()
                 } label: {
                     Text(L10n.tr("video.export.save"))
@@ -267,13 +275,24 @@ struct RecordingExportPopover: View {
             }
             .frame(height: 6)
             HStack {
+                if let left = remaining(value) {
+                    Text(L10n.tr("video.export.remaining", left))
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Theme.dimText)
+                }
                 Spacer()
-                Button(L10n.tr("common.cancel")) { model.cancelExport() }
+                Button(L10n.tr("video.export.stop")) { model.cancelExport() }
                     .buttonStyle(PillButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
         }
         .transition(.opacity)
+    }
+
+    private func remaining(_ value: Double) -> String? {
+        let elapsed = Date().timeIntervalSince(model.exportStarted)
+        guard !model.isUploading, value > 0.04, value < 1, elapsed > 1 else { return nil }
+        return Format.duration(max(1, elapsed * (1 - value) / value))
     }
 
     private func finished(_ url: URL) -> some View {

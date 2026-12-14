@@ -74,7 +74,7 @@ final class RecordingEditorWindow: NSWindow, NSWindowDelegate {
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
         isRestorable = false
-        backgroundColor = Theme.nsWindow
+        backgroundColor = Theme.nsStudio
         minSize = NSSize(width: 980, height: 640)
         collectionBehavior = [.moveToActiveSpace, .fullScreenPrimary]
         delegate = self

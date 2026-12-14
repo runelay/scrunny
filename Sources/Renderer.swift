@@ -10,6 +10,7 @@ struct Scene {
     let imageSize: CGSize
     let composition: Composition
     let stickerMaxPixel: Int
+    var proportionalPadding = false
 
     init(
         image: CGImage,
@@ -45,6 +46,7 @@ struct Scene {
             composition: metadata.composition ?? .standard,
             stickerMaxPixel: stickerMaxPixel
         )
+        proportionalPadding = metadata.frame.isProportional
     }
 
     var unit: CGFloat {
@@ -52,7 +54,9 @@ struct Scene {
     }
 
     var padding: CGFloat {
-        background.isNone ? 0 : round(paddingPoints * unit)
+        guard !background.isNone else { return 0 }
+        let shortSide = Double(min(imageSize.width, imageSize.height) / max(pixelScale, 0.01))
+        return round(CGFloat(FrameMargin.effective(Double(paddingPoints), shortSide: shortSide, proportional: proportionalPadding)) * unit)
     }
 
     var cornerRadius: CGFloat {

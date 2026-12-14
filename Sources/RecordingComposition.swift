@@ -7,7 +7,7 @@ enum VideoFiles {
         var image: CGImage?
     }
 
-    static func firstFrame(_ url: URL, maxPixel: CGFloat) -> CGImage? {
+    static func firstFrame(_ url: URL, maxPixel: CGFloat, at seconds: Double = 0) -> CGImage? {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
@@ -15,7 +15,7 @@ enum VideoFiles {
         generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
         let box = Box()
         let done = DispatchSemaphore(value: 0)
-        generator.generateCGImageAsynchronously(for: .zero) { image, _, _ in
+        generator.generateCGImageAsynchronously(for: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { image, _, _ in
             box.image = image
             done.signal()
         }
@@ -120,8 +120,16 @@ final class RecordingComposition: @unchecked Sendable {
     let screenID: CMPersistentTrackID
     let webcamID: CMPersistentTrackID?
     let duration: CMTime
+    private let voices: [AVURLAsset]
 
-    init(media: RecordingMedia, timeMap: TimeMap) throws {
+    init(
+        media: RecordingMedia,
+        timeMap: TimeMap,
+        voiceovers: [VoiceoverClip] = [],
+        bundle: URL? = nil,
+        clicks: [Double] = [],
+        clickSound: URL? = nil
+    ) throws {
         let composition = AVMutableComposition()
         guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw RecordingMediaError.missingVideo
@@ -165,6 +173,53 @@ final class RecordingComposition: @unchecked Sendable {
         if let webcam, !webcamFilled {
             composition.removeTrack(webcam)
         }
+        var voices: [AVURLAsset] = []
+        if let bundle {
+            for clip in voiceovers where VoiceoverClip.isSafeName(clip.file) {
+                let source = AVURLAsset(url: bundle.appendingPathComponent(clip.file))
+                guard let track = source.tracks(withMediaType: .audio).first else { continue }
+                let at = Self.time(timeMap.output(at: clip.start))
+                let room = cursor - at
+                guard room > Self.time(0.05) else { continue }
+                let range = CMTimeRange(start: Self.time(clip.offset), duration: CMTimeMinimum(Self.time(clip.duration), room))
+                    .intersection(track.timeRange)
+                guard range.duration > .zero,
+                      let target = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                else { continue }
+                if (try? target.insertTimeRange(range, of: track, at: at)) != nil {
+                    voices.append(source)
+                } else {
+                    composition.removeTrack(target)
+                }
+            }
+        }
+        if let clickSound, !clicks.isEmpty {
+            let source = AVURLAsset(url: clickSound)
+            if let track = source.tracks(withMediaType: .audio).first,
+               let target = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                let length = track.timeRange.duration
+                let times = clicks
+                    .filter { at in timeMap.pieces.contains { at >= $0.start && at < $0.end } }
+                    .map { timeMap.output(at: $0) }
+                    .sorted()
+                var placed = false
+                for (index, at) in times.enumerated() {
+                    let start = Self.time(at)
+                    let limit = index + 1 < times.count ? Self.time(times[index + 1]) : cursor
+                    let duration = CMTimeMinimum(length, limit - start)
+                    guard duration > Self.time(0.01) else { continue }
+                    if (try? target.insertTimeRange(CMTimeRange(start: track.timeRange.start, duration: duration), of: track, at: start)) != nil {
+                        placed = true
+                    }
+                }
+                if placed {
+                    voices.append(source)
+                } else {
+                    composition.removeTrack(target)
+                }
+            }
+        }
+        self.voices = voices
         asset = composition
         screenID = video.trackID
         webcamID = webcamFilled ? webcam?.trackID : nil

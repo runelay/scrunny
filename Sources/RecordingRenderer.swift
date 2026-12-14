@@ -12,6 +12,11 @@ final class RenderPlan: @unchecked Sendable {
     let camera: CameraTrack
     let pills: [KeystrokePill]
     let showsWebcam: Bool
+    let lut: ColorLUT?
+    let bundle: URL?
+    var highQuality = false
+    var faces: FaceTrack?
+    var webcamOffset = 0.0
 
     init(
         project: RecordingProject,
@@ -22,7 +27,9 @@ final class RenderPlan: @unchecked Sendable {
         cursor: CursorTrack?,
         camera: CameraTrack,
         pills: [KeystrokePill],
-        showsWebcam: Bool
+        showsWebcam: Bool,
+        lut: ColorLUT? = nil,
+        bundle: URL? = nil
     ) {
         self.project = project
         self.layout = layout
@@ -33,13 +40,19 @@ final class RenderPlan: @unchecked Sendable {
         self.camera = camera
         self.pills = pills
         self.showsWebcam = showsWebcam
+        self.lut = lut
+        self.bundle = bundle
     }
 
     func resized(to size: CGSize) -> RenderPlan {
-        RenderPlan(
+        var plan = RenderPlan(
             project: project, layout: layout, renderSize: size, pixelScale: pixelScale, timeMap: timeMap,
-            cursor: cursor, camera: camera, pills: pills, showsWebcam: showsWebcam
+            cursor: cursor, camera: camera, pills: pills, showsWebcam: showsWebcam, lut: lut, bundle: bundle
         )
+        plan.highQuality = highQuality
+        plan.faces = faces
+        plan.webcamOffset = webcamOffset
+        return plan
     }
 
     var scale: Double { Double(renderSize.width) / max(1, Double(layout.canvas.width)) }
@@ -60,7 +73,7 @@ final class RenderPlan: @unchecked Sendable {
     private var frameKey: String {
         let frame = project.frame
         let background = frame.background
-        return "\(background.id)|\(background.hexColors)|\(background.imageFile ?? "")|\(frame.cornerRadius)|\(project.shadow)"
+        return "\(background.id)|\(background.hexColors)|\(background.imageFile ?? "")|\(frame.cornerRadius)|\(project.shadow)|\(project.wallpaper?.key ?? "")"
     }
 
     private var geometryKey: String {
@@ -147,11 +160,33 @@ enum MotionBlur {
         settings.enabled ? max(0, settings.amount) / 30 : 0
     }
 
-    static func camera(_ velocity: CameraVelocity, camera: CameraFrame, plan: RenderPlan) -> MotionBlur? {
+    static let sampleSpacing = 3.0
+    static let sampleCap = 16
+
+    static func travel(_ a: CGAffineTransform, _ b: CGAffineTransform, in bounds: CGRect) -> Double {
+        [CGPoint(x: bounds.minX, y: bounds.minY), CGPoint(x: bounds.maxX, y: bounds.minY), CGPoint(x: bounds.minX, y: bounds.maxY), CGPoint(x: bounds.maxX, y: bounds.maxY)]
+            .map { point -> Double in
+                let from = point.applying(a)
+                let to = point.applying(b)
+                return hypot(Double(to.x - from.x), Double(to.y - from.y))
+            }
+            .max() ?? 0
+    }
+
+    static func weighted(_ image: CIImage, _ weight: Double) -> CIImage {
+        image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: weight, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: weight, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: weight, w: 0),
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: weight)
+        ])
+    }
+
+    static func camera(_ velocity: CameraVelocity, camera: CameraFrame, plan: RenderPlan, limit override: Double? = nil) -> MotionBlur? {
         let shutter = shutter(plan.project.motionBlur)
         guard shutter > 0 else { return nil }
         let size = plan.renderSize
-        let limit = limit(size)
+        let limit = override ?? limit(size)
         let width = Double(size.width)
         let height = Double(size.height)
         let panX = velocity.x * plan.scale * camera.scale
@@ -200,18 +235,51 @@ enum RecordingRenderer {
         let bounds = CGRect(origin: .zero, size: size)
         let camera = plan.camera.frame(at: time)
         let view = cameraTransform(camera, plan: plan)
-        var image = (plan.base() ?? CIImage(color: .black).cropped(to: bounds)).transformed(by: view)
-        if let screen {
-            let velocity = plan.camera.velocity(at: time)
-            let output = CameraVelocity(scale: velocity.scale * rate, x: velocity.x * rate, y: velocity.y * rate)
-            let blur = MotionBlur.camera(output, camera: camera, plan: plan)
-            image = screenLayer(screen, plan: plan, view: view, zoom: camera.scale, blur: blur).composited(over: image)
+        let base = plan.base() ?? CIImage(color: .black).cropped(to: bounds)
+        let velocity = plan.camera.velocity(at: time)
+        let output = CameraVelocity(scale: velocity.scale * rate, x: velocity.x * rate, y: velocity.y * rate)
+        let scene = { (frame: CameraFrame, transform: CGAffineTransform, blur: MotionBlur?) -> CIImage in
+            var layer = base.transformed(by: transform)
+            if let screen {
+                layer = screenLayer(screen, time: time, plan: plan, view: transform, zoom: frame.scale, blur: blur).composited(over: layer)
+            }
+            if plan.project.cursor.visible, let cursor = plan.cursor, let pointer = cursorLayer(cursor, time: time, rate: rate, plan: plan, view: transform, zoom: frame.scale) {
+                layer = pointer.composited(over: layer)
+            }
+            return layer.cropped(to: bounds)
         }
-        if plan.project.cursor.visible, let cursor = plan.cursor, let layer = cursorLayer(cursor, time: time, rate: rate, plan: plan, view: view, zoom: camera.scale) {
-            image = layer.composited(over: image)
+        var image: CIImage
+        let settings = plan.project.motionBlur
+        let shutter = MotionBlur.shutter(settings) * rate
+        let opening = plan.camera.frame(at: time - shutter / 2)
+        let closing = plan.camera.frame(at: time + shutter / 2)
+        let travel = settings.cinematic && shutter > 0 && screen != nil
+            ? MotionBlur.travel(cameraTransform(opening, plan: plan), cameraTransform(closing, plan: plan), in: bounds)
+            : 0
+        if travel >= MotionBlur.threshold {
+            let count = min(MotionBlur.sampleCap, max(2, Int((travel / MotionBlur.sampleSpacing).rounded(.up))))
+            let weight = 1 / Double(count)
+            var sum: CIImage?
+            for index in 0..<count {
+                let at = time + shutter * ((Double(index) + 0.5) / Double(count) - 0.5)
+                let frame = plan.camera.frame(at: at)
+                let sample = MotionBlur.weighted(scene(frame, cameraTransform(frame, plan: plan), nil), weight)
+                sum = sum.map { sample.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? sample
+            }
+            image = (sum ?? scene(camera, view, nil)).cropped(to: bounds)
+            let gap = travel / Double(count)
+            if gap > 1.5, let fill = MotionBlur.camera(output, camera: camera, plan: plan, limit: gap * 0.6) {
+                image = fill.apply(to: image.clampedToExtent()).cropped(to: bounds)
+            }
+        } else {
+            let blur = settings.cinematic ? nil : MotionBlur.camera(output, camera: camera, plan: plan)
+            image = scene(camera, view, blur)
         }
-        image = image.cropped(to: bounds)
-        if plan.showsWebcam, let webcam, let layer = webcamLayer(webcam, plan: plan, camera: camera) {
+        let loupe = plan.camera.loupe(at: time)
+        if loupe.amount > LoupeRenderer.threshold {
+            image = LoupeRenderer.apply(loupe, to: image, renderSize: size, scale: plan.scale)
+        }
+        if plan.showsWebcam, let webcam, let layer = webcamLayer(webcam, time: time, plan: plan, camera: camera) {
             image = layer.composited(over: image)
         }
         if plan.project.showsKeystrokes, let pill = KeystrokePlanner.active(plan.pills, at: time), let layer = pillLayer(pill, time: time, plan: plan) {
@@ -230,10 +298,13 @@ enum RecordingRenderer {
             .concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2))
     }
 
-    private static func screenLayer(_ screen: CIImage, plan: RenderPlan, view: CGAffineTransform, zoom: Double, blur: MotionBlur?) -> CIImage {
+    private static func screenLayer(_ screen: CIImage, time: Double, plan: RenderPlan, view: CGAffineTransform, zoom: Double, blur: MotionBlur?) -> CIImage {
         let rect = plan.screenRect
+        guard screen.extent.width > 0, screen.extent.height > 0, !screen.extent.isInfinite else { return CIImage.empty() }
+        let covered = plan.project.masks.isEmpty ? screen : StageRenderer.masked(screen, masks: plan.project.masks, time: time)
+        let screen = plan.project.screenCrop.map { covered.cropped(to: $0.rect(in: covered.extent)) } ?? covered
         let extent = screen.extent
-        guard extent.width > 0, extent.height > 0, !extent.isInfinite else { return CIImage.empty() }
+        guard extent.width > 0, extent.height > 0 else { return CIImage.empty() }
         let fit = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
             .concatenating(CGAffineTransform(scaleX: rect.width / extent.width, y: rect.height / extent.height))
             .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
@@ -274,9 +345,16 @@ enum RecordingRenderer {
             }
         }
         let visibility = cursor.visibility(at: time, idleDelay: settings.hidesWhenIdle ? settings.idleDelay : nil)
-        let point = cursor.position(at: time, smooth: settings.smooth)
+        var point = cursor.position(at: time, smooth: settings.smooth)
+        if settings.loops, let first = plan.timeMap.pieces.first?.start, let last = plan.timeMap.pieces.last?.end, last > first {
+            let window = min(0.8, (last - first) / 4)
+            let amount = min(1, max(0, (time - (last - window)) / window))
+            let eased = amount * amount * (3 - 2 * amount)
+            let origin = cursor.position(at: first, smooth: settings.smooth)
+            point = CGPoint(x: point.x + (origin.x - point.x) * eased, y: point.y + (origin.y - point.y) * eased)
+        }
         let inside = point.x >= -0.01 && point.x <= 1.01 && point.y >= -0.01 && point.y <= 1.01
-        if visibility > 0.001, inside, let glyph = CursorGlyphs.glyph(for: cursor.kind(at: time)) {
+        if visibility > 0.001, inside, let glyph = CursorGlyphs.glyph(for: settings.alwaysPointer ? .arrow : cursor.kind(at: time), style: settings.style) {
             let press = settings.clickEffect ? cursor.pressScale(at: time) : 1
             let scale = unit * settings.size * press / CursorGlyphs.pixelsPerPoint
             let location = CGPoint(x: rect.minX + point.x * rect.width, y: rect.maxY - point.y * rect.height)
@@ -294,10 +372,13 @@ enum RecordingRenderer {
         return layer.cropped(to: rect.applying(view))
     }
 
-    private static func webcamLayer(_ frame: CIImage, plan: RenderPlan, camera: CameraFrame) -> CIImage? {
+    private static func webcamLayer(_ frame: CIImage, time: Double, plan: RenderPlan, camera: CameraFrame) -> CIImage? {
         let settings = plan.project.webcam
+        guard frame.extent.width > 1, frame.extent.height > 1, !frame.extent.isInfinite else { return nil }
+        let full = frame.extent
+        let frame = settings.crop.map { frame.cropped(to: $0.rect(in: frame.extent)) } ?? frame
         let extent = frame.extent
-        guard extent.width > 1, extent.height > 1, !extent.isInfinite else { return nil }
+        guard extent.width > 1, extent.height > 1 else { return nil }
         let size = plan.renderSize
         let short = Double(min(size.width, size.height))
         let box = settings.shape.box((short * settings.size.fraction).rounded())
@@ -321,7 +402,17 @@ enum RecordingRenderer {
         } else {
             cropHeight = cropWidth / aspect
         }
-        let crop = CGRect(x: Double(extent.midX) - cropWidth / 2, y: Double(extent.midY) - cropHeight / 2, width: cropWidth, height: cropHeight)
+        var center = CGPoint(x: extent.midX, y: extent.midY)
+        if settings.tracksFace, let face = plan.faces?.point(at: time - plan.webcamOffset) {
+            cropWidth /= FaceTrack.zoom
+            cropHeight /= FaceTrack.zoom
+            let wanted = CGPoint(x: full.minX + face.x * full.width, y: full.minY + face.y * full.height)
+            center = CGPoint(
+                x: min(max(wanted.x, extent.minX + cropWidth / 2), extent.maxX - cropWidth / 2),
+                y: min(max(wanted.y, extent.minY + cropHeight / 2), extent.maxY - cropHeight / 2)
+            )
+        }
+        let crop = CGRect(x: Double(center.x) - cropWidth / 2, y: Double(center.y) - cropHeight / 2, width: cropWidth, height: cropHeight)
         var transform = CGAffineTransform(translationX: -crop.minX, y: -crop.minY)
         if settings.mirrored {
             transform = transform
@@ -331,8 +422,34 @@ enum RecordingRenderer {
         transform = transform
             .concatenating(CGAffineTransform(scaleX: width / cropWidth, y: height / cropHeight))
             .concatenating(CGAffineTransform(translationX: origin.x, y: origin.y))
-        let video = frame.cropped(to: crop).transformed(by: transform, highQualityDownsample: true)
-        guard let shape = plan.webcamShape(size: box) else { return video }
+        let graded = ColorGradeRenderer.apply(settings.grade, lut: plan.lut, to: frame.cropped(to: crop), time: time, accurate: plan.highQuality)
+        var hidden = 0.0
+        var filled = 0.0
+        for block in plan.project.layouts {
+            let amount = block.amount(at: time)
+            if block.mode == .cameraFull {
+                filled = max(filled, amount)
+            } else {
+                hidden = max(hidden, amount)
+            }
+        }
+        let bubbleOpacity = 1 - max(hidden, filled)
+        var cover: CIImage?
+        if filled > 0.001 {
+            let canvas = CGRect(origin: .zero, size: size)
+            let fill = max(canvas.width / extent.width, canvas.height / extent.height) * (1.06 - 0.06 * filled)
+            var place = CGAffineTransform(translationX: -extent.midX, y: -extent.midY)
+            place = place.concatenating(CGAffineTransform(scaleX: settings.mirrored ? -fill : fill, y: fill))
+            place = place.concatenating(CGAffineTransform(translationX: canvas.midX, y: canvas.midY))
+            let whole = ColorGradeRenderer.apply(settings.grade, lut: plan.lut, to: frame, time: time, accurate: plan.highQuality)
+            cover = faded(whole.transformed(by: place, highQualityDownsample: true).cropped(to: canvas), filled)
+        }
+        guard bubbleOpacity > 0.001 else { return cover }
+        let video = graded.transformed(by: transform, highQualityDownsample: true)
+        guard let shape = plan.webcamShape(size: box) else {
+            let bubble = faded(video, bubbleOpacity)
+            return cover.map { bubble.composited(over: $0) } ?? bubble
+        }
         let place = CGAffineTransform(scaleX: shrink, y: shrink)
             .concatenating(CGAffineTransform(translationX: origin.x, y: origin.y))
         let masked = video.applyingFilter("CIBlendWithAlphaMask", parameters: [
@@ -340,7 +457,8 @@ enum RecordingRenderer {
             kCIInputMaskImageKey: shape.mask.transformed(by: place)
         ])
         let shadow = shape.shadow.transformed(by: CGAffineTransform(translationX: -shape.padding, y: -shape.padding).concatenating(place))
-        return masked.composited(over: shadow)
+        let bubble = faded(masked.composited(over: shadow), bubbleOpacity)
+        return cover.map { bubble.composited(over: $0) } ?? bubble
     }
 
     private static func pillLayer(_ pill: KeystrokePill, time: Double, plan: RenderPlan) -> CIImage? {
@@ -387,7 +505,13 @@ enum RecordingRenderer {
                 return
             }
             context.interpolationQuality = .high
-            Renderer.drawBackground(frame.background, in: bounds, ctx: context, maxPixel: max(size.width, size.height) <= 2048 ? 2048 : 3840)
+            let maxPixel = max(size.width, size.height) <= 2048 ? 2048 : 3840
+            let drawn = plan.project.wallpaper.map {
+                WallpaperArt.draw($0, bundle: plan.bundle, in: bounds, context: context, maxPixel: maxPixel)
+            } ?? false
+            if !drawn {
+                Renderer.drawBackground(frame.background, in: bounds, ctx: context, maxPixel: maxPixel)
+            }
             let rect = plan.screenRectTopLeft
             let radius = plan.cornerRadius
             let path = CGPath(
@@ -534,7 +658,7 @@ enum CursorGlyphs {
         }
     }
 
-    private static func make(width: Double, height: Double, hotspot: CGPoint, draw: (CGContext) -> Void) -> CursorGlyph? {
+    static func make(width: Double, height: Double, hotspot: CGPoint, draw: (CGContext) -> Void) -> CursorGlyph? {
         let scale = pixelsPerPoint
         let image = RecordingRenderer.bitmap(width: Int(width * scale), height: Int(height * scale), flipped: true) { context in
             context.scaleBy(x: scale, y: scale)
@@ -550,7 +674,7 @@ enum CursorGlyphs {
     private static let white = CGColor(gray: 1, alpha: 1)
     private static let black = CGColor(gray: 0, alpha: 1)
 
-    private static func outlined(_ context: CGContext, _ path: CGPath, outline: CGColor, width: Double, fill: CGColor) {
+    static func outlined(_ context: CGContext, _ path: CGPath, outline: CGColor, width: Double, fill: CGColor) {
         context.addPath(path)
         context.setLineJoin(.round)
         context.setLineWidth(width)
@@ -561,7 +685,7 @@ enum CursorGlyphs {
         context.fillPath()
     }
 
-    private static func polygon(_ points: [(Double, Double)], dx: Double = 0, dy: Double = 0) -> CGPath {
+    static func polygon(_ points: [(Double, Double)], dx: Double = 0, dy: Double = 0) -> CGPath {
         let path = CGMutablePath()
         path.addLines(between: points.map { CGPoint(x: $0.0 + dx, y: $0.1 + dy) })
         path.closeSubpath()

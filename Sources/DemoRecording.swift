@@ -89,13 +89,15 @@ final class DemoEditor {
     }
 
     func tab(_ tab: InspectorTab) -> CGPoint {
-        segment("recording.tabs", tabs.firstIndex(of: tab) ?? 0, of: tabs.count, inset: 3)
+        let rect = frame("recording.tabs").insetBy(dx: 0, dy: 3 * Self.scale)
+        let height = rect.height / CGFloat(max(1, tabs.count))
+        return CGPoint(x: rect.midX, y: rect.minY + height * (CGFloat(tabs.firstIndex(of: tab) ?? 0) + 0.5))
     }
 
     func timeline(_ time: Double, track: Int = 0) -> CGPoint {
         let rect = frame("recording.timeline")
         let x = rect.minX + rect.width * CGFloat(time / max(0.001, model.duration))
-        let offsets: [CGFloat] = [29, 81, 119]
+        let offsets: [CGFloat] = [26, 75, 109]
         return CGPoint(x: x, y: rect.minY + offsets[track] * Self.scale)
     }
 
@@ -402,7 +404,7 @@ extension Demo {
                 let age = time - optionAt
                 if let guideX {
                     let rect = editor.frame("recording.timeline")
-                    let line = CGRect(x: guideX - 1 * DemoEditor.scale, y: rect.minY, width: 2 * DemoEditor.scale, height: 58 * DemoEditor.scale)
+                    let line = CGRect(x: guideX - 1 * DemoEditor.scale, y: rect.minY, width: 2 * DemoEditor.scale, height: RecordingTimelineView.clipHeight * DemoEditor.scale)
                     ctx.setFillColor(NSColor.controlAccentColor.cgColor)
                     ctx.fill(line)
                     let dot = CGRect(x: guideX - 10 * DemoEditor.scale, y: rect.minY + 4 * DemoEditor.scale, width: 20 * DemoEditor.scale, height: 20 * DemoEditor.scale)

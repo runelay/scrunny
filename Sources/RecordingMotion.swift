@@ -96,16 +96,44 @@ struct PauseMap: Equatable {
     }
 }
 
+enum ZoomStyle: String, Codable, CaseIterable, Identifiable {
+    case classic, loupe
+
+    var id: String { rawValue }
+    var title: String { L10n.tr("video.zoom.style.\(rawValue)") }
+
+    var symbol: String {
+        switch self {
+        case .classic: return "arrow.up.left.and.arrow.down.right"
+        case .loupe: return "circle.circle"
+        }
+    }
+}
+
+struct ZoomFocus: Codable, Equatable {
+    var x: Double
+    var y: Double
+}
+
 struct ZoomSegment: Codable, Equatable, Identifiable {
     static let scaleRange: ClosedRange<Double> = 1.25...4
     static let defaultScale = 2.0
     static let minimumDuration = 0.5
+    static let loupeSizeRange: ClosedRange<Double> = 0.25...0.9
+    static let defaultLoupeSize = 0.55
 
     var id = UUID()
     var start: Double
     var end: Double
     var scale = ZoomSegment.defaultScale
     var isAuto = false
+    var style = ZoomStyle.classic
+    var loupeSize = ZoomSegment.defaultLoupeSize
+    var focus: ZoomFocus?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, start, end, scale, isAuto, style, loupeSize, focus
+    }
 
     init(start: Double, end: Double, scale: Double = ZoomSegment.defaultScale, isAuto: Bool = false) {
         self.start = start
@@ -129,6 +157,26 @@ struct ZoomSegment: Codable, Equatable, Identifiable {
         let value = (try? container.decode(Double.self, forKey: .scale)) ?? ZoomSegment.defaultScale
         scale = value.isFinite ? min(max(value, ZoomSegment.scaleRange.lowerBound), ZoomSegment.scaleRange.upperBound) : ZoomSegment.defaultScale
         isAuto = (try? container.decode(Bool.self, forKey: .isAuto)) ?? false
+        style = (try? container.decode(ZoomStyle.self, forKey: .style)) ?? .classic
+        let size = (try? container.decode(Double.self, forKey: .loupeSize)) ?? ZoomSegment.defaultLoupeSize
+        loupeSize = size.isFinite ? min(max(size, ZoomSegment.loupeSizeRange.lowerBound), ZoomSegment.loupeSizeRange.upperBound) : ZoomSegment.defaultLoupeSize
+        if let point = try? container.decode(ZoomFocus.self, forKey: .focus), point.x.isFinite, point.y.isFinite {
+            focus = ZoomFocus(x: min(max(point.x, 0), 1), y: min(max(point.y, 0), 1))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(start, forKey: .start)
+        try container.encode(end, forKey: .end)
+        try container.encode(scale, forKey: .scale)
+        try container.encode(isAuto, forKey: .isAuto)
+        if style != .classic {
+            try container.encode(style, forKey: .style)
+            try container.encode(loupeSize, forKey: .loupeSize)
+        }
+        try container.encodeIfPresent(focus, forKey: .focus)
     }
 
     var range: TimeRange { TimeRange(start: start, end: end) }
@@ -493,14 +541,21 @@ struct CameraTrack {
     static let step = 1.0 / 120
     static let deadZone = 0.3
 
+    static let loupeOmega = 11.0
+    static let loupeDamping = 0.62
+    static let loupeFollow = 14.0
+
     let frames: [CameraFrame]
+    let loupes: [LoupeFrame]
     let home: CameraFrame
 
     init(segments: [ZoomSegment], cursor: CursorTrack?, layout: RecordingLayout, duration: Double) {
         let width = Double(layout.canvas.width)
         let height = Double(layout.canvas.height)
         home = CameraFrame(scale: 1, x: width / 2, y: height / 2)
-        let sorted = segments.filter { $0.end > $0.start }.sorted { $0.start < $1.start }
+        let valid = segments.filter { $0.end > $0.start }.sorted { $0.start < $1.start }
+        loupes = Self.loupeFrames(valid.filter { $0.style == .loupe }, cursor: cursor, layout: layout, duration: duration)
+        let sorted = valid.filter { $0.style != .loupe }
         guard !sorted.isEmpty else {
             frames = []
             return
@@ -532,7 +587,10 @@ struct CameraTrack {
                 var goal = home
                 if let active {
                     let view = CGSize(width: width / active.scale, height: height / active.scale)
-                    if activeID != active.id {
+                    if let manual = active.focus {
+                        activeID = active.id
+                        focus = layout.canvasPoint(manual.x, manual.y)
+                    } else if activeID != active.id {
                         activeID = active.id
                         focus = Self.initialFocus(active, cursor: cursor, layout: layout)
                     } else if let cursor {
@@ -550,6 +608,77 @@ struct CameraTrack {
             }
         }
         self.frames = frames
+    }
+
+    private static func loupeFrames(_ segments: [ZoomSegment], cursor: CursorTrack?, layout: RecordingLayout, duration: Double) -> [LoupeFrame] {
+        guard !segments.isEmpty else { return [] }
+        let count = max(2, Int((max(duration, 0) / step).rounded(.up)) + 2)
+        let substeps = 4
+        let dt = step / Double(substeps)
+        let stiffness = loupeOmega * loupeOmega
+        let damping = 2 * loupeDamping * loupeOmega
+        var amount = 0.0
+        var amountVelocity = 0.0
+        var x = Double(layout.screen.midX)
+        var y = Double(layout.screen.midY)
+        var vx = 0.0
+        var vy = 0.0
+        var scale = segments[0].scale
+        var size = segments[0].loupeSize
+        var frames: [LoupeFrame] = []
+        frames.reserveCapacity(count)
+        for index in 0..<count {
+            frames.append(LoupeFrame(amount: max(0, amount), x: x, y: y, scale: scale, size: size))
+            for sub in 1...substeps {
+                let time = Double(index) * step + Double(sub) * dt
+                var active: ZoomSegment?
+                for segment in segments {
+                    if segment.start > time { break }
+                    if time < segment.end { active = segment }
+                }
+                if let active {
+                    var goal = CGPoint(x: layout.screen.midX, y: layout.screen.midY)
+                    if let manual = active.focus {
+                        goal = layout.canvasPoint(manual.x, manual.y)
+                    } else if let cursor {
+                        let point = cursor.position(at: time, smooth: true)
+                        goal = layout.canvasPoint(min(max(Double(point.x), 0), 1), min(max(Double(point.y), 0), 1))
+                    }
+                    if amount < 0.02 {
+                        x = Double(goal.x)
+                        y = Double(goal.y)
+                        vx = 0
+                        vy = 0
+                    } else {
+                        Spring.step(&x, &vx, target: Double(goal.x), omega: loupeFollow, dt: dt)
+                        Spring.step(&y, &vy, target: Double(goal.y), omega: loupeFollow, dt: dt)
+                    }
+                    scale += (active.scale - scale) * min(1, dt * 12)
+                    size += (active.loupeSize - size) * min(1, dt * 12)
+                }
+                let target = active == nil ? 0.0 : 1.0
+                amountVelocity += (-stiffness * (amount - target) - damping * amountVelocity) * dt
+                amount += amountVelocity * dt
+            }
+        }
+        return frames
+    }
+
+    func loupe(at time: Double) -> LoupeFrame {
+        guard !loupes.isEmpty else { return .none }
+        let position = max(0, time) / Self.step
+        let index = min(Int(position), loupes.count - 1)
+        let next = min(index + 1, loupes.count - 1)
+        let fraction = min(1, position - Double(index))
+        let a = loupes[index]
+        let b = loupes[next]
+        return LoupeFrame(
+            amount: a.amount + (b.amount - a.amount) * fraction,
+            x: a.x + (b.x - a.x) * fraction,
+            y: a.y + (b.y - a.y) * fraction,
+            scale: a.scale + (b.scale - a.scale) * fraction,
+            size: a.size + (b.size - a.size) * fraction
+        )
     }
 
     func frame(at time: Double) -> CameraFrame {

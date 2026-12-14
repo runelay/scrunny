@@ -69,12 +69,76 @@ enum Theme {
     static let floating = Color(nsColor: .adaptive(light: NSColor(white: 1, alpha: 0.94), dark: NSColor(white: 0, alpha: 0.72)))
     static let badgeText = Color(nsColor: .adaptive(light: 0x1F56C8, dark: 0x8FB4FF))
     static let badgeFill = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.13), dark: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.28)))
-    static let speedText = Color(nsColor: .adaptive(light: 0xA14D00, dark: 0xFFB86B))
-    static let speedFill = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0xF08A1C).withAlphaComponent(0.15), dark: BackgroundStyle.rgb(0xF08A1C).withAlphaComponent(0.28)))
+    static let nsStudio = NSColor.adaptive(light: 0xEEEEF1, dark: 0x151618)
+    static let studio = Color(nsColor: nsStudio)
+    static let card = Color(nsColor: .adaptive(light: 0xFFFFFF, dark: 0x222326))
+    static let lane = Color(nsColor: .ink(light: 0.045, dark: 0.045))
+    static let clip = Color(nsColor: .adaptive(light: 0xE8AC3C, dark: 0xD79B2B))
+    static let clipText = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x2E2000).withAlphaComponent(0.86), dark: BackgroundStyle.rgb(0x2B1C00).withAlphaComponent(0.88)))
+    static let violet = Color(nsColor: .adaptive(light: 0x7C5CF2, dark: 0x8E6CFF))
+    static let zoomBlock = violet
+    static let layoutBlock = Color(nsColor: .adaptive(light: 0x3B6FE0, dark: 0x4477E8))
+    static let maskBlock = Color(nsColor: .adaptive(light: 0x5F6673, dark: 0x6F7785))
+    static let recordingBlock = Color(nsColor: .adaptive(light: 0xD23A34, dark: 0xE5484D))
+    static let waveform = Color(nsColor: NSColor(white: 1, alpha: 0.34))
+    static let speedBlock = Color(nsColor: .adaptive(light: 0x16998A, dark: 0x1FA595))
+    static let voiceBlock = Color(nsColor: .adaptive(light: 0xC2447A, dark: 0xCB4F85))
+    static let glassLight = Color(nsColor: NSColor(white: 1, alpha: 1))
+    static let glassDark = Color(nsColor: NSColor(white: 0, alpha: 1))
+    static let blockShadow = Color(nsColor: NSColor(white: 0, alpha: 0.5))
+    static let cursorInk: UInt32 = 0x000000
+    static let cursorLight: UInt32 = 0xFFFFFF
+    static let cursorAmber: UInt32 = 0xE8AC3C
+    static let cursorBlue: UInt32 = 0x4477E8
+    static let cursorTeal: UInt32 = 0x1FA595
+    static let cursorPink: UInt32 = 0xCB4F85
+    static let danger = Color(nsColor: .adaptive(light: 0xC6302B, dark: 0xFF6961))
+    static let blockText = Color(nsColor: NSColor(white: 1, alpha: 0.96))
+    static let blockHighlight = Color(nsColor: NSColor(white: 1, alpha: 0.2))
     static let silverTop = Color(nsColor: .adaptive(light: 0x4D535D, dark: 0xFFFFFF))
     static let silverBottom = Color(nsColor: .adaptive(light: 0x2A2D33, dark: 0x9AA1AE))
     static let silverGradient = LinearGradient(colors: [silverTop, silverBottom], startPoint: .top, endPoint: .bottom)
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.84)
+    static let elastic = Animation.spring(response: 0.42, dampingFraction: 0.6)
+    static let settle = Animation.spring(response: 0.3, dampingFraction: 0.74)
+}
+
+struct GhostIconButtonStyle: ButtonStyle {
+    var isActive = false
+    var size: CGFloat = 28
+    var iconSize: CGFloat = 13
+
+    func makeBody(configuration: Configuration) -> some View {
+        GhostIcon(configuration: configuration, isActive: isActive, size: size, iconSize: iconSize)
+    }
+
+    private struct GhostIcon: View {
+        let configuration: ButtonStyleConfiguration
+        let isActive: Bool
+        let size: CGFloat
+        let iconSize: CGFloat
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovered = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: iconSize, weight: .medium))
+                .foregroundStyle(isActive || isHovered ? Theme.primaryText : Theme.secondaryText)
+                .frame(width: size, height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .fill(isActive ? Theme.controlActive : (isHovered ? Theme.control : Color.clear))
+                )
+                .contentShape(Rectangle())
+                .scaleEffect(configuration.isPressed ? 0.9 : 1)
+                .opacity(isEnabled ? 1 : 0.35)
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.15), value: isHovered)
+                .animation(Theme.spring, value: isActive)
+                .onHover { isHovered = $0 && isEnabled }
+                .clickableCursor()
+        }
+    }
 }
 
 struct ToolButtonStyle: ButtonStyle {
@@ -150,5 +214,80 @@ struct IconPillButtonStyle: ButtonStyle {
                 .onHover { isHovered = $0 && isEnabled }
                 .clickableCursor()
         }
+    }
+}
+
+struct GlassMaterial: View {
+    var color: Color
+    var radius: CGFloat = Radius.md
+    var intensity: Double = 1
+    var tint: Double = 0.95
+    var isSelected = false
+    var isLifted = false
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var isHovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if reduceTransparency {
+            shape.fill(color)
+                .overlay(shape.strokeBorder(Theme.glassLight.opacity(isSelected ? 0.7 : 0), lineWidth: 1))
+        } else {
+            let glow = intensity * (isLifted ? 1.3 : isHovered ? 1.18 : 1)
+            GeometryReader { proxy in
+                let height = proxy.size.height
+                ZStack {
+                    shape.fill(color.opacity(tint))
+                    shape.fill(LinearGradient(
+                        stops: [
+                            .init(color: Theme.glassLight.opacity(0.3 * glow), location: 0),
+                            .init(color: Theme.glassLight.opacity(0), location: 0.48),
+                            .init(color: Theme.glassDark.opacity(0.06 * intensity), location: 0.52),
+                            .init(color: Theme.glassDark.opacity(0.34 * intensity), location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ))
+                    shape.fill(RadialGradient(
+                        colors: [Theme.glassLight.opacity(0.42 * glow), Theme.glassLight.opacity(0)],
+                        center: UnitPoint(x: 0.36, y: 0.02),
+                        startRadius: 2,
+                        endRadius: max(24, height * 1.9)
+                    ))
+                    shape.fill(RadialGradient(
+                        colors: [Theme.glassLight.opacity(0.26 * glow), Theme.glassLight.opacity(0)],
+                        center: UnitPoint(x: 0.74, y: 0),
+                        startRadius: 2,
+                        endRadius: max(18, height * 1.5)
+                    ))
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Theme.glassLight.opacity(min(1, (isSelected ? 0.95 : 0.55) * glow)), Theme.glassLight.opacity(isSelected ? 0.3 : 0)],
+                            startPoint: .top,
+                            endPoint: UnitPoint(x: 0.5, y: isSelected ? 1 : 0.5)
+                        ),
+                        lineWidth: 1.2
+                    )
+                    shape.inset(by: 1.2)
+                        .strokeBorder(color, lineWidth: 1)
+                        .opacity(isSelected ? 0.7 : 0)
+                }
+            }
+            .onHover { isHovered = $0 }
+        }
+    }
+}
+
+struct GlassWell: View {
+    var radius: CGFloat = Radius.md
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(Theme.lane)
+            .overlay(shape.strokeBorder(
+                LinearGradient(colors: [Theme.glassDark.opacity(0.35), Theme.glassDark.opacity(0)], startPoint: .top, endPoint: .center),
+                lineWidth: 1
+            ))
     }
 }

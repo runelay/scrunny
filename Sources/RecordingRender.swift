@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct RecordingInput: @unchecked Sendable {
     let media: RecordingMedia
     let clicks: [MotionPoint]
+    private let croppedCursor = CroppedCursorCache()
     let activity: [MotionPoint]
     let scrolls: [MotionPoint]
     let typingTimes: [Double]
@@ -66,7 +67,9 @@ struct RecordingInput: @unchecked Sendable {
 
     static func layout(video: CGSize, pixelScale: Double, project: RecordingProject) -> RecordingLayout {
         let padding = project.frame.background.isNone ? 0 : project.frame.padding * pixelScale
-        return RecordingLayout.make(video: video, padding: padding, ratio: project.aspect.ratio)
+        let crop = project.screenCrop ?? .full
+        let cropped = CGSize(width: max(2, video.width * crop.width), height: max(2, video.height * crop.height))
+        return RecordingLayout.make(video: cropped, padding: padding, ratio: project.aspect.ratio)
     }
 
     static func exportSize(layout: RecordingLayout, settings: ExportSettings) -> CGSize {
@@ -131,7 +134,11 @@ struct RecordingInput: @unchecked Sendable {
     }
 
     func camera(for project: RecordingProject, layout: RecordingLayout) -> CameraTrack {
-        CameraTrack(segments: project.zoomSegments ?? [], cursor: cursor, layout: layout, duration: media.duration)
+        CameraTrack(segments: project.zoomSegments ?? [], cursor: cursor(for: project), layout: layout, duration: media.duration)
+    }
+
+    func cursor(for project: RecordingProject) -> CursorTrack? {
+        croppedCursor.track(cursor, crop: project.screenCrop, duration: media.duration)
     }
 
     func plan(
@@ -140,19 +147,27 @@ struct RecordingInput: @unchecked Sendable {
         timeMap: TimeMap,
         renderSize: CGSize,
         camera: CameraTrack,
-        hasWebcam: Bool
+        hasWebcam: Bool,
+        bundle: URL
     ) -> RenderPlan {
-        RenderPlan(
+        var plan = RenderPlan(
             project: project,
             layout: layout,
             renderSize: renderSize,
             pixelScale: media.pixelScale,
             timeMap: timeMap,
-            cursor: cursor,
+            cursor: cursor(for: project),
             camera: camera,
             pills: pills,
-            showsWebcam: project.webcam.visible && hasWebcam
+            showsWebcam: project.webcam.visible && hasWebcam,
+            lut: project.webcam.grade.lutFile.flatMap { ColorLUTCache.shared.lut(at: bundle.appendingPathComponent($0)) },
+            bundle: bundle
         )
+        plan.webcamOffset = media.webcamOffset
+        if project.webcam.tracksFace, hasWebcam {
+            plan.faces = FaceTracker.cached(LibraryDisk.webcam(in: bundle))
+        }
+        return plan
     }
 }
 
@@ -238,16 +253,24 @@ enum RecordingRender {
         let project = prepared.project
         let revision = revision(of: bundle)
         let map = input.timeMap(for: project)
-        let composition = try RecordingComposition(media: input.media, timeMap: map)
+        let composition = try RecordingComposition(
+            media: input.media, timeMap: map, voiceovers: project.voiceovers, bundle: bundle,
+            clicks: input.clicks.map(\.t), clickSound: ClickSounds.url(for: project.cursor)
+        )
         let layout = input.layout(for: project)
-        let plan = input.plan(
+        if project.webcam.tracksFace, composition.webcamID != nil {
+            _ = await FaceTracker.load(LibraryDisk.webcam(in: bundle))
+        }
+        var plan = input.plan(
             project: project,
             layout: layout,
             timeMap: map,
             renderSize: RecordingInput.exportSize(layout: layout, settings: project.export),
             camera: input.camera(for: project, layout: layout),
-            hasWebcam: composition.webcamID != nil
+            hasWebcam: composition.webcamID != nil,
+            bundle: bundle
         )
+        plan.highQuality = true
         return try await write(composition, plan: plan, settings: project.export, capture: bundle, revision: revision, progress: progress)
     }
 }

@@ -38,7 +38,6 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 
 enum InspectorMetrics {
     static let labelWidth: CGFloat = 72
-    static let valueWidth: CGFloat = 40
     static let rowHeight: CGFloat = 24
     static let rowSpring = Animation.spring(response: 0.2, dampingFraction: 0.9)
 }
@@ -46,26 +45,22 @@ enum InspectorMetrics {
 struct RecordingInspector: View {
     @ObservedObject var model: RecordingEditorModel
     @ObservedObject var library: Library
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selected = InspectorTab.last
     @Namespace private var namespace
 
+    static let railWidth: CGFloat = 40
+    static let width: CGFloat = 324
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            tabBar
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-            Text(current.title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.primaryText)
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
+        HStack(alignment: .top, spacing: 0) {
+            rail
+                .frame(width: Self.railWidth)
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                     pane
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
+                .padding(.trailing, 12)
                 .padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -94,25 +89,23 @@ struct RecordingInspector: View {
         tabs.contains(selected) ? selected : .background
     }
 
-    private var tabBar: some View {
-        HStack(spacing: 2) {
+    private var rail: some View {
+        VStack(spacing: 2) {
             ForEach(tabs) { tab in
                 let isSelected = tab == current
                 Button {
                     InspectorTab.last = tab
-                    withAnimation(Theme.spring) { selected = tab }
+                    withAnimation(reduceMotion ? nil : Theme.spring) { selected = tab }
                 } label: {
                     Image(systemName: tab.symbol)
                         .symbolRenderingMode(.hierarchical)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(isSelected ? Theme.primaryText : Theme.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 30)
+                        .frame(width: 30, height: 30)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                                    .fill(Theme.segment)
-                                    .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
+                                    .fill(Theme.controlActive)
                                     .matchedGeometryEffect(id: "tab", in: namespace)
                             }
                         }
@@ -124,8 +117,7 @@ struct RecordingInspector: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
+        .padding(.vertical, 3)
         .inspectFrame("recording.tabs")
     }
 
@@ -147,18 +139,14 @@ struct RecordingInspector: View {
     }
 
     private var background: some View {
-        InspectorCard {
-            BackgroundPicker(library: library, selectedID: model.project.frame.background.id, columns: 5) { style in
-                model.project.frame.background = style
-            }
-            .inspectFrame("recording.background")
-        }
+        RecordingBackgroundCard(model: model, library: library)
     }
 
     private var frame: some View {
         Group {
             InspectorCard(title: L10n.tr("video.aspect")) {
                 SegmentedPicker(values: VideoAspect.allCases, selected: model.project.aspect, title: \.title, fontSize: 11) { model.project.aspect = $0 }
+                CropRow(title: L10n.tr("video.crop.screen"), source: LibraryDisk.video(in: model.captureURL), crop: project.screenCrop)
             }
             InspectorCard(title: L10n.tr("video.inspector.style")) {
                 Group {
@@ -190,26 +178,13 @@ struct RecordingInspector: View {
 
     private var zoom: some View {
         Group {
-            InspectorCard {
+            InspectorCard(title: InspectorTab.zoom.title) {
                 InspectorToggle(
                     title: L10n.tr("video.zoom.auto"),
                     detail: model.hasCursor ? L10n.tr("video.zoom.auto.detail") : L10n.tr("video.zoom.no_events"),
                     isOn: Binding(get: { model.project.autoZoom }, set: { model.setAutoZoom($0) })
                 )
             }
-            InspectorCard {
-                InspectorToggle(title: L10n.tr("video.motion_blur"), isOn: project.motionBlur.enabled)
-                if model.project.motionBlur.enabled {
-                    InspectorSlider(
-                        title: L10n.tr("video.motion_blur.amount"),
-                        value: project.motionBlur.amount,
-                        range: MotionBlurSettings.amountRange,
-                        label: { "\(Int(($0 * 100).rounded()))%" }
-                    )
-                    .transition(.opacity)
-                }
-            }
-            .animation(InspectorMetrics.rowSpring, value: model.project.motionBlur.enabled)
             InspectorCard(title: L10n.tr("video.zoom.selected")) {
                 if let segment = model.selectedZoom {
                     InspectorSlider(
@@ -218,6 +193,47 @@ struct RecordingInspector: View {
                         range: ZoomSegment.scaleRange,
                         label: { String(format: "%.1f×", $0) }
                     )
+                    .transition(.opacity)
+                    VStack(alignment: .leading, spacing: 6) {
+                        InspectorCaption(text: L10n.tr("video.zoom.style"))
+                        HStack(spacing: 6) {
+                            ForEach(ZoomStyle.allCases) { style in
+                                InspectorTile(title: style.title, symbol: style.symbol, isSelected: segment.style == style) {
+                                    model.setZoomStyle(segment.id, style: style)
+                                }
+                            }
+                        }
+                    }
+                    .transition(.opacity)
+                    if segment.style == .loupe {
+                        InspectorSlider(
+                            title: L10n.tr("video.zoom.loupe_size"),
+                            value: Binding(get: { segment.loupeSize }, set: { model.setLoupeSize(segment.id, size: $0) }),
+                            range: ZoomSegment.loupeSizeRange,
+                            label: { "\(Int(($0 * 100).rounded()))%" }
+                        )
+                        .transition(.opacity)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        InspectorCaption(text: L10n.tr("video.zoom.position"))
+                        SegmentedPicker(
+                            values: [false, true],
+                            selected: segment.focus != nil,
+                            title: { L10n.tr($0 ? "video.zoom.position.manual" : "video.zoom.position.auto") },
+                            fontSize: 11
+                        ) { manual in
+                            model.setZoomFocus(segment.id, focus: manual ? model.suggestedFocus(for: segment) : nil)
+                        }
+                        if let focus = segment.focus {
+                            Text(L10n.tr("video.zoom.position.hint"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.dimText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            FocusPicker(image: model.thumbnail(at: segment.range.middle), aspect: model.screenAspect, focus: focus) {
+                                model.setZoomFocus(segment.id, focus: $0)
+                            }
+                        }
+                    }
                     .transition(.opacity)
                     HStack(spacing: 8) {
                         Text(L10n.tr("video.zoom.range", Format.duration(segment.start), Format.duration(segment.end)))
@@ -239,13 +255,35 @@ struct RecordingInspector: View {
                         .transition(.opacity)
                 }
             }
-            .animation(InspectorMetrics.rowSpring, value: model.selectedZoom?.id)
+            .animation(reduceMotion ? nil : InspectorMetrics.rowSpring, value: model.selectedZoom?.id)
+            .animation(reduceMotion ? nil : InspectorMetrics.rowSpring, value: model.selectedZoom?.style)
+            .animation(reduceMotion ? nil : InspectorMetrics.rowSpring, value: model.selectedZoom?.focus != nil)
+            InspectorDisclosure(title: L10n.tr("video.inspector.advanced")) {
+                InspectorToggle(title: L10n.tr("video.motion_blur"), isOn: project.motionBlur.enabled)
+                if model.project.motionBlur.enabled {
+                    InspectorSlider(
+                        title: L10n.tr("video.motion_blur.amount"),
+                        value: project.motionBlur.amount,
+                        range: MotionBlurSettings.amountRange,
+                        label: { "\(Int(($0 * 100).rounded()))%" }
+                    )
+                    .transition(.opacity)
+                    InspectorToggle(
+                        title: L10n.tr("video.motion_blur.cinematic"),
+                        detail: L10n.tr("video.motion_blur.cinematic.detail"),
+                        isOn: project.motionBlur.cinematic
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .animation(InspectorMetrics.rowSpring, value: model.project.motionBlur.enabled)
+            .animation(InspectorMetrics.rowSpring, value: model.project.motionBlur.cinematic)
         }
     }
 
     private var speed: some View {
         Group {
-            InspectorCard {
+            InspectorCard(title: InspectorTab.speed.title) {
                 InspectorToggle(
                     title: L10n.tr("video.speed.auto"),
                     detail: model.hasTypingData ? L10n.tr("video.speed.auto.detail") : model.typingNotice,
@@ -299,7 +337,7 @@ struct RecordingInspector: View {
 
     private var cursor: some View {
         Group {
-            InspectorCard {
+            InspectorCard(title: InspectorTab.cursor.title) {
                 InspectorToggle(
                     title: L10n.tr("video.cursor.show"),
                     detail: model.hasCursor ? nil : L10n.tr("video.cursor.no_events"),
@@ -314,12 +352,34 @@ struct RecordingInspector: View {
                         range: CursorSettings.sizeRange,
                         label: { String(format: "%.1f×", $0) }
                     )
+                    CursorStyleRow(style: project.cursor.style)
+                    InspectorToggle(title: L10n.tr("video.cursor.always_pointer"), isOn: project.cursor.alwaysPointer)
                     InspectorToggle(title: L10n.tr("video.cursor.smooth"), isOn: project.cursor.smooth)
                         .inspectFrame("recording.cursor.smooth")
+                    InspectorToggle(title: L10n.tr("video.cursor.loop"), isOn: project.cursor.loops)
                     InspectorToggle(title: L10n.tr("video.cursor.click"), isOn: project.cursor.clickEffect)
-                }
-                InspectorCard {
                     InspectorToggle(title: L10n.tr("video.cursor.idle"), isOn: project.cursor.hidesWhenIdle)
+                }
+                InspectorCard(title: L10n.tr("video.cursor.sound")) {
+                    SegmentedPicker(
+                        values: [nil] + ClickSoundStyle.allCases.map(Optional.some),
+                        selected: model.project.cursor.clickSound,
+                        title: { $0?.title ?? L10n.tr("video.cursor.sound.off") }
+                    ) { model.project.cursor.clickSound = $0 }
+                    if model.project.cursor.clickSound != nil {
+                        InspectorSlider(
+                            title: L10n.tr("video.cursor.sound.volume"),
+                            value: Binding(
+                                get: { model.project.cursor.clickVolume },
+                                set: { model.project.cursor.clickVolume = ($0 * 20).rounded() / 20 }
+                            ),
+                            range: ClickSounds.volumeRange,
+                            label: { "\(Int(($0 * 100).rounded()))%" }
+                        )
+                        .transition(.opacity)
+                    }
+                }
+                InspectorDisclosure(title: L10n.tr("video.inspector.advanced")) {
                     if model.project.cursor.hidesWhenIdle {
                         InspectorSlider(
                             title: L10n.tr("video.cursor.idle_after"),
@@ -339,13 +399,13 @@ struct RecordingInspector: View {
 
     private var webcam: some View {
         Group {
-            InspectorCard {
+            InspectorCard(title: InspectorTab.camera.title) {
                 InspectorToggle(title: L10n.tr("video.webcam.show"), isOn: project.webcam.visible)
             }
             Group {
                 InspectorCard {
-                    VStack(alignment: .leading, spacing: 4) {
-                        InspectorLabel(text: L10n.tr("video.webcam.shape"))
+                    VStack(alignment: .leading, spacing: 6) {
+                        InspectorCaption(text: L10n.tr("video.webcam.shape"))
                         SegmentedPicker(values: WebcamShape.allCases, selected: model.project.webcam.shape, title: \.title, fontSize: 11) { model.project.webcam.shape = $0 }
                             .inspectFrame("recording.webcam.shape")
                     }
@@ -360,7 +420,19 @@ struct RecordingInspector: View {
                 InspectorCard {
                     InspectorToggle(title: L10n.tr("video.webcam.mirror"), isOn: project.webcam.mirrored)
                     InspectorToggle(title: L10n.tr("video.webcam.shrink"), isOn: project.webcam.shrinksOnZoom)
+                    InspectorToggle(
+                        title: L10n.tr("video.webcam.track_face"),
+                        detail: model.isTrackingFace ? L10n.tr("video.webcam.track_face.working") : nil,
+                        isOn: project.webcam.tracksFace
+                    )
+                    CropRow(
+                        title: L10n.tr("video.crop.camera"),
+                        source: LibraryDisk.webcam(in: model.captureURL),
+                        isMirrored: model.project.webcam.mirrored,
+                        crop: project.webcam.crop
+                    )
                 }
+                GradeCard(model: model)
             }
             .disabled(!model.project.webcam.visible)
             .opacity(model.project.webcam.visible ? 1 : 0.4)
@@ -368,7 +440,7 @@ struct RecordingInspector: View {
     }
 
     private var keystrokes: some View {
-        InspectorCard {
+        InspectorCard(title: InspectorTab.keystrokes.title) {
             InspectorToggle(title: L10n.tr("video.keystrokes.show"), detail: L10n.tr("video.keystrokes.detail"), isOn: project.showsKeystrokes)
         }
     }
@@ -379,22 +451,62 @@ struct InspectorCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if let title {
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
-                    .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(Theme.dimText)
-                    .padding(.horizontal, 4)
+                InspectorCaption(text: title)
             }
-            VStack(alignment: .leading, spacing: 8) {
-                content()
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.fill))
+            content()
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.card))
+    }
+}
+
+struct InspectorCaption: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Theme.secondaryText)
+            .lineLimit(1)
+    }
+}
+
+struct InspectorDisclosure<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(reduceMotion ? nil : Theme.spring) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.dimText)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    Text(title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.primaryText)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ClickableButtonStyle())
+            .accessibilityAddTraits(isExpanded ? .isSelected : [])
+            if isExpanded {
+                content()
+                    .transition(.opacity)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.card))
     }
 }
 
@@ -464,19 +576,23 @@ struct InspectorSlider: View {
     let label: (Double) -> String
 
     var body: some View {
-        HStack(spacing: 8) {
-            InspectorLabel(text: title)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(label(value))
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
             Slider(value: $value, in: range)
                 .controlSize(.small)
                 .tint(.accentColor)
                 .clickableCursor()
-            Text(label(value))
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(Theme.secondaryText)
-                .lineLimit(1)
-                .frame(width: InspectorMetrics.valueWidth, alignment: .trailing)
         }
-        .frame(minHeight: InspectorMetrics.rowHeight)
     }
 }
 
@@ -570,5 +686,84 @@ struct CornerPicker: View {
         case .bottomLeft: return .bottomLeading
         case .bottomRight: return .bottomTrailing
         }
+    }
+}
+
+struct InspectorTile: View {
+    let title: String
+    let symbol: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(isSelected ? Theme.primaryText : Theme.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                            .fill(isSelected ? Theme.controlActive : Theme.control)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                            .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                            .opacity(isSelected ? 1 : 0)
+                    )
+                Text(title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Theme.primaryText : Theme.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ClickableButtonStyle())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+struct FocusPicker: View {
+    let image: CGImage?
+    let aspect: CGFloat
+    let focus: ZoomFocus
+    let pick: (ZoomFocus) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack(alignment: .topLeading) {
+                if let image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .frame(width: size.width, height: size.height)
+                } else {
+                    Theme.control
+                }
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().strokeBorder(Theme.blockText, lineWidth: 2))
+                    .shadow(color: Theme.shadow, radius: 3, y: 1)
+                    .offset(x: CGFloat(focus.x) * size.width - 7, y: CGFloat(focus.y) * size.height - 7)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        pick(ZoomFocus(
+                            x: Double(min(max(value.location.x / max(1, size.width), 0), 1)),
+                            y: Double(min(max(value.location.y / max(1, size.height), 0), 1))
+                        ))
+                    }
+            )
+        }
+        .aspectRatio(aspect, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .clickableCursor()
+        .accessibilityLabel(L10n.tr("video.zoom.position"))
     }
 }
