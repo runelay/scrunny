@@ -102,11 +102,22 @@ enum LicenseStore {
     }
 }
 
+enum Currency: String, CaseIterable, Identifiable {
+    case brl
+    case usd
+
+    static var local: Currency { Locale.current.region?.identifier == "BR" ? .brl : .usd }
+
+    var id: String { rawValue }
+    var symbol: String { self == .brl ? "R$" : "US$" }
+    var price: String { self == .brl ? "R$ 49,90" : "US$ 12" }
+    var checkoutURL: URL { URL(string: "https://pay.runelay.com/scrunny/buy?currency=\(rawValue)")! }
+}
+
 @MainActor
 final class License: ObservableObject {
     static let shared = License()
-    static let checkoutURL = URL(string: "https://pay.runelay.com/scrunny/buy")!
-    static let price = "R$ 49,90"
+    static var price: String { Currency.local.price }
     static let urlScheme = "scrunny"
 
     @Published private(set) var isPro = false
@@ -159,8 +170,8 @@ final class License: ObservableObject {
         window.present()
     }
 
-    func buy() {
-        NSWorkspace.shared.open(Self.checkoutURL)
+    func buy(_ currency: Currency = .local) {
+        NSWorkspace.shared.open(currency.checkoutURL)
     }
 
     func handle(_ url: URL) {

@@ -9,6 +9,9 @@ A license key is checked offline, with no server involved. The app embeds only a
 (`LicenseKey.publicKey` in `Sources/License.swift`) and verifies the key's signature on activation and on every launch.
 Keys are issued by the private `payments` worker (`pay.runelay.com/scrunny/buy`) after purchase; this repository can verify keys but cannot create them.
 
+The price is R$ 49,90 in Brazil and US$ 12 everywhere else. The upgrade window picks the currency from the Mac's region,
+lets the buyer switch, and opens the checkout with `?currency=brl` or `?currency=usd`.
+
 The key is stored in the login Keychain. Code gates with `License.shared.isPro`, or `License.shared.requirePro()`,
 which opens the upgrade window when needed.
 
