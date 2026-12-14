@@ -34,7 +34,7 @@ struct LicenseKeyEntry: View {
                     .font(.system(size: 12, design: .monospaced))
                     .padding(.horizontal, 10)
                     .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
+                    .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Color.black.opacity(0.4)))
                     .onSubmit { if form.canSubmit { form.submit() } }
                 Button(L10n.tr("license.activate")) { form.submit() }
                     .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
@@ -43,7 +43,7 @@ struct LicenseKeyEntry: View {
             if let error = form.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(Theme.secondaryText)
+                    .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }
@@ -84,44 +84,65 @@ struct ProBadge: View {
 struct UpgradeView: View {
     @ObservedObject var form: LicenseForm
     @ObservedObject private var license = License.shared
+    @State private var currency = Currency.local
+
+    private static let glow = Color(red: 0.47, green: 0.36, blue: 0.92)
+    private static let glowCore = Color(red: 0.84, green: 0.79, blue: 1)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 48, height: 48)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr("license.title"))
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.primaryText)
-                    Text(L10n.tr("license.price", License.price))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(Theme.secondaryText)
-                }
+            HStack(spacing: 8) {
+                Text(L10n.tr("license.title"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
                 Spacer(minLength: 0)
-                ProBadge(isPro: license.isPro)
+                Text(L10n.tr("license.badge"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .frame(height: 22)
+                    .background(Capsule().fill(Color.white.opacity(0.12)))
             }
-            VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(currency.price)
+                    .font(.system(size: 40, weight: .bold))
+                    .tracking(-1.6)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText())
+                Text(L10n.tr("license.once"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                Spacer(minLength: 0)
+                if !license.isPro {
+                    currencyPicker
+                }
+            }
+            .padding(.top, 14)
+            Text(L10n.tr("license.tagline"))
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            VStack(alignment: .leading, spacing: 11) {
                 ForEach(LicenseFeature.all) { feature in
                     Label {
-                        Text(feature.title).foregroundStyle(Theme.primaryText)
+                        Text(feature.title).foregroundStyle(.white)
                     } icon: {
                         Image(systemName: feature.symbol)
-                            .foregroundStyle(Theme.secondaryText)
+                            .foregroundStyle(.white.opacity(0.85))
                             .frame(width: 20)
                     }
-                    .font(.system(size: 13))
+                    .font(.system(size: 13.5))
                 }
             }
             .padding(.top, 22)
+            Spacer(minLength: 16)
             Text(L10n.tr("license.price.detail"))
                 .font(.system(size: 11.5))
-                .foregroundStyle(Theme.dimText)
+                .foregroundStyle(.white.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 16)
-            Spacer(minLength: 16)
+                .padding(.bottom, 14)
             if license.isPro {
                 active.transition(.opacity)
             } else {
@@ -129,52 +150,100 @@ struct UpgradeView: View {
             }
         }
         .animation(Theme.spring, value: license.isPro)
+        .animation(Theme.spring, value: currency)
         .padding(.horizontal, 28)
         .padding(.top, 44)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.window)
+        .background(backdrop)
         .ignoresSafeArea()
+    }
+
+    private var backdrop: some View {
+        ZStack {
+            Color.black
+            LinearGradient(
+                stops: [.init(color: .clear, location: 0.45), .init(color: Self.glow.opacity(0.9), location: 1)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            EllipticalGradient(colors: [Self.glowCore.opacity(0.55), .clear], center: .bottom, endRadiusFraction: 0.45)
+        }
+    }
+
+    private var currencyPicker: some View {
+        HStack(spacing: 2) {
+            ForEach(Currency.allCases) { option in
+                Button(option.symbol) { currency = option }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(option == currency ? 1 : 0.55))
+                    .padding(.horizontal, 8)
+                    .frame(height: 20)
+                    .background(Capsule().fill(Color.white.opacity(option == currency ? 0.18 : 0)))
+                    .contentShape(Capsule())
+                    .clickableCursor()
+                    .accessibilityAddTraits(option == currency ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 
     private var active: some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 18))
-                .foregroundStyle(Theme.badgeText)
+                .foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr("license.active"))
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
+                    .foregroundStyle(.white)
                 Text(license.email ?? L10n.tr("license.override"))
                     .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.secondaryText)
+                    .foregroundStyle(.white.opacity(0.8))
                     .textSelection(.enabled)
             }
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Color.black.opacity(0.35)))
     }
 
     private var purchase: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Button { license.buy() } label: {
-                Text(L10n.tr("license.buy")).frame(maxWidth: .infinity)
+            Button { license.buy(currency) } label: {
+                Text(L10n.tr("license.buy"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Color.white))
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PillButtonStyle(prominent: true, height: 34, fontSize: 13))
+            .buttonStyle(PressScaleStyle())
+            .clickableCursor()
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.tr("license.key.title"))
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Theme.secondaryText)
+                    .foregroundStyle(.white.opacity(0.9))
                 LicenseKeyEntry(form: form)
             }
         }
     }
 }
 
+private struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
+    }
+}
+
 final class UpgradeWindow: NSWindow, NSWindowDelegate {
-    static let size = NSSize(width: 400, height: 520)
+    static let size = NSSize(width: 400, height: 580)
     let form = LicenseForm()
     private let onClose: () -> Void
     private var languageObserver: NSObjectProtocol?
@@ -192,7 +261,8 @@ final class UpgradeWindow: NSWindow, NSWindowDelegate {
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
         isRestorable = false
-        backgroundColor = Theme.nsWindow
+        appearance = NSAppearance(named: .darkAqua)
+        backgroundColor = .black
         delegate = self
         host(UpgradeView(form: form))
         setContentSize(Self.size)

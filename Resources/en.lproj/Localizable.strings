@@ -392,10 +392,13 @@
 "license.price.detail" = "Lifetime license with every v1 update included. No subscription. Screenshots stay free forever.";
 "license.feature.recording" = "Screen recording";
 "license.feature.editor" = "Video editor with auto-zoom";
-"license.feature.cursor" = "Smooth cursor";
+"license.feature.cursor" = "Smooth cursor and motion blur";
 "license.feature.backgrounds" = "Backgrounds for videos";
 "license.feature.webcam" = "Webcam overlay";
 "license.feature.export" = "GIF and MP4 export";
+"license.badge" = "Lifetime";
+"license.once" = "once";
+"license.tagline" = "Screen recording with an editor that does the polish for you.";
 "license.buy" = "Buy Pro";
 "license.features" = "See features";
 "license.key.title" = "Already bought? Paste your license key";

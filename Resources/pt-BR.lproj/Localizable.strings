@@ -392,10 +392,13 @@
 "license.price.detail" = "Licença vitalícia com todas as atualizações da v1. Sem assinatura. As capturas de tela continuam grátis para sempre.";
 "license.feature.recording" = "Gravação de tela";
 "license.feature.editor" = "Editor de vídeo com zoom automático";
-"license.feature.cursor" = "Cursor suave";
+"license.feature.cursor" = "Cursor suave e motion blur";
 "license.feature.backgrounds" = "Fundos para vídeos";
 "license.feature.webcam" = "Webcam sobreposta";
 "license.feature.export" = "Exportação em GIF e MP4";
+"license.badge" = "Vitalícia";
+"license.once" = "uma vez";
+"license.tagline" = "Gravação de tela com um editor que faz o acabamento por você.";
 "license.buy" = "Comprar o Pro";
 "license.features" = "Ver recursos";
 "license.key.title" = "Já comprou? Cole sua chave de licença";
