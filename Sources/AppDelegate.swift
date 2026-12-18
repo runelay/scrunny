@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func connectLibrary() {
+        library.onRecord = { [weak self] in self?.recordFromMenu() }
         library.onOpen = { [weak self] items in
             for item in items {
                 if item.isVideo {

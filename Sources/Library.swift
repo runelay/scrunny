@@ -177,6 +177,7 @@ final class Library: ObservableObject {
 
     var draggingIDs: [String] = []
     var onOpen: (([CaptureItem]) -> Void)?
+    var onRecord: (() -> Void)?
     var onWillRemove: (([URL]) -> Void)?
     var onRelocated: (([Relocation]) -> Void)?
     var onBackgroundChanged: (([URL], BackgroundStyle) -> Void)?
