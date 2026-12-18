@@ -767,8 +767,8 @@ enum ZoomPlanner {
     static let minimumGap = 0.8
     static let minimumLength = 1.0
     static let panLead = 1.0
-    static let minimumDwell = 1.8
-    static let untargetedDwell = 3.0
+    static let minimumDwell = 1.2
+    static let untargetedDwell = 2.0
 
     private struct Cluster {
         var first: Double
@@ -811,7 +811,7 @@ enum ZoomPlanner {
             point.t.isFinite && point.t >= 0 && point.t <= duration && (0...1).contains(point.x) && (0...1).contains(point.y)
         }
         let events = (clicks.filter(valid).map { (point: $0, isClick: true, leaves: true) }
-            + scrolls.filter(valid).map { (point: $0, isClick: false, leaves: true) }
+            + scrolls.filter(valid).map { (point: $0, isClick: false, leaves: false) }
             + activity.filter(valid).map { (point: $0, isClick: false, leaves: false) })
             .sorted { $0.point.t < $1.point.t }
         var clusters: [Cluster] = []
