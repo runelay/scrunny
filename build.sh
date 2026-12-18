@@ -9,6 +9,8 @@ APP="$BUILD_DIR/$APP_NAME.app"
 SDK="$(xcrun --show-sdk-path --sdk macosx)"
 MIN_OS="13.0"
 
+source scripts/engine.sh
+
 IDENTITY="Scrunny Local"
 DEFINES=""
 if [ "${SCRUNNY_DEBUG:-0}" = "1" ]; then
@@ -35,7 +37,8 @@ for ARCH in arm64 x86_64; do
     -sdk "$SDK" \
     -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement \
     -framework ScreenCaptureKit -framework AVFoundation -framework AVKit -framework CoreMedia \
-    -o "$OUT" Sources/*.swift
+    "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" \
+    -o "$OUT" Sources/*.swift "${ENGINE_SOURCES[@]}"
   BINARIES+=("$OUT")
 done
 

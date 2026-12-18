@@ -108,6 +108,15 @@ struct Sidebar: View {
             .padding(.bottom, 12)
             .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
 
+            Button {
+                library.onRecord?()
+            } label: {
+                Label(L10n.tr("menu.record"), systemImage: "record.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PillButtonStyle(prominent: true, height: 30, fontSize: 12.5))
+            .padding(.bottom, 12)
+
             nav(.all, title: L10n.tr("library.section.all"), symbol: "house")
             nav(.today, title: L10n.tr("library.section.today"), symbol: "clock", badge: library.todayCount)
             nav(.unfiled, title: L10n.tr("library.section.unfiled"), symbol: "tray", badge: library.unfiledCount, droppable: true)

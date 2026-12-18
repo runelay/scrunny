@@ -1,0 +1,119 @@
+import AppKit
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+}
+
+enum RecordingMode {
+    case area, window, display
+}
+
+struct WindowCandidate {
+    let id: CGWindowID
+    let rect: NSRect
+    let source: CaptureSource
+}
+
+struct RecordingPick {
+    let mode: RecordingMode
+    let screen: NSScreen
+    let rect: NSRect
+    let windowID: CGWindowID?
+    let source: CaptureSource?
+
+    static func display(_ screen: NSScreen) -> RecordingPick {
+        RecordingPick(mode: .display, screen: screen, rect: screen.frame, windowID: nil, source: nil)
+    }
+}
+
+@MainActor
+enum RecordingSelection {
+    static func candidates() async -> [WindowCandidate] { [] }
+}
+
+@MainActor
+final class RecordingPreferences {
+    static let shared = RecordingPreferences()
+
+    var microphone = false
+    var systemAudio = false
+    var webcam = false
+}
+
+@MainActor
+final class RecordingController {
+    enum Phase {
+        case idle, selecting, countdown, recording, stopping
+    }
+
+    static let shared = RecordingController()
+
+    let phase = Phase.idle
+    let isRecording = false
+    let startedAt: Date? = nil
+    let elapsed: TimeInterval = 0
+    var onPhaseChange: ((Phase) -> Void)?
+    var onStored: ((URL) -> Void)?
+    var onFailure: ((String) -> Void)?
+
+    func toggle() {
+        onPhaseChange?(.idle)
+        onFailure?("Screen recording ships only in the official Scrunny build.")
+    }
+
+    func start(_ pick: RecordingPick, countdown: Bool = true) async -> Bool { false }
+    func stop() async -> URL? { nil }
+}
+
+@MainActor
+enum RecordingEditorWindow {
+    static func show(capture: URL) {
+        NSWorkspace.shared.open(LibraryDisk.shareableVideo(in: capture))
+    }
+
+    static func close(capturesAt paths: Set<String>) {}
+    static func relocate(_ relocations: [Relocation]) {}
+    static func persistAll() {}
+}
+
+enum ExportFormat {
+    case mp4, gif
+}
+
+enum VideoFiles {
+    static func firstFrame(_ url: URL, maxPixel: CGFloat, at seconds: Double = 0) -> CGImage? { nil }
+    static func duration(_ url: URL) async -> Double? { nil }
+}
+
+enum RecordingRender {
+    static func freshExport(in capture: URL) -> URL? { nil }
+}
+
+@MainActor
+final class RecordingDelivery {
+    static let shared = RecordingDelivery()
+
+    func rendered(_ capture: URL, progress: ((Double) -> Void)? = nil) async throws -> URL {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func deliverable(_ capture: URL, name: String, progress: ((Double) -> Void)? = nil) async throws -> URL {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func freshDeliverable(_ capture: URL, name: String) -> URL? { nil }
+}
+
+final class RecordingPromiseProvider: NSFilePromiseProvider {
+    init(
+        capture: URL,
+        name: String,
+        extra: [NSPasteboard.PasteboardType: String] = [:],
+        onProgress: ((Double) -> Void)? = nil,
+        onFinish: ((Bool) -> Void)? = nil
+    ) {
+        super.init()
+    }
+}
