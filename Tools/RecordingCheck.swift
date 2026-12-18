@@ -110,8 +110,8 @@ struct RecordingCheck {
         expect(sameSpot.count == 1 && close(sameSpot[0].end, 5.9), "clicks in the same place just past the gap share a zoom, got \(sameSpot.map(\.range))")
         let later = ZoomPlanner.segments(clicks: [MotionPoint(t: 1, x: 0.3, y: 0.3), MotionPoint(t: 5, x: 0.32, y: 0.3)], duration: 10)
         expect(later.count == 2 && later[0].end < later[1].start, "a pause zooms out between clicks, got \(later.map(\.range))")
-        let jump = ZoomPlanner.segments(clicks: [MotionPoint(t: 1, x: 0.1, y: 0.1), MotionPoint(t: 2.5, x: 0.9, y: 0.9)], duration: 10)
-        expect(jump.count == 1 && close(jump[0].start, 2.1), "a quick jump across the screen zooms only where it lands, got \(jump.map(\.range))")
+        let jump = ZoomPlanner.segments(clicks: [MotionPoint(t: 1, x: 0.1, y: 0.1), MotionPoint(t: 2, x: 0.9, y: 0.9)], duration: 10)
+        expect(jump.count == 1 && close(jump[0].start, 1.6), "a quick jump across the screen zooms only where it lands, got \(jump.map(\.range))")
 
         let keys = (0..<18).map { MotionPoint(t: 2.5 + Double($0) * 0.2, x: 0.31, y: 0.3) }
         let typed = ZoomPlanner.segments(clicks: [MotionPoint(t: 2, x: 0.3, y: 0.3)], activity: keys, duration: 20)
@@ -123,9 +123,9 @@ struct RecordingCheck {
 
         let plain = [MotionPoint(t: 1, x: 0.1, y: 0.1), MotionPoint(t: 3.5, x: 0.9, y: 0.9)]
         expect(ZoomPlanner.segments(clicks: plain, duration: 12).count == 2, "without pointer data every settled click zooms")
-        let aimed = [plain[0], MotionPoint(t: 3.5, x: 0.9, y: 0.9, onTarget: true)]
+        let aimed = [plain[0], MotionPoint(t: 2.8, x: 0.9, y: 0.9, onTarget: true)]
         let targeted = ZoomPlanner.segments(clicks: aimed, duration: 12)
-        expect(targeted.count == 1 && close(targeted[0].start, 3.1), "a click off any target needs a longer stay, got \(targeted.map(\.range))")
+        expect(targeted.count == 1 && close(targeted[0].start, 2.4), "a click off any target needs a longer stay, got \(targeted.map(\.range))")
         let stayed = ZoomPlanner.segments(clicks: [plain[0], MotionPoint(t: 4.5, x: 0.9, y: 0.9, onTarget: true)], duration: 12)
         expect(stayed.count == 2, "a long stay off target still zooms, got \(stayed.map(\.range))")
     }

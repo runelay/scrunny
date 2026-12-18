@@ -242,7 +242,7 @@ extension CodingUserInfoKey {
 
 struct RecordingProject: Codable, Equatable {
     static let currentVersion = 2
-    static let autoPlanVersion = 4
+    static let autoPlanVersion = 5
     static let shadowRange: ClosedRange<Double> = 0...1
 
     var version = RecordingProject.currentVersion
