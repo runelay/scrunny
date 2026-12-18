@@ -767,3 +767,7 @@ struct FocusPicker: View {
         .accessibilityLabel(L10n.tr("video.zoom.position"))
     }
 }
+
+extension ZoomStyle {
+    var title: String { L10n.tr("video.zoom.style.\(rawValue)") }
+}
