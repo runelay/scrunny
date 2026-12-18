@@ -14,6 +14,8 @@ permissions:
 env:
   IDENTITY: Scrunny Local
   IDENTITY_SHA1: F1EFFEF4974F84BF883E5027314F2420B881223E
+  SCRUNNY_ENGINE: cloud/engine
+  REQUIRE_ENGINE: "1"
 
 jobs:
   release:
@@ -21,6 +23,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check out the recording engine
+        uses: actions/checkout@v4
+        with:
+          repository: runelay/scrunny-cloud
+          token: ${{ secrets.ENGINE_TOKEN }}
+          path: cloud
+          sparse-checkout: engine
 
       - name: Match tag and app version
         run: |

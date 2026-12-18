@@ -3,12 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+REQUIRE_ENGINE=1 source scripts/engine.sh
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 OUT=".github/assets/features"
 mkdir -p "$OUT"
 
-xcrun swiftc -O -swift-version 5 -D DEMO -target "$(uname -m)-apple-macos13.0" -o "$WORK/scrunny-demo" Sources/*.swift
+xcrun swiftc -O -swift-version 5 -D DEMO -target "$(uname -m)-apple-macos13.0" -o "$WORK/scrunny-demo" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" Sources/*.swift "${ENGINE_SOURCES[@]}"
 
 if [ "$#" -eq 0 ]; then
   set -- capture editor background library organize cleanup record autozoom webcam export hero

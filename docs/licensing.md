@@ -3,6 +3,8 @@
 Scrunny Pro is a one-time payment: a lifetime license that includes every v1 update. Screenshots stay free.
 Pro unlocks screen recording and the video editor (auto-zoom, smooth cursor, backgrounds, webcam, GIF/MP4 export).
 
+The recording engine is closed source and only ships in official releases. Builds from this repository have no recording, with or without a key.
+
 ## How it works
 
 A license key is checked offline, with no server involved. The app embeds only an Ed25519 public key

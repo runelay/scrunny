@@ -13,6 +13,7 @@ open build/Scrunny.app
 You need Xcode or the Command Line Tools with the macOS 15 SDK or newer. `SKIP_INSTALL=1` leaves `/Applications` alone. Every build wipes `build/`, so quit the app first.
 
 There is no Xcode project and no package manager. `build.sh` compiles `Sources/*.swift` with `swiftc` for arm64 and x86_64.
+Screen recording and the video editor are not in this repository: they live in a private engine that official releases link in. A build from this source is the community edition, with screenshots only; `Community/Engine.swift` holds the inert stand-ins.
 
 ## Checks
 
