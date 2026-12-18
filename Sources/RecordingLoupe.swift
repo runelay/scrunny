@@ -2,16 +2,6 @@ import CoreGraphics
 import CoreImage
 import Foundation
 
-struct LoupeFrame: Equatable {
-    static let none = LoupeFrame(amount: 0, x: 0, y: 0, scale: 1, size: 0)
-
-    var amount: Double
-    var x: Double
-    var y: Double
-    var scale: Double
-    var size: Double
-}
-
 enum LoupeRenderer {
     static let bulge = 0.32
     static let fringe = 0.022

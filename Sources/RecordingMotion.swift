@@ -100,7 +100,6 @@ enum ZoomStyle: String, Codable, CaseIterable, Identifiable {
     case classic, loupe
 
     var id: String { rawValue }
-    var title: String { L10n.tr("video.zoom.style.\(rawValue)") }
 
     var symbol: String {
         switch self {
@@ -756,6 +755,16 @@ struct CameraTrack {
             : screen.midY
         return CGPoint(x: x, y: y)
     }
+}
+
+struct LoupeFrame: Equatable {
+    static let none = LoupeFrame(amount: 0, x: 0, y: 0, scale: 1, size: 0)
+
+    var amount: Double
+    var x: Double
+    var y: Double
+    var scale: Double
+    var size: Double
 }
 
 enum ZoomPlanner {
