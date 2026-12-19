@@ -102,6 +102,34 @@ enum AfterCapture: String, Codable, CaseIterable, Identifiable {
     var title: String { self == .preview ? L10n.tr("library.after_capture.preview") : L10n.tr("library.after_capture.editor") }
 }
 
+enum AfterRecording: String, CaseIterable, Identifiable {
+    case preview, editor, copy, link, save
+
+    static let key = "recordingAfter"
+
+    var id: String { rawValue }
+    var title: String { L10n.tr("recording.after.\(rawValue)") }
+
+    var symbol: String {
+        switch self {
+        case .preview: "rectangle.on.rectangle"
+        case .editor: "wand.and.stars"
+        case .copy: "doc.on.clipboard"
+        case .link: "link"
+        case .save: "square.and.arrow.down"
+        }
+    }
+
+    var exports: Bool { self != .preview && self != .editor }
+
+    static var available: [AfterRecording] { allCases.filter { $0 != .link || Cloud.isAvailable } }
+
+    static var current: AfterRecording {
+        let stored = UserDefaults.standard.string(forKey: key).flatMap(AfterRecording.init(rawValue:)) ?? .preview
+        return available.contains(stored) ? stored : .preview
+    }
+}
+
 struct LibrarySettings: Codable {
     var defaultFrame: FrameSettings
     var customBackgrounds: [BackgroundStyle]

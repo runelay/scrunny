@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, capture, library, agents, license, cloud, updates, about
+    case general, capture, recording, library, agents, license, cloud, updates, about
 
-    static var visible: [SettingsSection] { allCases.filter { $0 != .cloud || Cloud.isAvailable } }
+    static var visible: [SettingsSection] {
+        allCases.filter { ($0 != .cloud || Cloud.isAvailable) && ($0 != .recording || RecordingSettingsPane.isAvailable) }
+    }
 
     var id: String { rawValue }
 
@@ -14,6 +16,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .capture: return "camera.viewfinder"
+        case .recording: return "record.circle"
         case .library: return "photo.on.rectangle.angled"
         case .agents: return "sparkles"
         case .license: return "checkmark.seal"
@@ -140,6 +143,7 @@ struct SettingsView: View {
         switch model.section {
         case .general: GeneralSettings()
         case .capture: CaptureSettings(library: library, model: model)
+        case .recording: RecordingSettingsPane()
         case .library: LibrarySettingsPane(library: library)
         case .agents: AgentSettings()
         case .license: LicenseSettings()
@@ -194,21 +198,21 @@ struct SettingsSidebarFooter: View {
                 .interpolation(.high)
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
-            Text(L10n.tr("settings.sidebar.version", UpdateCenter.currentVersion))
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(Theme.secondaryText)
-            .lineLimit(1)
-            .textSelection(.enabled)
-            Spacer(minLength: 4)
-            if updates.available != nil {
-                Button(L10n.tr("update.install")) {
+            if let release = updates.available {
+                Button(L10n.tr("menu.update_to", release.version)) {
                     withAnimation(Theme.spring) { model.section = .updates }
-                    updates.install()
                 }
-                .buttonStyle(PillButtonStyle(prominent: true, height: 22, fontSize: 11))
-                .disabled(updates.state.isBusy)
+                .buttonStyle(PillButtonStyle(prominent: true, height: 24, fontSize: 11))
+                .fixedSize()
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            } else {
+                Text(L10n.tr("settings.sidebar.version", UpdateCenter.currentVersion))
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
             }
+            Spacer(minLength: 4)
         }
         .padding(.leading, 10)
         .padding(.bottom, 16)
@@ -303,11 +307,7 @@ struct SettingsToggleRow: View {
     var body: some View {
         SettingsRow(title, detail: detail) {
             Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(.accentColor)
-                .clickableCursor()
+                .toggleStyle(SwitchToggleStyle(showsLabel: false))
         }
     }
 }
