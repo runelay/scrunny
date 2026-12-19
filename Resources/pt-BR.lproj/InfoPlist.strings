@@ -2,3 +2,4 @@
 "NSScreenCaptureUsageDescription" = "O Scrunny precisa gravar a tela para capturar a área que você selecionar.";
 "NSMicrophoneUsageDescription" = "O Scrunny grava o seu microfone quando você o liga numa gravação de tela.";
 "NSCameraUsageDescription" = "O Scrunny grava a sua câmera quando você liga a webcam numa gravação de tela.";
+"NSSpeechRecognitionUsageDescription" = "O Scrunny transcreve a fala das suas gravações para criar legendas.";
