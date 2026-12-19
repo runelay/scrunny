@@ -264,6 +264,7 @@ final class UpdateCenter: ObservableObject {
         static let automatic = "updatesAutomatic"
         static let lastCheck = "updatesLastCheck"
         static let release = "updatesRelease"
+        static let onLaunch = "updatesInstallOnLaunch"
     }
 
     private static let interval: TimeInterval = 24 * 60 * 60
@@ -276,6 +277,9 @@ final class UpdateCenter: ObservableObject {
     }
     @Published private(set) var available: UpdateRelease?
     @Published private(set) var state: State = .idle
+    @Published var installsOnLaunch: Bool {
+        didSet { UserDefaults.standard.set(installsOnLaunch, forKey: Keys.onLaunch) }
+    }
 
     var onWillInstall: (() -> Void)?
     private var scheduler: NSBackgroundActivityScheduler?
@@ -295,6 +299,7 @@ final class UpdateCenter: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         automatic = defaults.object(forKey: Keys.automatic) as? Bool ?? true
+        installsOnLaunch = defaults.bool(forKey: Keys.onLaunch)
         if let data = defaults.data(forKey: Keys.release), let release = try? JSONDecoder().decode(UpdateRelease.self, from: data), Self.isNewer(release) {
             available = release
         }
@@ -311,6 +316,10 @@ final class UpdateCenter: ObservableObject {
     }
 
     func start() {
+        if installsOnLaunch {
+            installsOnLaunch = false
+            install()
+        }
         guard automatic else { return }
         schedule()
     }
@@ -489,21 +498,20 @@ final class UpdateCenter: ObservableObject {
 
 struct UpdateCard: View {
     @ObservedObject var updates = UpdateCenter.shared
+    @State private var showsNotes = false
 
     var body: some View {
         if let release = updates.available {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L10n.tr("update.available", release.version))
-                        .font(.system(size: 13, weight: .semibold))
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr("update.ready"))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.primaryText)
-                    Spacer(minLength: 8)
-                    Link(L10n.tr("update.github"), destination: release.page)
-                        .font(.system(size: 11.5, weight: .medium))
+                    Text(L10n.tr("update.available", release.version))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.secondaryText)
-                        .clickableCursor()
                 }
-                if !release.notes.isEmpty {
+                if showsNotes {
                     ScrollView(showsIndicators: false) {
                         Text(release.notesText)
                             .font(.system(size: 12))
@@ -512,20 +520,69 @@ struct UpdateCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
-                    .frame(maxHeight: 120)
+                    .frame(height: 104)
+                    .transition(.opacity)
+                } else {
+                    HStack(spacing: 8) {
+                        choice("arrow.down.circle", L10n.tr("update.now"), L10n.tr("update.now.detail")) {
+                            updates.installsOnLaunch = false
+                            updates.install()
+                        }
+                        choice("clock.arrow.circlepath", L10n.tr("update.later"), L10n.tr("update.later.detail"), selected: updates.installsOnLaunch) {
+                            updates.installsOnLaunch.toggle()
+                        }
+                    }
+                    .disabled(updates.state.isBusy)
+                    .transition(.opacity)
                 }
                 HStack(spacing: 10) {
                     status
                     Spacer(minLength: 0)
-                    Button(L10n.tr("update.install")) { updates.install() }
-                        .buttonStyle(PillButtonStyle(prominent: true))
-                        .disabled(updates.state.isBusy)
+                    if showsNotes {
+                        Link(L10n.tr("update.github"), destination: release.page)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Theme.secondaryText)
+                            .clickableCursor()
+                    }
+                    if !release.notes.isEmpty {
+                        Button(L10n.tr(showsNotes ? "update.options" : "update.whatsnew")) { showsNotes.toggle() }
+                            .buttonStyle(PillButtonStyle(prominent: true, height: 28, fontSize: 12))
+                    }
                 }
             }
-            .padding(14)
+            .padding(16)
             .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.control))
+            .animation(Theme.spring, value: showsNotes)
+            .animation(Theme.spring, value: updates.installsOnLaunch)
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
+    }
+
+    private func choice(_ symbol: String, _ title: String, _ detail: String, selected: Bool = false, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: selected ? "checkmark.circle.fill" : symbol)
+                    .font(.system(size: 18))
+                    .foregroundStyle(selected ? Theme.accentTop : Theme.primaryText)
+                    .frame(height: 22)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.primaryText)
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+            .background(
+                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                    .fill(selected ? Theme.accentTop.opacity(0.18) : Theme.primaryText.opacity(0.06))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(UpdateChoiceStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -545,6 +602,18 @@ struct UpdateCard: View {
         default:
             EmptyView()
         }
+    }
+}
+
+struct UpdateChoiceStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
+            .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
+            .clickableCursor()
     }
 }
 
