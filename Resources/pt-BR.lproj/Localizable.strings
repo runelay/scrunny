@@ -16,7 +16,7 @@
 "about.code" = "Código";
 "about.license" = "Licença";
 "about.support" = "Apoiar";
-"agents.intro" = "Claude Code, Codex e Cursor podem tirar, achar, ler e organizar prints pelo MCP. Tudo fica neste Mac, e um agente conectado consegue capturar a tela.";
+"agents.intro" = "Claude Code, Codex e Cursor podem tirar, achar, ler e organizar prints, e gravar, editar e exportar vídeos pelo MCP. Tudo fica neste Mac, e um agente conectado consegue capturar a tela.";
 "agents.claude.title" = "Claude Code";
 "agents.claude.detail" = "Adiciona o Scrunny como servidor MCP.";
 "agents.claude.missing" = "Claude Code não encontrado. Use o comando abaixo.";
