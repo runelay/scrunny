@@ -213,6 +213,12 @@ Para Cursor, Codex e outros clientes que usam configuração em JSON:
 | `list_recording_targets` | Telas e janelas que dá para gravar |
 | `start_recording` · `stop_recording` | Grava uma tela, janela ou área (Pro), com `duration_seconds` opcional para parar sozinho, e salva o vídeo na biblioteca |
 | `recording_status` | Se há gravação em andamento e há quantos segundos |
+| `get_recording` | Lê a edição de uma gravação (trim, cortes, velocidade, zoom, proporção, legendas, export) e a transcrição (Pro) |
+| `edit_recording` | Muda a edição: trim, corte, aceleração, zoom, proporção, fundo, legendas, ajustes de export (Pro) |
+| `get_recording_frame` | Assiste a gravação em quadros: um momento, vários, ou quadros espalhados pelo vídeo inteiro (Pro) |
+| `pause_recording` · `resume_recording` | Pausa e retoma a gravação em andamento |
+| `open_recording` | Abre a gravação no editor de vídeo (Pro) |
+| `export_recording` | Renderiza a gravação editada em mp4 ou gif (Pro) |
 
 **Exemplos de pedido.**
 
