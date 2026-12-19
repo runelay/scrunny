@@ -1,4 +1,7 @@
 import AppKit
+import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 
 final class ScanCache: @unchecked Sendable {
     struct Entry {
@@ -216,9 +219,11 @@ struct LibraryDisk {
         let isVideo = Self.isVideo(url)
         guard let original = try? (isVideo ? Self.video(in: url) : Self.original(in: url)).resourceValues(forKeys: keys) else { return nil }
         let metadata = try? Self.metadata(in: url).resourceValues(forKeys: keys)
-        let thumbnail = try? Self.thumbnail(in: url).resourceValues(forKeys: keys)
-        let bytes = [original, metadata, thumbnail].reduce(Int64(0)) { total, values in
-            total + Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
+        let sizeKeys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileSizeKey]
+        let contents = files.enumerator(at: url, includingPropertiesForKeys: sizeKeys)?.allObjects as? [URL] ?? []
+        let bytes = contents.reduce(Int64(0)) { total, file in
+            let values = try? file.resourceValues(forKeys: Set(sizeKeys))
+            return total + Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
         }
         let exportDate = isVideo ? Self.latestExport(in: url)?.date.timeIntervalSince1970 ?? 0 : 0
         let revision = max(metadata?.contentModificationDate?.timeIntervalSince1970 ?? 0, exportDate)
@@ -304,6 +309,86 @@ struct LibraryDisk {
         let destination = Self.uniqueURL(in: root, base: base, ext: ext)
         try files.moveItem(at: staging, to: destination)
         return destination
+    }
+
+    static func isImportableVideo(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
+    }
+
+    func importMedia(
+        from source: URL,
+        named name: String?,
+        toFolder folder: String?,
+        frame: FrameSettings,
+        progress: (Double) -> Void = { _ in }
+    ) -> URL? {
+        defer { progress(1) }
+        let isVideo = Self.isImportableVideo(source)
+        guard let staged = isVideo ? stageVideo(from: source, progress: progress) : stageImage(from: source) else { return nil }
+        var metadata = CaptureMetadata(createdAt: Date(), pixelScale: staged.scale, frame: frame, annotations: [])
+        metadata.duration = staged.duration
+        guard var stored = try? storeCapture(from: staged.url, metadata: metadata) else {
+            try? files.removeItem(at: staged.url)
+            return nil
+        }
+        if let name, let renamed = try? renameCapture(stored, to: name) {
+            stored = renamed.destination
+        }
+        if folder != nil, let moved = try? moveCapture(stored, toFolder: folder) {
+            stored = moved.destination
+        }
+        return stored
+    }
+
+    private func stageImage(from source: URL) -> (url: URL, scale: Double, duration: Double?)? {
+        let temporary = files.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+        guard
+            let info = ImageLoading.info(source),
+            let image = ImageLoading.downsampled(source, maxPixel: Int(max(info.size.width, info.size.height))),
+            let destination = CGImageDestinationCreateWithURL(temporary as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return (temporary, Double(info.dpiScale ?? 1), nil)
+    }
+
+    private func stageVideo(from source: URL, progress: (Double) -> Void) -> (url: URL, scale: Double, duration: Double?)? {
+        let asset = AVURLAsset(url: source)
+        let seconds = asset.duration.seconds
+        guard seconds.isFinite, seconds > 0, let track = asset.tracks(withMediaType: .video).first else { return nil }
+        let upright = track.preferredTransform.isIdentity
+        let bundle = files.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(Self.recordingExtension)", isDirectory: true)
+        let target = Self.video(in: bundle)
+        guard (try? files.createDirectory(at: bundle, withIntermediateDirectories: true)) != nil else { return nil }
+        let copied = upright && ["mp4", "m4v"].contains(source.pathExtension.lowercased())
+            ? (try? files.copyItem(at: source, to: target)) != nil
+            : Self.exportMP4(asset, to: target, upright: upright, progress: progress)
+        guard copied else {
+            try? files.removeItem(at: bundle)
+            return nil
+        }
+        return (bundle, 2, seconds)
+    }
+
+    private static func exportMP4(_ asset: AVAsset, to target: URL, upright: Bool, progress: (Double) -> Void) -> Bool {
+        for preset in (upright ? [AVAssetExportPresetPassthrough] : []) + [AVAssetExportPresetHighestQuality] {
+            guard let session = AVAssetExportSession(asset: asset, presetName: preset), session.supportedFileTypes.contains(.mp4) else { continue }
+            try? FileManager.default.removeItem(at: target)
+            session.outputURL = target
+            session.outputFileType = .mp4
+            if !upright {
+                session.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
+            }
+            let done = DispatchSemaphore(value: 0)
+            session.exportAsynchronously { done.signal() }
+            while done.wait(timeout: .now() + 0.2) == .timedOut {
+                progress(Double(session.progress))
+            }
+            if session.status == .completed {
+                return true
+            }
+        }
+        return false
     }
 
     func recoverIncoming() {

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-final class LibraryWindow: NSWindow {
+final class LibraryWindow: NSWindow, NSDraggingDestination {
     private let library: Library
     private weak var grid: NSView?
     private var lightObservers: [NSObjectProtocol] = []
@@ -29,6 +29,7 @@ final class LibraryWindow: NSWindow {
             },
             onRepair: onRepair
         ))
+        registerForDraggedTypes([.fileURL])
         setContentSize(NSSize(width: 1080, height: 700))
         center()
         if !Inspector.isActive {
@@ -109,6 +110,23 @@ final class LibraryWindow: NSWindow {
         } else if !hasDialog {
             library.copy(library.selectedItems)
         }
+    }
+
+    @objc func paste(_ sender: Any?) {
+        if !hasDialog {
+            library.importMedia(from: .general)
+        }
+    }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let accepts = !hasDialog && library.draggingIDs.isEmpty && !Library.importableFiles(in: sender.draggingPasteboard).isEmpty
+        return accepts ? .copy : []
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard !hasDialog, library.draggingIDs.isEmpty else { return false }
+        library.importMedia(from: sender.draggingPasteboard)
+        return true
     }
 
     @objc func moldSave(_ sender: Any?) {

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum LibrarySection: Hashable {
     case all, today, unfiled
@@ -16,6 +17,21 @@ enum SortOrder: String, CaseIterable, Identifiable {
         case .newest: return L10n.tr("library.sort.newest")
         case .oldest: return L10n.tr("library.sort.oldest")
         case .largest: return L10n.tr("library.sort.largest")
+        }
+    }
+}
+
+enum MediaFilter: String, CaseIterable, Identifiable {
+    case all, images, videos
+
+    var id: String { rawValue }
+    var title: String { L10n.tr("library.filter.\(rawValue)") }
+
+    var symbol: String {
+        switch self {
+        case .all: return "square.stack"
+        case .images: return "photo"
+        case .videos: return "video"
         }
     }
 }
@@ -167,6 +183,7 @@ final class Library: ObservableObject {
     @Published var section: LibrarySection = .all { didSet { if section != oldValue { selection = []; refreshVisible() } } }
     @Published var query = "" { didSet { if query != oldValue { refreshVisible() } } }
     @Published var sort: SortOrder = .newest { didSet { if sort != oldValue { refreshVisible() } } }
+    @Published var filter: MediaFilter = .all { didSet { if filter != oldValue { refreshVisible() } } }
     @Published var selection: Set<String> = []
     @Published var dialog: LibraryDialog?
     @Published var toast: LibraryToast?
@@ -391,6 +408,9 @@ final class Library: ObservableObject {
             case .folder(let name): return item.folder == name || item.folder?.hasPrefix(name + "/") == true
             }
         }
+        if filter != .all {
+            result = result.filter { $0.isVideo == (filter == .videos) }
+        }
         if !needle.isEmpty {
             result = result.filter {
                 $0.name.localizedStandardContains(needle)
@@ -449,6 +469,66 @@ final class Library: ObservableObject {
             if let url {
                 Cloud.shared.didStore(url)
             }
+        })
+    }
+
+    static func importableFiles(in pasteboard: NSPasteboard) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true,
+            .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.movie.identifier]
+        ]
+        return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+    }
+
+    func importMedia(from pasteboard: NSPasteboard, to target: LibrarySection? = nil) {
+        let files = Self.importableFiles(in: pasteboard)
+        let pastedType = [NSPasteboard.PasteboardType.png, .tiff].first { pasteboard.data(forType: $0) != nil }
+        guard !files.isEmpty || pastedType != nil, License.shared.requirePro() else { return }
+        guard files.isEmpty else { return importMedia(files.map { ($0, $0.deletingPathExtension().lastPathComponent) }, to: target) }
+        guard let pastedType, let data = pasteboard.data(forType: pastedType) else { return }
+        let pasted = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(pastedType == .png ? "png" : "tiff")")
+        guard (try? data.write(to: pasted)) != nil else { return }
+        importMedia([(pasted, nil)], to: target, removingSources: true)
+    }
+
+    private func importMedia(_ sources: [(url: URL, name: String?)], to target: LibrarySection?, removingSources: Bool = false) {
+        var folder: String?
+        if case .folder(let name) = target ?? section {
+            folder = name
+        }
+        let disk = disk
+        let frame = defaultFrame
+        let total = Double(sources.count)
+        let reports = sources.count > 1 || sources.contains { LibraryDisk.isImportableVideo($0.url) }
+        let report: (Double) -> Void = { [weak self] progress in
+            guard reports else { return }
+            DispatchQueue.main.async { self?.showProgress("library.toast.importing", progress) }
+        }
+        perform({ () -> [URL] in
+            report(0)
+            let stored = sources.enumerated().compactMap { index, source in
+                disk.importMedia(from: source.url, named: source.name, toFolder: folder, frame: frame) { part in
+                    report((Double(index) + part) / total)
+                }
+            }
+            if removingSources {
+                sources.forEach { try? FileManager.default.removeItem(at: $0.url) }
+            }
+            return stored
+        }, then: { [weak self] stored in
+            for url in stored {
+                if !LibraryDisk.isVideo(url) {
+                    TextRecognition.schedule(url)
+                }
+                Cloud.shared.didStore(url)
+            }
+            let failed = sources.count - stored.count
+            guard !stored.isEmpty else {
+                self?.showToast(L10n.tr("library.toast.import_failed"))
+                return
+            }
+            let suffix = failed > 0 ? L10n.tr("library.toast.import_failed_suffix", failed) : ""
+            self?.showToast(L10n.tr("library.toast.imported", Format.captures(stored.count)) + suffix)
         })
     }
 
@@ -726,7 +806,11 @@ final class Library: ObservableObject {
     }
 
     func showPreparing(_ progress: Double) {
-        let message = L10n.tr("video.preparing_progress", Int((min(1, max(0, progress)) * 100).rounded()))
+        showProgress("video.preparing_progress", progress)
+    }
+
+    func showProgress(_ key: String, _ progress: Double) {
+        let message = L10n.tr(key, Int((min(1, max(0, progress)) * 100).rounded()))
         guard toast?.message != message else { return }
         toastTask?.cancel()
         if toast == nil {
