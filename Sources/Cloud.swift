@@ -171,9 +171,9 @@ struct CloudOffer: Identifiable {
     }
 
     static let all = [
-        CloudOffer(id: "basic", price: "R$ 9,90", quotaBytes: 50_000_000_000),
-        CloudOffer(id: "plus", price: "R$ 24,90", quotaBytes: 250_000_000_000),
-        CloudOffer(id: "unlimited", price: "R$ 59,90", quotaBytes: nil)
+        CloudOffer(id: "basic", price: "R$ 19,90", quotaBytes: 50_000_000_000),
+        CloudOffer(id: "plus", price: "R$ 49,90", quotaBytes: 200_000_000_000),
+        CloudOffer(id: "studio", price: "R$ 99,90", quotaBytes: 500_000_000_000)
     ]
 }
 
