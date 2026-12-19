@@ -24,7 +24,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.3.1</string>
+	<string>0.4.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -58,5 +58,7 @@
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Scrunny needs Screen Recording to capture the area you select.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Scrunny transcribes the speech of your recordings to make captions.</string>
 </dict>
 </plist>
