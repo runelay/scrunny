@@ -272,9 +272,7 @@ struct LoginToggle: View {
 
     var body: some View {
         Toggle(L10n.tr("settings.general.login"), isOn: Binding(get: { health.loginEnabled }, set: { health.setLogin($0) }))
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .tint(.accentColor)
+            .toggleStyle(SwitchToggleStyle())
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(Theme.primaryText)
             .clickableCursor()

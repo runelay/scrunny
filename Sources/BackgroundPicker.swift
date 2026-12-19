@@ -206,9 +206,7 @@ struct FrameSliders: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .clickableCursor()
+            .toggleStyle(SwitchToggleStyle())
         }
         .disabled(frame.background.isNone)
         .opacity(frame.background.isNone ? 0.4 : 1)

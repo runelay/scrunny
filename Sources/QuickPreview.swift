@@ -357,8 +357,7 @@ struct QuickPreviewView: View {
         }
         .padding(8)
         .background(
-            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                .fill(Theme.panel)
+            GlassSurface(radius: Radius.lg)
                 .shadow(color: Theme.shadow, radius: 8, y: 4)
         )
         .offset(x: model.isShown ? 0 : model.isVideo ? -36 : 36)
@@ -532,7 +531,15 @@ final class QuickPreview {
             self?.dismiss(animated: true)
             RecordingEditorWindow.show(capture: url)
         }
-        model.prepareVideo()
+        switch AfterRecording.current {
+        case .preview: model.prepareVideo()
+        case .editor: model.onEdit?()
+        case .copy: model.copyVideo()
+        case .save: model.save()
+        case .link:
+            model.prepareVideo()
+            model.copyLink()
+        }
         restartTimer()
     }
 

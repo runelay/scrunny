@@ -58,7 +58,7 @@ struct EditorView: View {
             .padding(.horizontal, 10)
             bottomBar
         }
-        .background(Theme.window)
+        .background(WindowGlass())
         .ignoresSafeArea()
         .onChange(of: model.noteFocusRequests) { _ in
             DispatchQueue.main.async { noteFocused = true }

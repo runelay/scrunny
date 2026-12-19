@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 extension NSScreen {
     var displayID: CGDirectDisplayID? {
@@ -116,4 +117,10 @@ final class RecordingPromiseProvider: NSFilePromiseProvider {
     ) {
         super.init()
     }
+}
+
+struct RecordingSettingsPane: View {
+    static let isAvailable = false
+
+    var body: some View { EmptyView() }
 }

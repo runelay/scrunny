@@ -98,6 +98,10 @@ enum Theme {
     static let silverTop = Color(nsColor: .adaptive(light: 0x4D535D, dark: 0xFFFFFF))
     static let silverBottom = Color(nsColor: .adaptive(light: 0x2A2D33, dark: 0x9AA1AE))
     static let silverGradient = LinearGradient(colors: [silverTop, silverBottom], startPoint: .top, endPoint: .bottom)
+    static let accentTop = Color(nsColor: NSColor(srgbRed: 0x6E / 255, green: 0x68 / 255, blue: 0xC8 / 255, alpha: 1))
+    static let accentBottom = Color(nsColor: NSColor(srgbRed: 0x4E / 255, green: 0x47 / 255, blue: 0xA8 / 255, alpha: 1))
+    static let accentEdge = Color(nsColor: NSColor(srgbRed: 0x3F / 255, green: 0x39 / 255, blue: 0x8F / 255, alpha: 1))
+    static let accentGradient = LinearGradient(colors: [accentTop, accentBottom], startPoint: .top, endPoint: .bottom)
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.84)
     static let elastic = Animation.spring(response: 0.42, dampingFraction: 0.6)
     static let settle = Animation.spring(response: 0.3, dampingFraction: 0.74)
@@ -160,6 +164,54 @@ struct ToolButtonStyle: ButtonStyle {
     }
 }
 
+struct GlassSurface: View {
+    var radius: CGFloat
+
+    var body: some View {
+        if #available(macOS 26, *) {
+            Color.clear.glassEffect(.regular, in: .rect(cornerRadius: radius))
+        } else {
+            BlurView(material: .popover, radius: radius)
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.5)
+                )
+        }
+    }
+}
+
+struct WindowGlass: View {
+    var body: some View {
+        BlurView(material: .sidebar, radius: 0).overlay(Theme.window.opacity(0.55))
+    }
+}
+
+struct BlurView: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    let radius: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .active
+        if radius > 0 {
+            let edge = radius * 2 + 1
+            let mask = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+                NSColor.black.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+                return true
+            }
+            mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+            mask.resizingMode = .stretch
+            view.maskImage = mask
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
 struct PillButtonStyle: ButtonStyle {
     var prominent: Bool = false
     var height: CGFloat = 30
@@ -168,19 +220,64 @@ struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: fontSize, weight: prominent ? .semibold : .medium))
-            .foregroundStyle(prominent ? Theme.window : Theme.primaryText)
+            .font(.system(size: fontSize, weight: .medium))
+            .foregroundStyle(prominent ? Color.white : Theme.primaryText)
             .padding(.horizontal, 14)
             .frame(height: height)
             .background(
                 RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                    .fill(prominent ? AnyShapeStyle(Theme.silverGradient) : AnyShapeStyle(Theme.control))
+                    .fill(prominent ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.control))
             )
+            .overlay {
+                if prominent {
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .strokeBorder(Theme.accentEdge, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: Radius.md - 1, style: .continuous)
+                        .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
+                        .padding(1)
+                } else {
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .fill(Theme.primaryText.opacity(0.05))
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .strokeBorder(Theme.primaryText.opacity(0.10), lineWidth: 1)
+                }
+            }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
             .clickableCursor()
+    }
+}
+
+struct SwitchToggleStyle: ToggleStyle {
+    var showsLabel = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 10) {
+            if showsLabel {
+                configuration.label
+            }
+            Capsule()
+                .fill(configuration.isOn ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.primaryText.opacity(0.16)))
+                .frame(width: 34, height: 20)
+                .overlay(
+                    Circle()
+                        .fill(Color.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                        .frame(width: 16, height: 16)
+                        .offset(x: configuration.isOn ? 7 : -7)
+                )
+                .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isOn)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { configuration.isOn.toggle() }
+        .opacity(isEnabled ? 1 : 0.4)
+        .clickableCursor()
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
     }
 }
 

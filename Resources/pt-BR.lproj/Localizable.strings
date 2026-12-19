@@ -104,7 +104,6 @@
 "update.version" = "Versão %1$@ (%2$@)";
 "update.available" = "Scrunny %@ disponível";
 "update.github" = "Ver no GitHub";
-"update.install" = "Atualizar";
 "update.downloading" = "Baixando %ld%%";
 "update.verifying" = "Conferindo a assinatura…";
 "update.installing" = "Instalando e reabrindo…";
@@ -154,6 +153,10 @@
 "format.captures.one" = "1 captura";
 "format.captures.other" = "%ld capturas";
 "format.summary" = "%1$@ (%2$@)";
+"library.filter" = "Tipo";
+"library.filter.all" = "Tudo";
+"library.filter.images" = "Imagens";
+"library.filter.videos" = "Vídeos";
 "library.sort.newest" = "Mais recentes";
 "library.sort.oldest" = "Mais antigas";
 "library.sort.largest" = "Maiores";
@@ -181,6 +184,10 @@
 "library.toast.saved_desktop" = "%@ na Mesa";
 "library.toast.nothing_to_organize" = "Nada para organizar em Sem pasta";
 "library.toast.organized" = "%@ organizadas";
+"library.toast.importing" = "Importando… %d%%";
+"library.toast.imported" = "%@ na biblioteca";
+"library.toast.import_failed" = "Não foi possível importar";
+"library.toast.import_failed_suffix" = ", %ld não puderam ser importadas";
 "library.sidebar.stats" = "%1$@ · %2$@";
 "library.search" = "Buscar";
 "library.sidebar.settings" = "Ajustes";
@@ -439,7 +446,7 @@
 "recording.bar.camera_off" = "Sem câmera";
 "recording.bar.microphone_off" = "Sem microfone";
 "recording.bar.system_audio_off" = "Sem áudio do sistema";
-"recording.selection.hint.window" = "Clique numa janela para gravar. Esc cancela.";
+"recording.selection.hint.window" = "Passe o mouse sobre uma janela e clique em Gravar.";
 "recording.bar.camera_blocked" = "Câmera bloqueada";
 "recording.bar.microphone_blocked" = "Microfone bloqueado";
 "recording.hint.camera_missing" = "Nenhuma câmera encontrada. Conecte uma e tente de novo.";
@@ -488,6 +495,9 @@
 "video.cursor.click.ring" = "Anel";
 "video.cursor.click.ripple" = "Ondas";
 "video.cursor.click.shockwave" = "Choque";
+"video.cursor.click.drop" = "Gota";
+"video.cursor.click.bubble" = "Bolha";
+"video.cursor.click.twirl" = "Giro";
 "video.cursor.click.glitch" = "Glitch";
 "video.cursor.idle" = "Esconder parado";
 "video.cursor.idle_after" = "Depois de";
@@ -832,3 +842,24 @@
 "video.zoom.motion.normal" = "Normal";
 "video.zoom.motion.lively" = "Ágil";
 "video.zoom.motion.detail" = "O quanto a câmera acompanha o ponteiro durante o zoom. No Calmo ela só se move quando o ponteiro chega perto da borda.";
+
+"recording.options" = "Opções de gravação";
+"recording.options.auto_zoom" = "Criar zooms automaticamente";
+"recording.options.export" = "Exportação rápida";
+"recording.after.title" = "Depois de gravar";
+"recording.after.preview" = "Mostrar prévia";
+"recording.after.editor" = "Abrir no editor";
+"recording.after.copy" = "Exportar e copiar";
+"recording.after.link" = "Exportar e copiar link";
+"recording.after.save" = "Exportar e salvar na Mesa";
+"update.ready" = "Atualização pronta para instalar";
+"update.now" = "Instalar agora";
+"update.now.detail" = "Baixa, instala e reabre o Scrunny.";
+"update.later" = "Na próxima abertura";
+"update.later.detail" = "Instala sozinho quando você abrir o Scrunny de novo.";
+"update.whatsnew" = "Ver novidades";
+"update.options" = "Voltar";
+"settings.section.recording" = "Gravação";
+"recording.after.help" = "O que o Scrunny faz assim que você para de gravar.";
+"recording.options.auto_zoom.help" = "Os zooms seguem seus cliques. Dá para editar depois.";
+"recording.options.export.help" = "Vale para gravações novas exportadas pela prévia. Cada gravação ainda pode ser ajustada no editor.";

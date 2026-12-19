@@ -15,8 +15,20 @@ final class SidebarDropView: NSView {
 
     override var isFlipped: Bool { true }
 
+    private var importSequence = -1
+    private var importsFiles = false
+
+    private func isImport(_ sender: NSDraggingInfo) -> Bool {
+        guard let library, library.draggingIDs.isEmpty, library.dialog == nil else { return false }
+        if sender.draggingSequenceNumber != importSequence {
+            importSequence = sender.draggingSequenceNumber
+            importsFiles = !Library.importableFiles(in: sender.draggingPasteboard).isEmpty
+        }
+        return importsFiles
+    }
+
     private func target(for sender: NSDraggingInfo) -> LibrarySection? {
-        guard let library, !library.draggingIDs.isEmpty else { return nil }
+        guard let library, !library.draggingIDs.isEmpty || isImport(sender) else { return nil }
         let point = convert(sender.draggingLocation, from: nil)
         return frames.first { $0.value.contains(point) }?.key
     }
@@ -25,6 +37,9 @@ final class SidebarDropView: NSView {
         let section = target(for: sender)
         if library?.dropTarget != section {
             withAnimation(Theme.spring) { library?.dropTarget = section }
+        }
+        if isImport(sender) {
+            return .copy
         }
         return section == nil ? [] : .move
     }
@@ -37,9 +52,14 @@ final class SidebarDropView: NSView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let section = target(for: sender) else { return false }
-        library?.moveDragged(to: section)
+        let section = target(for: sender)
         withAnimation(Theme.spring) { library?.dropTarget = nil }
+        if isImport(sender) {
+            library?.importMedia(from: sender.draggingPasteboard, to: section)
+            return true
+        }
+        guard let section else { return false }
+        library?.moveDragged(to: section)
         return true
     }
 }
@@ -50,7 +70,7 @@ struct SidebarContainer: NSViewRepresentable {
     func makeNSView(context: Context) -> SidebarDropView {
         let view = SidebarDropView()
         view.library = library
-        view.registerForDraggedTypes([.scrunnyCapture])
+        view.registerForDraggedTypes([.scrunnyCapture, .fileURL])
         let hosting = NSHostingView(rootView: Sidebar(library: library) { [weak view] in view?.frames = $0 }.localizedRoot().demoPace())
         hosting.sizingOptions = []
         hosting.autoresizingMask = [.width, .height]
@@ -322,6 +342,15 @@ struct LibraryHeader: View {
             HStack(spacing: 8) {
                 title(L10n.tr("library.prints"))
                 Spacer(minLength: 8)
+                pillMenu(L10n.tr("library.filter"), symbol: "line.3.horizontal.decrease") {
+                    Picker(L10n.tr("library.filter"), selection: $library.filter) {
+                        ForEach(MediaFilter.allCases) { filter in
+                            Label(filter.title, systemImage: filter.symbol).tag(filter)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
                 pillMenu(library.sort.title, symbol: "arrow.up.arrow.down") {
                     ForEach(SortOrder.allCases) { order in
                         Button(order.title) { library.sort = order }
@@ -443,11 +472,13 @@ struct LibraryHeader: View {
     private var emptyTitle: String {
         if library.items.isEmpty { return L10n.tr("library.empty.no_captures") }
         if !library.query.trimmingCharacters(in: .whitespaces).isEmpty { return L10n.tr("library.empty.no_results") }
+        if library.filter != .all { return L10n.tr("library.empty.nothing") }
         if case .folder = library.section { return L10n.tr("library.empty.folder") }
         return L10n.tr("library.empty.nothing")
     }
 
     private var emptyHint: String {
+        if library.filter != .all, !library.items.isEmpty { return "" }
         if case .folder = library.section, !library.items.isEmpty, library.query.isEmpty {
             return L10n.tr("library.empty.folder_hint")
         }
