@@ -1,36 +1,67 @@
 import AppKit
 import SwiftUI
 
-@MainActor
-final class ClaudeConnector: ObservableObject {
-    @Published private(set) var isRunning = false
-    @Published private(set) var output: String?
-    @Published private(set) var succeeded = false
+enum Agent: String, CaseIterable {
+    case claude, codex, cursor
 
-    let executable: URL? = ClaudeConnector.findClaude()
-
-    private static func findClaude() -> URL? {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidates = [
-            "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude",
-            home.appendingPathComponent(".local/bin/claude").path,
-            home.appendingPathComponent(".claude/local/claude").path
-        ]
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+    var brand: Brand {
+        switch self {
+        case .claude: return .claude
+        case .codex: return .openai
+        case .cursor: return .cursor
+        }
     }
 
-    func connect() {
-        guard let executable, !isRunning else { return }
-        isRunning = true
+    var arguments: [String] {
+        switch self {
+        case .claude: return ["mcp", "add", "--scope", "user", "scrunny", "--", MCPServer.executable, MCPServer.argument]
+        case .codex, .cursor: return ["mcp", "add", "scrunny", "--", MCPServer.executable, MCPServer.argument]
+        }
+    }
+
+    func tr(_ key: String) -> String { L10n.tr("agents.\(rawValue).\(key)") }
+}
+
+@MainActor
+final class AgentConnector: ObservableObject {
+    @Published private(set) var running: Agent?
+    @Published private(set) var output: String?
+
+    private static let home = FileManager.default.homeDirectoryForCurrentUser.path
+    private static let paths = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.claude/local"]
+    private static let cursorInstall: URL? = {
+        let config = JSON.data(["command": MCPServer.executable, "args": [MCPServer.argument]]).base64EncodedString()
+        guard let encoded = config.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return URL(string: "cursor://anysphere.cursor-deeplink/mcp/install?name=scrunny&config=\(encoded)")
+    }()
+
+    private let executables: [Agent: URL] = Dictionary(uniqueKeysWithValues: [Agent.claude, .codex].compactMap { agent in
+        paths.map { "\($0)/\(agent.rawValue)" }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+            .map { (agent, URL(fileURLWithPath: $0)) }
+    })
+
+    func isAvailable(_ agent: Agent) -> Bool {
+        guard agent == .cursor else { return executables[agent] != nil }
+        return Self.cursorInstall.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } != nil
+    }
+
+    func connect(_ agent: Agent) {
+        guard running == nil else { return }
         output = nil
+        if agent == .cursor {
+            guard let url = Self.cursorInstall else { return }
+            output = NSWorkspace.shared.open(url) ? agent.tr("done") : agent.tr("missing")
+            return
+        }
+        guard let executable = executables[agent] else { return }
+        running = agent
         let process = Process()
         let pipe = Pipe()
         process.executableURL = executable
-        process.arguments = ["mcp", "add", "--scope", "user", "scrunny", "--", MCPServer.executable, MCPServer.argument]
+        process.arguments = agent.arguments
         var environment = ProcessInfo.processInfo.environment
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        environment["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.claude/local", "/usr/bin", "/bin"].joined(separator: ":")
+        environment["PATH"] = (Self.paths + ["/usr/bin", "/bin"]).joined(separator: ":")
         process.environment = environment
         process.standardOutput = pipe
         process.standardError = pipe
@@ -38,24 +69,22 @@ final class ClaudeConnector: ObservableObject {
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let status = finished.terminationStatus
-            DispatchQueue.main.async { self?.finish(status: status, text: text) }
+            DispatchQueue.main.async { self?.finish(agent, status: status, text: text) }
         }
         do {
             try process.run()
         } catch {
-            isRunning = false
-            output = L10n.tr("agents.connect.launchfailed", error.localizedDescription)
+            running = nil
+            output = L10n.tr("agents.connect.launchfailed", agent.rawValue, error.localizedDescription)
         }
     }
 
-    private func finish(status: Int32, text: String) {
-        isRunning = false
-        succeeded = status == 0
+    private func finish(_ agent: Agent, status: Int32, text: String) {
+        running = nil
         if status == 0 {
-            output = L10n.tr("agents.connect.done")
+            output = agent.tr("done")
         } else if text.localizedCaseInsensitiveContains("already exists") {
-            succeeded = true
-            output = L10n.tr("agents.connect.already")
+            output = agent.tr("already")
         } else {
             output = text.isEmpty ? L10n.tr("agents.connect.failed", Int(status)) : text
         }
@@ -63,7 +92,7 @@ final class ClaudeConnector: ObservableObject {
 }
 
 struct AgentSettings: View {
-    @StateObject private var connector = ClaudeConnector()
+    @StateObject private var connector = AgentConnector()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -71,16 +100,19 @@ struct AgentSettings: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            SettingsGroup(footer: footer) {
-                SettingsRow(L10n.tr("agents.claude.title"), detail: L10n.tr("agents.claude.detail"), logo: .claude) {
-                    Button(action: connector.connect) {
-                        HStack(spacing: 6) {
-                            BrandLogo(brand: .claude, size: 14)
-                            Text(connector.isRunning ? L10n.tr("agents.connect.running") : L10n.tr("agents.connect.action"))
+            SettingsGroup(footer: connector.output) {
+                ForEach(Agent.allCases, id: \.self) { agent in
+                    let available = connector.isAvailable(agent)
+                    SettingsRow(agent.tr("title"), detail: available ? L10n.tr("agents.detail") : agent.tr("missing"), logo: agent.brand) {
+                        Button { connector.connect(agent) } label: {
+                            HStack(spacing: 6) {
+                                BrandLogo(brand: agent.brand, size: 14)
+                                Text(connector.running == agent ? L10n.tr("agents.connect.running") : agent.tr("action"))
+                            }
                         }
-                    }
                         .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
-                        .disabled(connector.executable == nil || connector.isRunning)
+                        .disabled(!available || connector.running != nil)
+                    }
                 }
             }
             .animation(Theme.spring, value: connector.output)
@@ -93,10 +125,6 @@ struct AgentSettings: View {
                 .padding(14)
             }
         }
-    }
-
-    private var footer: String? {
-        connector.output ?? (connector.executable == nil ? L10n.tr("agents.claude.missing") : nil)
     }
 }
 
