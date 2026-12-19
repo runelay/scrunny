@@ -124,7 +124,7 @@ final class EditorWindow: NSWindow {
     }
 
     @objc func moldCopy(_ sender: Any?) {
-        if let editor = firstResponder as? NSTextView {
+        if let editor = firstResponder as? NSTextView, editor.selectedRange().length > 0 {
             editor.copy(sender)
             return
         }
