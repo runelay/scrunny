@@ -40,6 +40,13 @@ enum AgentTools {
             case "start_recording": return try startRecording(args)
             case "stop_recording": return try stopRecording()
             case "recording_status": return try recordingStatus()
+            case "pause_recording": return try pauseRecording(true)
+            case "resume_recording": return try pauseRecording(false)
+            case "open_recording": return try openRecording(args)
+            case "get_recording": return try getRecording(args)
+            case "edit_recording": return try editRecording(args)
+            case "export_recording": return try exportRecording(args)
+            case "get_recording_frame": return try getRecordingFrame(args)
             default: throw AgentError("Unknown tool \(name)")
             }
         } catch let error as AgentError {
@@ -54,8 +61,13 @@ enum AgentTools {
     }
 
     private static func result(_ object: Any, image: CGImage? = nil) -> [String: Any] {
+        result(object, images: image.map { [$0] } ?? [])
+    }
+
+    private static func result(_ object: Any, images: [CGImage]) -> [String: Any] {
         var content: [[String: Any]] = [["type": "text", "text": JSON.text(object)]]
-        if let image, let encoded = encode(image) {
+        for image in images {
+            guard let encoded = encode(image) else { continue }
             content.append(["type": "image", "data": encoded.data.base64EncodedString(), "mimeType": encoded.mime])
         }
         return ["content": content]
@@ -74,6 +86,17 @@ enum AgentTools {
             if let number = values[key] as? NSNumber { return number.intValue }
             if let text = values[key] as? String { return Int(text) }
             return nil
+        }
+
+        func double(_ key: String) -> Double? {
+            if let number = values[key] as? NSNumber { return number.doubleValue }
+            if let text = values[key] as? String { return Double(text) }
+            return nil
+        }
+
+        func object(_ key: String) -> [String: Any]? {
+            if let object = values[key] as? [String: Any] { return object }
+            return string(key).flatMap { JSON.object(Data($0.utf8)) }
         }
 
         func bool(_ key: String) -> Bool {
@@ -145,13 +168,13 @@ enum AgentTools {
         return nil
     }
 
-    private static func capture(_ id: String?) throws -> URL {
+    private static func capture(_ id: String?, videos: Bool = false) throws -> URL {
         guard let id, !id.isEmpty else { throw AgentError("Missing id") }
         var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
-        if [LibraryDisk.originalName, LibraryDisk.economyName].contains(url.lastPathComponent) {
+        if [LibraryDisk.originalName, LibraryDisk.economyName].contains(url.lastPathComponent) || (videos && url.lastPathComponent == LibraryDisk.videoName) {
             url = url.deletingLastPathComponent()
         }
-        guard disk.isOwnedCapture(url), !LibraryDisk.isVideo(url) else {
+        guard disk.isOwnedCapture(url), videos || !LibraryDisk.isVideo(url) else {
             throw AgentError("No screenshot with id \(id). Use list_screenshots or search_screenshots to get valid ids.")
         }
         return url
@@ -487,7 +510,7 @@ enum AgentTools {
     }
 
     private static func renameScreenshot(_ args: Arguments) throws -> [String: Any] {
-        let url = try capture(args.string("id"))
+        let url = try capture(args.string("id"), videos: true)
         guard let name = args.string("name") else { throw AgentError("Missing name") }
         let disk = disk
         let outcome = onLibrary { Result { try disk.renameCapture(url, to: name) } }
@@ -515,7 +538,7 @@ enum AgentTools {
         var failed: [[String: Any]] = []
         var urls: [URL] = []
         for id in ids {
-            do { urls.append(try capture(id)) } catch let error as AgentError { failed.append(["id": id, "error": error.message]) }
+            do { urls.append(try capture(id, videos: true)) } catch let error as AgentError { failed.append(["id": id, "error": error.message]) }
         }
         let disk = disk
         let outcome = onLibrary { () -> (folder: String?, created: [String], moved: [Relocation], errors: [URL]) in
@@ -610,7 +633,7 @@ enum AgentTools {
         var failed: [[String: Any]] = []
         var urls: [URL] = []
         for id in ids {
-            do { urls.append(try capture(id)) } catch let error as AgentError { failed.append(["id": id, "error": error.message]) }
+            do { urls.append(try capture(id, videos: true)) } catch let error as AgentError { failed.append(["id": id, "error": error.message]) }
         }
         let box = Box<[URL: URL]>()
         let done = DispatchSemaphore(value: 0)
@@ -799,7 +822,82 @@ enum AgentTools {
     }
 
     private static func recordingStatus() throws -> [String: Any] {
-        let state = onMain { (RecordingController.shared.isRecording, RecordingController.shared.startedAt) }
-        return result(["recording": state.0, "elapsed": state.0 ? state.1.map { Date().timeIntervalSince($0) } ?? 0 : 0])
+        let state = onMain { (RecordingController.shared.isRecording, RecordingController.shared.elapsed, RecordingController.shared.isPaused) }
+        return result(["recording": state.0, "elapsed": state.0 ? state.1 : 0, "paused": state.0 && state.2])
+    }
+
+    private static func pauseRecording(_ paused: Bool) throws -> [String: Any] {
+        let state: (recording: Bool, paused: Bool, elapsed: TimeInterval) = onMain {
+            let controller = RecordingController.shared
+            if controller.isRecording, controller.isPaused != paused {
+                controller.togglePause()
+            }
+            return (controller.isRecording, controller.isPaused, controller.elapsed)
+        }
+        guard state.recording else { throw AgentError("No recording in progress") }
+        return result(["recording": true, "paused": state.paused, "elapsed": state.elapsed])
+    }
+
+    private static func openRecording(_ args: Arguments) throws -> [String: Any] {
+        let url = try recording(args.string("id"))
+        onMain { RecordingEditorWindow.show(capture: url) }
+        return result(["id": url.path, "opened": true])
+    }
+
+    private static func recording(_ id: String?) throws -> URL {
+        guard let id, !id.isEmpty else { throw AgentError("Missing id") }
+        var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
+        if !LibraryDisk.isVideo(url) {
+            url = url.deletingLastPathComponent()
+        }
+        guard LibraryDisk.isVideo(url), disk.isOwnedCapture(url) else {
+            throw AgentError("No recording with id \(id). Use list_screenshots with type \"video\" to get valid ids.")
+        }
+        guard onMain({ License.shared.isPro }) else { throw AgentError("Editing recordings requires Scrunny Pro") }
+        return url
+    }
+
+    private static func onRecording<Value>(_ work: @escaping @MainActor @Sendable () async throws -> Value) throws -> Value {
+        let outcome: Result<Value, Error> = blocking { @MainActor in
+            do {
+                return .success(try await work())
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try outcome.get()
+    }
+
+    private static func getRecording(_ args: Arguments) throws -> [String: Any] {
+        let url = try recording(args.string("id"))
+        let transcribe = args.bool("transcribe")
+        return result(try onRecording { try await RecordingAgent.describe(url, transcribe: transcribe) })
+    }
+
+    private static func editRecording(_ args: Arguments) throws -> [String: Any] {
+        let url = try recording(args.string("id"))
+        guard let changes = args.object("changes"), !changes.isEmpty else {
+            throw AgentError("changes must be an object with the project fields to change")
+        }
+        return result(try onRecording { try await RecordingAgent.edit(url, changes: changes) })
+    }
+
+    private static func exportRecording(_ args: Arguments) throws -> [String: Any] {
+        let url = try recording(args.string("id"))
+        return result(try onRecording { try await RecordingAgent.export(url) })
+    }
+
+    private static func getRecordingFrame(_ args: Arguments) throws -> [String: Any] {
+        let url = try recording(args.string("id"))
+        var times = (args.values["times"] as? [NSNumber])?.map(\.doubleValue)
+        if let time = args.double("time") {
+            times = [time] + (times ?? [])
+        }
+        let count = min(max(args.int("count") ?? 6, 1), 12)
+        if let times, times.count > 12 { throw AgentError("Ask for at most 12 frames per call") }
+        let many = (times?.count ?? count) > 1
+        let size = args.int("max_size") == nil && many ? 768 : maxSize(args)
+        let frames = try onRecording { try await RecordingAgent.frames(url, times: times, count: count, maxSize: size) }
+        return result(["id": url.path, "frames": frames.map(\.info)], images: frames.map(\.image))
     }
 }

@@ -303,6 +303,12 @@ For Cursor, Codex and other clients that take a JSON config:
 | `list_recording_targets` | Displays and windows you can record |
 | `start_recording` · `stop_recording` | Record a display, window or area (Pro), with optional `duration_seconds` to stop by itself, and save the video in the library |
 | `recording_status` | Whether a recording is running and for how long |
+| `get_recording` | Read a recording's edit (trim, cuts, speed, zoom, aspect, captions, export) and its transcript (Pro) |
+| `edit_recording` | Change the edit: trim, cut, speed up, zoom, aspect, background, captions, export settings (Pro) |
+| `get_recording_frame` | Watch a recording in stills: one moment, several, or frames spread over the whole take (Pro) |
+| `pause_recording` · `resume_recording` | Pause and resume the current recording |
+| `open_recording` | Open a recording in the video editor (Pro) |
+| `export_recording` | Render the edited recording to mp4 or gif (Pro) |
 
 **Example prompts.**
 

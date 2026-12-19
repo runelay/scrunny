@@ -16,7 +16,7 @@
 "about.code" = "Code";
 "about.license" = "License";
 "about.support" = "Sponsor";
-"agents.intro" = "Claude Code, Codex, and Cursor can take, find, read, and organize screenshots over MCP. Everything stays on this Mac, and a connected agent can capture your screen.";
+"agents.intro" = "Claude Code, Codex, and Cursor can take, find, read, and organize screenshots, and record, edit, and export videos over MCP. Everything stays on this Mac, and a connected agent can capture your screen.";
 "agents.claude.title" = "Claude Code";
 "agents.claude.detail" = "Adds Scrunny as an MCP server.";
 "agents.claude.missing" = "Claude Code not found. Use the command below.";

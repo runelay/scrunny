@@ -144,13 +144,14 @@ enum MCPServer {
     }
 
     static let instructions = """
-    Scrunny is the user's macOS screenshot app and library. Every screenshot is a package in ~/Pictures/Scrunny, \
-    filed in folders (at most 2 levels, like "Safari/GitHub") and shown live in the Scrunny window.
+    Scrunny is the user's macOS app to capture the screen, record it as video and edit those videos. With it you can \
+    take screenshots, record the screen, edit and export the recordings, and keep the library organized. Every capture is a package \
+    in ~/Pictures/Scrunny, filed in folders (at most 2 levels, like "Safari/GitHub") and shown live in the Scrunny window.
 
     - Use take_screenshot to see the screen. Prefer target "window" with app (for example "Safari" or "com.apple.Safari") \
     to capture one app; use "screen" for the whole display and "region" for exact coordinates in points. \
     Use "interactive" only when the user should pick the area themselves, since it waits for them.
-    - Every tool takes and returns ids. An id is the absolute path of the screenshot package; keep it to read, rename, move, copy or delete later.
+    - Every tool takes and returns ids. An id is the absolute path of the screenshot or recording package; keep it to read, edit, rename, move, copy or delete later.
     - To find an earlier screenshot, use search_screenshots for words seen in it (OCR text and names) and \
     list_screenshots to browse by folder, app or date. Then get_screenshot to look at it.
     - The user leaves numbered feedback notes on screenshots (pins with a comment each). get_screenshot returns them as notes; treat each one as a request to act on at that spot.
@@ -158,6 +159,17 @@ enum MCPServer {
     Call list_folders before inventing new folders, and reuse the existing ones.
     - To record the screen, call list_recording_targets, then start_recording (with duration_seconds to let it stop by itself) \
     and stop_recording. Recordings are saved in the library as videos; list_screenshots with type "video" finds them.
+    - To edit a recording, call get_recording first: it returns the project (trim, cuts, speed, zoom, aspect, background, captions, \
+    export settings) and the transcript. Change it with edit_recording, sending only the fields that change, then export_recording \
+    renders the final file. All times are seconds of the original recording, also after cuts.
+    - You are the camera operator. To film something, start_recording on the window, do the actions yourself with your other tools, \
+    then stop_recording; pause_recording and resume_recording skip what should stay out. A screenshot is a still, a recording is a take.
+    - You cannot play a video, so watch it in stills: get_recording_frame without a time returns frames spread over the whole take, \
+    and with times it shows exact moments. The activity in get_recording (clicks, typing, scrolls) tells where things happen, and the \
+    transcript (get_recording with transcribe true makes one when there is speech) tells what was said. Check frames after a visual change.
+    - rename_screenshot, move_screenshots and delete_screenshots also take recording ids. open_recording shows the \
+    result to the user in the editor.
+    - Scrunny already plans zooms and typing speed-ups by itself. Leave them unless the user asks; cut dead time, fix the format and export.
     - organize_library files unfiled screenshots by source app and site, like the app does on its own.
     - delete_screenshots moves to the macOS Trash, so the user can restore them. Only delete when the user asks.
     - Images come back downscaled (max_size, default 1568 px). "framed" renders the user's background and padding; \
@@ -183,6 +195,7 @@ enum MCPServer {
         "type": "integer", "minimum": 64, "maximum": 4096, "default": 1568,
         "description": "Longest side of the returned image, in pixels."
     ]
+    private static let recordingProperty: [String: Any] = ["type": "string", "description": "Recording id, as returned by stop_recording or list_screenshots with type \"video\"."]
     private static let readOnly: [String: Any] = ["readOnlyHint": true, "openWorldHint": false]
 
     static let tools: [[String: Any]] = allTools.filter { Cloud.isAvailable || $0["name"] as? String != "share_screenshot" }
@@ -245,14 +258,14 @@ enum MCPServer {
         [
             "name": "rename_screenshot",
             "title": "Rename screenshot",
-            "description": "Give a screenshot a new name. Slashes and leading dots are replaced, and a number is added if the name is taken. Returns the new id.",
+            "description": "Give a screenshot or recording a new name. Slashes and leading dots are replaced, and a number is added if the name is taken. Returns the new id.",
             "inputSchema": schema(["id": idProperty, "name": ["type": "string", "description": "New name, without extension."]], required: ["id", "name"]),
             "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
         ],
         [
             "name": "move_screenshots",
             "title": "Move screenshots",
-            "description": "Move screenshots into a folder, creating it if missing. The folder is a path of up to 2 levels like \"Safari/Design\"; use \"\" to take them out of every folder. Returns the new ids.",
+            "description": "Move screenshots or recordings into a folder, creating it if missing. The folder is a path of up to 2 levels like \"Safari/Design\"; use \"\" to take them out of every folder. Returns the new ids.",
             "inputSchema": schema(["ids": idsProperty, "folder": ["type": "string", "description": "Destination folder path."]], required: ["ids", "folder"]),
             "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
         ],
@@ -276,7 +289,7 @@ enum MCPServer {
         [
             "name": "delete_screenshots",
             "title": "Delete screenshots",
-            "description": "Move screenshots to the macOS Trash. The user can restore them from there. Only use when the user asks to delete.",
+            "description": "Move screenshots or recordings to the macOS Trash. The user can restore them from there. Only use when the user asks to delete.",
             "inputSchema": schema(["ids": idsProperty], required: ["ids"]),
             "annotations": ["readOnlyHint": false, "destructiveHint": true, "openWorldHint": false]
         ],
@@ -339,9 +352,70 @@ enum MCPServer {
         [
             "name": "recording_status",
             "title": "Recording status",
-            "description": "Whether a recording is running and how many seconds it has been going. Returns {recording, elapsed}.",
+            "description": "Whether a recording is running or paused and how many seconds it has been going. Returns {recording, paused, elapsed}.",
             "inputSchema": schema([:]),
             "annotations": readOnly
+        ],
+        [
+            "name": "get_recording",
+            "title": "Get recording",
+            "description": "Read a recording before editing it (Scrunny Pro). Returns {id, duration, output_duration (after trim, cuts and speed), width, height, has_webcam, audio, editor_open, export_path, project, transcript}. project is the full edit state that edit_recording changes. transcript is {language, lines: [{start, end, text}]} or null when the recording was never transcribed. activity is what the user did, to find the moments that matter and the dead time: clicks [{time, x, y}] with x and y from 0 to 1 (usable as a zoom focus), typing [{start, end}] and scrolls [time].",
+            "inputSchema": schema([
+                "id": recordingProperty,
+                "transcribe": ["type": "boolean", "default": false, "description": "Transcribe the speech when there is no transcript yet. Runs on the Mac and can take as long as the recording."]
+            ], required: ["id"]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "edit_recording",
+            "title": "Edit recording",
+            "description": "Change the edit of a recording (Scrunny Pro). changes is merged into the project from get_recording: objects merge field by field, arrays and values are replaced, null clears an optional field. Times are seconds of the original recording. Main fields: trim {start, end}; cuts [{start, end}] removed from the video; speed.segments [{start, end, rate 1.25-8}]; zoomSegments [{start, end, scale 1.25-4, focus {x, y} from 0 to 1}]; autoZoom; aspect (auto, wide, vertical, square, classic); frame {padding, cornerRadius, background}; captions {visible}; webcam {visible}; showsKeystrokes; microphone and systemAudio levels; export {format mp4 or gif, resolution 720, 1080 or 2160, fps 30 or 60}. Nothing is rendered until export_recording, and the original video is never changed. If the editor is open on this recording the change shows up there and the user can undo it. Returns {id, duration, output_duration, project} and unchanged, the fields that kept their value because what was sent was invalid or equal.",
+            "inputSchema": schema([
+                "id": recordingProperty,
+                "changes": ["type": "object", "description": "Project fields to change, in the shapes get_recording returns. Example: {\"trim\": {\"start\": 1.5, \"end\": 42}, \"cuts\": [{\"start\": 10, \"end\": 14.2}], \"aspect\": \"wide\"}."]
+            ], required: ["id", "changes"]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "export_recording",
+            "title": "Export recording",
+            "description": "Render a recording with its current edit into the final mp4 or gif (Scrunny Pro), using the export settings of the project. Waits for the render, which can take about as long as the video. If nothing changed since the last export it returns that file right away. Returns {id, path, format, duration, size_bytes}.",
+            "inputSchema": schema(["id": recordingProperty], required: ["id"]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "get_recording_frame",
+            "title": "Get recording frames",
+            "description": "Watch a recording (Scrunny Pro): returns up to 12 frames as images, rendered with the current look (background, zoom, cursor, webcam, captions). Pass time for one moment, times for several, or neither to get count frames spread evenly over the trimmed video. Times are seconds of the original recording, so moments that were trimmed or cut can still be seen. Returns {id, frames: [{time, removed, output_time}]} followed by the images in the same order; removed tells whether that moment is out of the edited video.",
+            "inputSchema": schema([
+                "id": recordingProperty,
+                "time": ["type": "number", "minimum": 0, "description": "One moment, in seconds from the start of the original recording."],
+                "times": ["type": "array", "items": ["type": "number", "minimum": 0], "maxItems": 12, "description": "Several moments, in seconds of the original recording."],
+                "count": ["type": "integer", "minimum": 1, "maximum": 12, "default": 6, "description": "How many evenly spaced frames to return when no time is given."],
+                "max_size": ["type": "integer", "minimum": 64, "maximum": 4096, "description": "Longest side of each image, in pixels. Defaults to 1568 for one frame and 768 for several."]
+            ], required: ["id"]),
+            "annotations": readOnly
+        ],
+        [
+            "name": "pause_recording",
+            "title": "Pause recording",
+            "description": "Pause the current recording without ending it, to skip something that should not be in the video. Returns {recording, paused, elapsed}.",
+            "inputSchema": schema([:]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "resume_recording",
+            "title": "Resume recording",
+            "description": "Resume a paused recording. Returns {recording, paused, elapsed}.",
+            "inputSchema": schema([:]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
+        ],
+        [
+            "name": "open_recording",
+            "title": "Open recording in the editor",
+            "description": "Open a recording in the Scrunny video editor so the user can watch and adjust it (Scrunny Pro). Use it to hand over a finished edit.",
+            "inputSchema": schema(["id": recordingProperty], required: ["id"]),
+            "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
         ]
     ]
 }

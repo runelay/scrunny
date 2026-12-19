@@ -53,6 +53,7 @@ final class RecordingController {
 
     let phase = Phase.idle
     let isRecording = false
+    let isPaused = false
     let startedAt: Date? = nil
     let elapsed: TimeInterval = 0
     var onPhaseChange: ((Phase) -> Void)?
@@ -66,6 +67,7 @@ final class RecordingController {
 
     func start(_ pick: RecordingPick, countdown: Bool = true) async -> Bool { false }
     func stop() async -> URL? { nil }
+    func togglePause() {}
 }
 
 @MainActor
@@ -81,6 +83,16 @@ enum RecordingEditorWindow {
 
 enum ExportFormat {
     case mp4, gif
+}
+
+@MainActor
+enum RecordingAgent {
+    private static let unavailable = AgentError("Video editing ships only in the official Scrunny build.")
+
+    static func describe(_ bundle: URL, transcribe: Bool) async throws -> [String: Any] { throw unavailable }
+    static func edit(_ bundle: URL, changes: [String: Any]) async throws -> [String: Any] { throw unavailable }
+    static func export(_ bundle: URL) async throws -> [String: Any] { throw unavailable }
+    static func frames(_ bundle: URL, times: [Double]?, count: Int, maxSize: Int) async throws -> [(info: [String: Any], image: CGImage)] { throw unavailable }
 }
 
 enum VideoFiles {
