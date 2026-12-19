@@ -10,6 +10,7 @@ SDK="$(xcrun --show-sdk-path --sdk macosx)"
 MIN_OS="13.0"
 
 source scripts/engine.sh
+source scripts/webp.sh
 
 IDENTITY="Scrunny Local"
 DEFINES=""
@@ -37,7 +38,7 @@ for ARCH in arm64 x86_64; do
     -sdk "$SDK" \
     -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement \
     -framework ScreenCaptureKit -framework AVFoundation -framework AVKit -framework CoreMedia \
-    "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" \
+    "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "${WEBP_FLAGS[@]}" \
     -o "$OUT" Sources/*.swift "${ENGINE_SOURCES[@]}"
   BINARIES+=("$OUT")
 done
@@ -57,6 +58,7 @@ for LPROJ in Resources/*.lproj; do
   cp -R "$LPROJ" "$APP/Contents/Resources/"
 done
 cp -R Resources/Logos "$APP/Contents/Resources/Logos"
+cp "$WEBP_DIR/LICENSE" "$APP/Contents/Resources/libwebp-LICENSE.txt"
 printf "APPL????" > "$APP/Contents/PkgInfo"
 
 echo "Assinando com $IDENTITY..."

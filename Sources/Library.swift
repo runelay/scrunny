@@ -164,6 +164,13 @@ final class Library: ObservableObject {
     @Published private(set) var rules: [OrganizeRule]
     @Published var afterCapture: AfterCapture { didSet { persistSettings() } }
     @Published var copiesOriginal: Bool { didSet { persistSettings() } }
+    @Published var economyMode: Bool {
+        didSet {
+            persistSettings()
+            scheduleEconomy(after: 0)
+        }
+    }
+    @Published private(set) var economySavedBytes: Int64
     @Published var collapsed: Set<String> = []
     @Published var searchFocusRequests = 0
     @Published var showsList = UserDefaults.standard.bool(forKey: "libraryShowsList") {
@@ -202,6 +209,8 @@ final class Library: ObservableObject {
     private let disk = LibraryDisk.standard
     private let queue = DispatchQueue(label: "com.andersonbr.scrunny.library", qos: .userInitiated)
     private let jobQueue = DispatchQueue(label: "com.andersonbr.scrunny.backgrounds", qos: .utility)
+    private let economyQueue = DispatchQueue(label: "com.andersonbr.scrunny.economy", qos: .utility)
+    private var economyFlag: CancelFlag?
     private let scanCache = ScanCache()
     private var jobFlag: CancelFlag?
     private var isActive = false
@@ -229,6 +238,8 @@ final class Library: ObservableObject {
         rules = settings?.rules ?? []
         afterCapture = settings?.afterCapture ?? .preview
         copiesOriginal = settings?.copiesOriginal ?? false
+        economyMode = settings?.economyMode ?? false
+        economySavedBytes = settings?.economySavedBytes ?? 0
     }
 
     var backgrounds: [BackgroundStyle] { BackgroundStyle.all + customBackgrounds }
@@ -269,6 +280,7 @@ final class Library: ObservableObject {
             disk.recoverIncoming()
             Exporter.purgeTemporaryFiles(olderThan: 3600)
         }
+        scheduleEconomy(after: 30)
     }
 
     func activate() {
@@ -469,6 +481,7 @@ final class Library: ObservableObject {
             if let url {
                 Cloud.shared.didStore(url)
             }
+            self.scheduleEconomy(after: LibraryDisk.economyMinimumAge + 30)
         })
     }
 
@@ -522,6 +535,7 @@ final class Library: ObservableObject {
                 }
                 Cloud.shared.didStore(url)
             }
+            self?.scheduleEconomy(after: LibraryDisk.economyMinimumAge + 30)
             let failed = sources.count - stored.count
             guard !stored.isEmpty else {
                 self?.showToast(L10n.tr("library.toast.import_failed"))
@@ -530,6 +544,40 @@ final class Library: ObservableObject {
             let suffix = failed > 0 ? L10n.tr("library.toast.import_failed_suffix", failed) : ""
             self?.showToast(L10n.tr("library.toast.imported", Format.captures(stored.count)) + suffix)
         })
+    }
+
+    private func scheduleEconomy(after delay: TimeInterval) {
+        economyFlag?.set()
+        economyFlag = nil
+        guard economyMode else { return }
+        let disk = disk
+        let flag = CancelFlag()
+        economyFlag = flag
+        economyQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            var pending: Int64 = 0
+            var converted = 0
+            let report = {
+                let saved = pending
+                pending = 0
+                DispatchQueue.main.async { self?.addEconomySavings(saved) }
+            }
+            guard !flag.isSet else { return }
+            for item in disk.scan(cache: ScanCache()).items where !item.isVideo {
+                guard !flag.isSet else { break }
+                let saved = autoreleasepool { disk.economize(item.url) }
+                guard saved > 0 else { continue }
+                pending += saved
+                converted += 1
+                if converted % 25 == 0 { report() }
+            }
+            if pending > 0 { report() }
+        }
+    }
+
+    private func addEconomySavings(_ bytes: Int64) {
+        economySavedBytes += bytes
+        persistSettings()
+        rescan()
     }
 
     func save(_ metadata: CaptureMetadata, at capture: URL) {
@@ -890,7 +938,8 @@ final class Library: ObservableObject {
     private func persistSettings() {
         let settings = LibrarySettings(defaultFrame: defaultFrame, customBackgrounds: customBackgrounds, autoOrganize: autoOrganize,
             rules: rules,
-            afterCapture: afterCapture, copiesOriginal: copiesOriginal, customStickers: customStickers)
+            afterCapture: afterCapture, copiesOriginal: copiesOriginal, customStickers: customStickers,
+            economyMode: economyMode, economySavedBytes: economySavedBytes)
         let disk = disk
         queue.async { try? disk.writeSettings(settings) }
     }

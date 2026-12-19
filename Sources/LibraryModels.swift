@@ -138,6 +138,8 @@ struct LibrarySettings: Codable {
     var afterCapture = AfterCapture.preview
     var copiesOriginal = false
     var customStickers: [String] = []
+    var economyMode = false
+    var economySavedBytes: Int64 = 0
 
     init(
         defaultFrame: FrameSettings,
@@ -146,8 +148,12 @@ struct LibrarySettings: Codable {
         rules: [OrganizeRule],
         afterCapture: AfterCapture,
         copiesOriginal: Bool,
-        customStickers: [String]
+        customStickers: [String],
+        economyMode: Bool,
+        economySavedBytes: Int64
     ) {
+        self.economyMode = economyMode
+        self.economySavedBytes = economySavedBytes
         self.customStickers = customStickers
         self.afterCapture = afterCapture
         self.copiesOriginal = copiesOriginal
@@ -166,6 +172,8 @@ struct LibrarySettings: Codable {
         afterCapture = (try? container.decode(AfterCapture.self, forKey: .afterCapture)) ?? .preview
         copiesOriginal = (try? container.decode(Bool.self, forKey: .copiesOriginal)) ?? false
         customStickers = (try? container.decode([String].self, forKey: .customStickers)) ?? []
+        economyMode = (try? container.decode(Bool.self, forKey: .economyMode)) ?? false
+        economySavedBytes = (try? container.decode(Int64.self, forKey: .economySavedBytes)) ?? 0
     }
 }
 

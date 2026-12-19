@@ -499,7 +499,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     let framed = Renderer.renderPNG(scene),
                     let thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
                 else { return nil }
-                let copied = copiesOriginal ? ((try? Data(contentsOf: LibraryDisk.original(in: url))) ?? framed) : framed
+                let copied = copiesOriginal ? (disk.originalPNG(in: url) ?? framed) : framed
                 return (framed, copied, Exporter.tiff(from: copied), thumbnail)
             }
             DispatchQueue.main.async {

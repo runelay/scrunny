@@ -20,6 +20,8 @@ struct LibraryDisk {
     static let captureExtension = "scrunny"
     static let recordingExtension = "scrunnyrec"
     static let originalName = "original.png"
+    static let economyName = "original.webp"
+    static let economyMinimumAge: TimeInterval = 60
     static let videoName = "screen.mp4"
     static let webcamName = "webcam.mov"
     static let eventsName = "events.json"
@@ -89,7 +91,11 @@ struct LibraryDisk {
         [Self.folderMarker, Migration.legacyMarker].contains { files.fileExists(atPath: folder.appendingPathComponent($0).path) }
     }
 
-    static func original(in capture: URL) -> URL { capture.appendingPathComponent(originalName) }
+    static func original(in capture: URL) -> URL {
+        let economy = capture.appendingPathComponent(economyName)
+        return FileManager.default.fileExists(atPath: economy.path) ? economy : capture.appendingPathComponent(originalName)
+    }
+
     static func video(in capture: URL) -> URL { capture.appendingPathComponent(videoName) }
     static func webcam(in capture: URL) -> URL { capture.appendingPathComponent(webcamName) }
     static func events(in capture: URL) -> URL { capture.appendingPathComponent(eventsName) }
@@ -288,6 +294,52 @@ struct LibraryDisk {
         }
         guard let image else { return nil }
         return Scene(image: image, imageSize: size, metadata: metadataOrDefault(at: capture, defaultFrame: defaultFrame))
+    }
+
+    func originalPNG(in capture: URL) -> Data? {
+        let url = Self.original(in: capture)
+        guard url.lastPathComponent == Self.economyName else { return try? Data(contentsOf: url) }
+        guard let image = ImageLoading.full(url) else { return nil }
+        let scale = max(readMetadata(at: capture)?.pixelScale ?? 1, 1)
+        let rep = NSBitmapImageRep(cgImage: image)
+        rep.size = NSSize(width: Double(image.width) / scale, height: Double(image.height) / scale)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    func economize(_ capture: URL) -> Int64 {
+        let png = capture.appendingPathComponent(Self.originalName)
+        let webp = capture.appendingPathComponent(Self.economyName)
+        let staging = capture.appendingPathComponent(".economy.webp")
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .creationDateKey, .contentModificationDateKey]
+        guard
+            isOwnedCapture(capture), !Self.isVideo(capture),
+            let source = try? png.resourceValues(forKeys: keys),
+            let size = source.fileSize, let modified = source.contentModificationDate
+        else { return 0 }
+        if let stored = (try? webp.resourceValues(forKeys: keys))?.fileSize {
+            try? files.removeItem(at: png)
+            return Int64(size - stored)
+        }
+        guard
+            Date().timeIntervalSince(modified) > Self.economyMinimumAge,
+            let metadata = readMetadata(at: capture), metadata.cloud == nil,
+            let image = ImageLoading.full(png),
+            let data = WebPEncoder.encode(image), data.count < size
+        else { return 0 }
+        do {
+            try data.write(to: staging)
+            guard let stored = ImageLoading.full(staging), WebPEncoder.matches(image, stored) else {
+                try? files.removeItem(at: staging)
+                return 0
+            }
+            try files.setAttributes([.creationDate: source.creationDate ?? modified, .modificationDate: modified], ofItemAtPath: staging.path)
+            try files.moveItem(at: staging, to: webp)
+            try files.removeItem(at: png)
+        } catch {
+            try? files.removeItem(at: staging)
+            return 0
+        }
+        return Int64(size - data.count)
     }
 
     func storeCapture(from temporary: URL, metadata: CaptureMetadata) throws -> URL {

@@ -67,6 +67,9 @@
 "settings.capture.after" = "After capture";
 "settings.capture.original" = "Copy without frame";
 "settings.capture.original.help" = "Pastes only the screenshot, with no background or margin.";
+"settings.capture.economy" = "Economy mode";
+"settings.capture.economy.help" = "Stores screenshots in a smaller lossless format, in the background. Same pixels, about half the size.";
+"settings.capture.economy.saved" = "Same pixels, smaller files. %@ saved so far.";
 "settings.capture.background" = "Default background";
 "settings.capture.background.help" = "Applies to new captures.";
 "settings.library.location" = "Library folder";

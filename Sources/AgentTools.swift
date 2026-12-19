@@ -148,7 +148,7 @@ enum AgentTools {
     private static func capture(_ id: String?) throws -> URL {
         guard let id, !id.isEmpty else { throw AgentError("Missing id") }
         var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
-        if url.lastPathComponent == LibraryDisk.originalName {
+        if [LibraryDisk.originalName, LibraryDisk.economyName].contains(url.lastPathComponent) {
             url = url.deletingLastPathComponent()
         }
         guard disk.isOwnedCapture(url), !LibraryDisk.isVideo(url) else {
@@ -246,7 +246,7 @@ enum AgentTools {
             let frame = onMain { Library.shared.defaultFrame }
             data = disk.scene(for: capture, defaultFrame: frame).flatMap(Renderer.renderPNG)
         } else {
-            data = try? Data(contentsOf: LibraryDisk.original(in: capture))
+            data = disk.originalPNG(in: capture)
         }
         guard let data else { return false }
         let tiff = Exporter.tiff(from: data)
@@ -666,7 +666,7 @@ enum AgentTools {
     private static func shareScreenshot(_ args: Arguments) throws -> [String: Any] {
         guard let id = args.string("id") else { throw AgentError("Missing id") }
         var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
-        if [LibraryDisk.originalName, LibraryDisk.videoName].contains(url.lastPathComponent) {
+        if [LibraryDisk.originalName, LibraryDisk.economyName, LibraryDisk.videoName].contains(url.lastPathComponent) {
             url = url.deletingLastPathComponent()
         }
         guard disk.isOwnedCapture(url) else {
