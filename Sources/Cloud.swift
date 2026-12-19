@@ -612,7 +612,7 @@ struct CloudAPI: Sendable {
 
 @MainActor
 final class Cloud: ObservableObject {
-    nonisolated static let isAvailable = false
+    nonisolated static let isAvailable = true
     static let shared = Cloud()
     static let loginURL = URL(string: "https://scrunny.runelay.com/cloud/login?app=1")!
     static let manageURL = CloudAPI.baseURL.appendingPathComponent("cloud")
