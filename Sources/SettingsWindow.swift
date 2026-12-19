@@ -399,6 +399,14 @@ struct CaptureSettings: View {
                 }
                 SettingsSeparator()
                 SettingsToggleRow(L10n.tr("settings.capture.original"), detail: L10n.tr("settings.capture.original.help"), isOn: $library.copiesOriginal)
+                SettingsSeparator()
+                SettingsToggleRow(
+                    L10n.tr("settings.capture.economy"),
+                    detail: library.economySavedBytes > 0
+                        ? L10n.tr("settings.capture.economy.saved", Format.bytes(library.economySavedBytes))
+                        : L10n.tr("settings.capture.economy.help"),
+                    isOn: $library.economyMode
+                )
             }
             SettingsGroup(title: L10n.tr("settings.capture.background"), footer: L10n.tr("settings.capture.background.help")) {
                 VStack(alignment: .leading, spacing: 14) {

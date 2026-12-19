@@ -67,6 +67,9 @@
 "settings.capture.after" = "Depois da captura";
 "settings.capture.original" = "Copiar sem a moldura";
 "settings.capture.original.help" = "Cola só a captura, sem fundo nem margem.";
+"settings.capture.economy" = "Modo econômico";
+"settings.capture.economy.help" = "Guarda as capturas num formato menor e sem perda, em segundo plano. Mesmos pixels, cerca de metade do tamanho.";
+"settings.capture.economy.saved" = "Mesmos pixels, arquivos menores. %@ economizados até agora.";
 "settings.capture.background" = "Fundo padrão";
 "settings.capture.background.help" = "Vale para as novas capturas.";
 "settings.library.location" = "Pasta da biblioteca";
