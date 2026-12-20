@@ -654,6 +654,8 @@ struct LibraryView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.panel).shadow(color: Theme.shadow, radius: 6, y: 3))
+        .contentShape(Rectangle())
+        .onTapGesture { library.dismissToast() }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
