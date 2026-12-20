@@ -191,7 +191,7 @@ final class Library: ObservableObject {
     @Published var query = "" { didSet { if query != oldValue { refreshVisible() } } }
     @Published var sort: SortOrder = .newest { didSet { if sort != oldValue { refreshVisible() } } }
     @Published var filter: MediaFilter = .all { didSet { if filter != oldValue { refreshVisible() } } }
-    @Published var selection: Set<String> = []
+    @Published var selection: Set<String> = [] { didSet { if selection != oldValue, toast != nil { dismissToast() } } }
     @Published var dialog: LibraryDialog?
     @Published var toast: LibraryToast?
     @Published var dropTarget: LibrarySection?
