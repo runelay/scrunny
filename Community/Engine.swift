@@ -59,6 +59,8 @@ final class RecordingController {
     var onPhaseChange: ((Phase) -> Void)?
     var onStored: ((URL) -> Void)?
     var onFailure: ((String) -> Void)?
+    var onLibrary: (() -> Void)?
+    weak var library: Library?
 
     func toggle() {
         onPhaseChange?(.idle)

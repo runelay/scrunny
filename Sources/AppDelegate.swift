@@ -402,6 +402,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let self else { return }
             quickPreview.showRecording(url, defaultFrame: library.defaultFrame, on: NSWindow.visibleFrameUnderMouse)
         }
+        controller.library = library
+        controller.onLibrary = { [weak self] in
+            self?.library.filter = .videos
+            self?.showLibrary()
+        }
         controller.onFailure = { [weak self] message in
             self?.quickPreview.cancelPendingRecording()
             NSSound.beep()
