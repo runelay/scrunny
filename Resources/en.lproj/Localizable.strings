@@ -463,6 +463,17 @@
 "recording.hint.camera_missing" = "No camera found. Connect one and try again.";
 "recording.bar.record" = "Record";
 "recording.bar.record.pick" = "Pick a window or area first";
+"recording.bar.library" = "Recent recordings";
+"recording.recent.empty" = "No recordings yet";
+"recording.recent.loading" = "Loading…";
+"recording.recent.all" = "See all in the library";
+"recording.area.size" = "Size";
+"recording.area.position" = "Position";
+"recording.area.ratio.free" = "Free";
+"recording.area.saved" = "Saved";
+"recording.area.saved.empty" = "No saved sizes";
+"recording.area.saved.save" = "Save current size";
+"recording.area.saved.remove" = "Remove current size";
 "recording.hint.microphone_denied" = "Allow the microphone for Scrunny in System Settings > Privacy & Security.";
 "recording.hint.camera_denied" = "Allow the camera for Scrunny in System Settings > Privacy & Security.";
 "recording.hint.keystrokes" = "Capturing keystrokes needs Accessibility. Allow Scrunny in System Settings, then turn it on.";

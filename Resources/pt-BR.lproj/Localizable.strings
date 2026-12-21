@@ -463,6 +463,17 @@
 "recording.hint.camera_missing" = "Nenhuma câmera encontrada. Conecte uma e tente de novo.";
 "recording.bar.record" = "Gravar";
 "recording.bar.record.pick" = "Escolha uma janela ou área primeiro";
+"recording.bar.library" = "Gravações recentes";
+"recording.recent.empty" = "Nenhuma gravação ainda";
+"recording.recent.loading" = "Carregando…";
+"recording.recent.all" = "Ver todas na biblioteca";
+"recording.area.size" = "Tamanho";
+"recording.area.position" = "Posição";
+"recording.area.ratio.free" = "Livre";
+"recording.area.saved" = "Salvos";
+"recording.area.saved.empty" = "Nenhum tamanho salvo";
+"recording.area.saved.save" = "Salvar tamanho atual";
+"recording.area.saved.remove" = "Remover tamanho atual";
 "recording.hint.microphone_denied" = "Libere o microfone para o Scrunny em Ajustes do Sistema > Privacidade e Segurança.";
 "recording.hint.camera_denied" = "Libere a câmera para o Scrunny em Ajustes do Sistema > Privacidade e Segurança.";
 "recording.hint.keystrokes" = "Registrar teclas precisa de Acessibilidade. Libere o Scrunny em Ajustes do Sistema e ative de novo.";
