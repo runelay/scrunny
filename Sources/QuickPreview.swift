@@ -250,9 +250,10 @@ final class QuickPreviewModel: ObservableObject {
     }
 
     var thumbnailSize: CGSize {
-        guard let thumbnail else { return CGSize(width: 212, height: 132) }
+        let width = QuickPreviewView.thumbWidth
+        guard let thumbnail else { return CGSize(width: width, height: 150) }
         let size = CGSize(width: thumbnail.width, height: thumbnail.height)
-        let fit = min(212 / size.width, 140 / size.height)
+        let fit = min(width / size.width, 160 / size.height)
         return CGSize(width: max(60, size.width * fit), height: max(40, size.height * fit))
     }
 
@@ -292,7 +293,8 @@ final class QuickPreviewModel: ObservableObject {
 }
 
 struct QuickPreviewView: View {
-    static let size = CGSize(width: 264, height: 232)
+    static let thumbWidth: CGFloat = 248
+    static let size = CGSize(width: thumbWidth + 48, height: 252)
 
     @ObservedObject var model: QuickPreviewModel
     @ObservedObject private var cloud = Cloud.shared
@@ -317,9 +319,16 @@ struct QuickPreviewView: View {
         VStack(spacing: 8) {
             QuickPreviewThumbnailRepresentable(model: model, image: model.thumbnail)
                 .overlay { placeholder }
+                .overlay(alignment: .bottomLeading) { videoBadge }
                 .overlay { progressBar }
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.1))
+                        .allowsHitTesting(false)
+                }
                 .frame(width: model.thumbnailSize.width, height: model.thumbnailSize.height)
-                .frame(width: 212)
+                .shadow(color: Theme.shadow, radius: 5, y: 2)
+                .frame(width: Self.thumbWidth)
                 .help(model.isVideo ? L10n.tr("preview.edit_video") : L10n.tr("preview.edit"))
             HStack(spacing: 2) {
                 if showsStatus {
@@ -353,16 +362,13 @@ struct QuickPreviewView: View {
                 }
                 action("xmark", L10n.tr("common.close")) { model.onClose?() }
             }
-            .frame(width: 212)
+            .frame(width: Self.thumbWidth)
         }
-        .padding(8)
-        .background(
-            GlassSurface(radius: Radius.lg)
-                .shadow(color: Theme.shadow, radius: 8, y: 4)
-        )
-        .offset(x: model.isShown ? 0 : model.isVideo ? -36 : 36)
-        .scaleEffect(model.isShown ? 1 : 0.94, anchor: model.isVideo ? .bottomLeading : .bottomTrailing)
         .opacity(model.isShown ? 1 : 0)
+        .padding(8)
+        .background { surface }
+        .offset(y: model.isShown ? 0 : 20)
+        .scaleEffect(model.isShown ? 1 : 0.9, anchor: model.isVideo ? .bottomLeading : .bottomTrailing)
         .padding(16)
         .frame(width: Self.size.width, height: Self.size.height, alignment: model.isVideo ? .bottomLeading : .bottomTrailing)
     }
@@ -380,6 +386,38 @@ struct QuickPreviewView: View {
                     }
                 }
                 .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var surface: some View {
+        if #available(macOS 26, *) {
+            GlassEffectContainer {
+                if model.isShown {
+                    Color.clear
+                        .glassEffect(.regular, in: .rect(cornerRadius: Radius.xl))
+                        .glassEffectTransition(.materialize)
+                }
+            }
+        } else {
+            GlassSurface(radius: Radius.xl)
+                .shadow(color: Theme.shadow, radius: 2, y: 1)
+                .shadow(color: Theme.shadow, radius: 14, y: 8)
+                .opacity(model.isShown ? 1 : 0)
+        }
+    }
+
+    @ViewBuilder
+    private var videoBadge: some View {
+        if model.isVideo, model.thumbnail != nil, !isWorking {
+            Image(systemName: "play.fill")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(Color.black.opacity(0.55)))
+                .padding(6)
+                .allowsHitTesting(false)
+                .transition(.opacity)
         }
     }
 
@@ -418,10 +456,9 @@ struct QuickPreviewView: View {
 
     private func action(_ symbol: String, _ title: String, run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
         }
         .buttonStyle(ToolButtonStyle(isActive: false))
-        .scaleEffect(0.9)
         .help(title)
         .accessibilityLabel(title)
     }
@@ -466,7 +503,7 @@ final class QuickPreview {
             self.restartTimer()
         }
         panel.orderFrontRegardless()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { model.isShown = true }
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { model.isShown = true }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
             MainActor.assumeIsolated { self?.dismissUnlessPending() }
