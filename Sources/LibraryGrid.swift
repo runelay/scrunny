@@ -357,7 +357,10 @@ final class GridCollectionView: NSCollectionView {
         moveMenu.addItem(ClosureMenuItem(L10n.tr("library.action.new_folder_ellipsis")) { library.present(.newFolder(moving: items)) })
         move.submenu = moveMenu
         menu.addItem(move)
-        menu.addItem(ClosureMenuItem(L10n.tr("library.action.change_background"), symbol: "paintpalette") { library.present(.background(items)) })
+        let images = items.filter { !$0.isVideo }
+        if !images.isEmpty {
+            menu.addItem(ClosureMenuItem(L10n.tr("library.action.change_background"), symbol: "paintpalette") { library.present(.background(images)) })
+        }
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.show_in_finder"), symbol: "magnifyingglass") { library.revealInFinder(items) })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.delete"), symbol: "trash") { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) })

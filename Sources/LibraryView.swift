@@ -661,6 +661,7 @@ struct LibraryView: View {
 
     private var selectionBar: some View {
         let items = library.selectedItems
+        let images = items.filter { !$0.isVideo }
         let save = Library.saveAction(for: items)
         return HStack(spacing: 4) {
             Text(Format.summary(items))
@@ -690,7 +691,9 @@ struct LibraryView: View {
             .frame(width: 32, height: 30)
             .help(L10n.tr("library.action.move_to"))
             .clickableCursor()
-            barButton("paintpalette", L10n.tr("library.action.change_background")) { library.present(.background(items)) }
+            if !images.isEmpty {
+                barButton("paintpalette", L10n.tr("library.action.change_background")) { library.present(.background(images)) }
+            }
             barButton("magnifyingglass", L10n.tr("library.action.show_in_finder")) { library.revealInFinder(items) }
             barButton("trash", L10n.tr("library.action.delete")) { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) }
         }
