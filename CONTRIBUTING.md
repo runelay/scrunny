@@ -17,7 +17,7 @@ Screen recording and the video editor are not in this repository: they live in a
 
 ## Checks
 
-`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. CI runs it on every pull request, and the Release workflow runs it again before building.
+`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. Run it before opening a pull request: the Release workflow only runs it when a version is tagged.
 
 ## Demos
 
