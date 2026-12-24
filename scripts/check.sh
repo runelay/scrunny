@@ -20,6 +20,16 @@ recording_checks() {
   "$WORK/recording-check"
 }
 
+video_checks() {
+  local FILES=() FILE
+  for FILE in Sources/*.swift; do
+    [ "$FILE" = "Sources/main.swift" ] || FILES+=("$FILE")
+  done
+  xcrun swiftc -Onone -j "$(sysctl -n hw.ncpu)" -suppress-warnings -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" -sdk "$SDK" -o "$WORK/video-check" "${ENGINE_FLAGS[@]}" "${WEBP_FLAGS[@]}" "${FILES[@]}" "${ENGINE_SOURCES[@]}" "$ENGINE_DIR/checks/VideoCheck.swift"
+  mkdir -p "$WORK/home" "$WORK/video"
+  CFFIXED_USER_HOME="$WORK/home" "$WORK/video-check" "$WORK/video"
+}
+
 TITLES=()
 JOBS=()
 start() {
@@ -34,6 +44,7 @@ if [ -n "$ENGINE_DIR" ]; then
   start "Typechecking the demo build..." typecheck -D DEMO
   start "Running recording checks..." recording_checks
   start "Running engine parity checks..." "$ENGINE_DIR/checks/parity.sh"
+  start "Exporting and checking test videos..." video_checks
 fi
 
 FAILED=0
