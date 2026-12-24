@@ -261,8 +261,8 @@ final class QuickPreviewModel: ObservableObject {
         if isVideo {
             renderVideo { [weak self] file in
                 guard let self else { return }
-                let saved = Exporter.copyToDesktop(file, name: name) != nil
-                self.flash(saved ? L10n.tr("preview.saved") : L10n.tr("preview.save_failed"))
+                let saved = Exporter.copyToRecordings(file, name: name)
+                self.flash(saved.map { L10n.tr("preview.saved_in", $0.deletingLastPathComponent().lastPathComponent) } ?? L10n.tr("preview.save_failed"))
             }
             return
         }
@@ -351,7 +351,7 @@ struct QuickPreviewView: View {
                             action("link.icloud", L10n.tr("cloud.action.copy_link.cloud")) { model.copyLink() }
                                 .disabled(uploading != nil)
                         }
-                        action("square.and.arrow.down", L10n.tr("preview.save")) { model.save() }
+                        action("square.and.arrow.down", L10n.tr(model.isVideo ? "preview.save_video" : "preview.save")) { model.save() }
                         if model.isVideo {
                             action("doc.on.doc", L10n.tr("common.copy")) { model.copyVideo() }
                             action("wand.and.stars", L10n.tr("preview.edit_video")) { model.onEdit?() }

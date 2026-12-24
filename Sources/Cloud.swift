@@ -168,6 +168,11 @@ struct CloudOffer: Identifiable {
     var name: String { L10n.tr("cloud.plan.\(id)") }
     var price: String { L10n.isPortuguese ? brl : usd }
 
+    var size: String { quotaBytes.map(Format.bytes) ?? L10n.tr("cloud.plan.unlimited") }
+    var videoHours: Int { Int(Double(quotaBytes ?? 0) / Self.bytesPerVideoHour) }
+
+    private static let bytesPerVideoHour = 6_600_000_000.0
+
     var storage: String {
         quotaBytes.map { L10n.tr("cloud.plan.storage", Format.bytes($0)) } ?? L10n.tr("cloud.plan.unlimited_storage")
     }

@@ -322,9 +322,10 @@ final class GridCollectionView: NSCollectionView {
         let items = library.selectedItems
         guard !items.isEmpty else { return nil }
         let menu = NSMenu()
+        let save = Library.saveAction(for: items)
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.open"), symbol: "pencil.and.outline") { library.open(items) })
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.copy"), symbol: "doc.on.doc") { library.copy(items) })
-        menu.addItem(ClosureMenuItem(L10n.tr("library.action.save_desktop"), symbol: "square.and.arrow.down") { library.saveToDesktop(items) })
+        menu.addItem(ClosureMenuItem(save.title, symbol: save.symbol) { library.saveToDesktop(items) })
         if Cloud.isAvailable {
             menu.addItem(.separator())
         }
@@ -356,7 +357,10 @@ final class GridCollectionView: NSCollectionView {
         moveMenu.addItem(ClosureMenuItem(L10n.tr("library.action.new_folder_ellipsis")) { library.present(.newFolder(moving: items)) })
         move.submenu = moveMenu
         menu.addItem(move)
-        menu.addItem(ClosureMenuItem(L10n.tr("library.action.change_background"), symbol: "paintpalette") { library.present(.background(items)) })
+        let images = items.filter { !$0.isVideo }
+        if !images.isEmpty {
+            menu.addItem(ClosureMenuItem(L10n.tr("library.action.change_background"), symbol: "paintpalette") { library.present(.background(images)) })
+        }
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.show_in_finder"), symbol: "magnifyingglass") { library.revealInFinder(items) })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.delete"), symbol: "trash") { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) })

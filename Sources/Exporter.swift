@@ -32,12 +32,46 @@ enum Exporter {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
     }
 
+    static let recordingsFolderKey = "recordingExportFolder"
+
+    static var recordingsFolder: URL {
+        let files = FileManager.default
+        if let path = UserDefaults.standard.string(forKey: recordingsFolderKey), !path.isEmpty {
+            var isDirectory: ObjCBool = false
+            if files.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue, files.isWritableFile(atPath: path) {
+                return URL(fileURLWithPath: path, isDirectory: true)
+            }
+        }
+        return defaultRecordingsFolder
+    }
+
+    private static var defaultRecordingsFolder: URL {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Scrunny Projects", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    static func prepareFolder() {
+        let key = "createdProjectsFolder"
+        guard RecordingSettingsPane.isAvailable, !UserDefaults.standard.bool(forKey: key) else { return }
+        _ = defaultRecordingsFolder
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
     static func saveToDesktop(_ png: Data, name: String) -> URL? {
         write(png, to: LibraryDisk.uniqueURL(in: desktop, base: name, ext: "png"))
     }
 
     static func copyToDesktop(_ file: URL, name: String) -> URL? {
-        let destination = LibraryDisk.uniqueURL(in: desktop, base: name, ext: file.pathExtension)
+        copy(file, name: name, to: desktop)
+    }
+
+    static func copyToRecordings(_ file: URL, name: String) -> URL? {
+        copy(file, name: name, to: recordingsFolder)
+    }
+
+    private static func copy(_ file: URL, name: String, to folder: URL) -> URL? {
+        let destination = LibraryDisk.uniqueURL(in: folder, base: name, ext: file.pathExtension)
         do {
             try FileManager.default.copyItem(at: file, to: destination)
             return destination

@@ -490,7 +490,14 @@ final class Library: ObservableObject {
             .urlReadingFileURLsOnly: true,
             .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.movie.identifier]
         ]
-        return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        let media = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return media + files.filter(ProjectFile.isProject)
+    }
+
+    func openProjects(_ files: [URL]) {
+        guard License.shared.requirePro() else { return }
+        importMedia(files.map { ($0, $0.deletingPathExtension().lastPathComponent) }, to: nil, opening: true)
     }
 
     func importMedia(from pasteboard: NSPasteboard, to target: LibrarySection? = nil) {
@@ -504,7 +511,7 @@ final class Library: ObservableObject {
         importMedia([(pasted, nil)], to: target, removingSources: true)
     }
 
-    private func importMedia(_ sources: [(url: URL, name: String?)], to target: LibrarySection?, removingSources: Bool = false) {
+    private func importMedia(_ sources: [(url: URL, name: String?)], to target: LibrarySection?, removingSources: Bool = false, opening: Bool = false) {
         var folder: String?
         if case .folder(let name) = target ?? section {
             folder = name
@@ -512,7 +519,7 @@ final class Library: ObservableObject {
         let disk = disk
         let frame = defaultFrame
         let total = Double(sources.count)
-        let reports = sources.count > 1 || sources.contains { LibraryDisk.isImportableVideo($0.url) }
+        let reports = sources.count > 1 || sources.contains { LibraryDisk.isImportableVideo($0.url) || ProjectFile.isProject($0.url) }
         let report: (Double) -> Void = { [weak self] progress in
             guard reports else { return }
             DispatchQueue.main.async { self?.showProgress("library.toast.importing", progress) }
@@ -529,6 +536,9 @@ final class Library: ObservableObject {
             }
             return stored
         }, then: { [weak self] stored in
+            if opening {
+                stored.prefix(8).forEach(RecordingEditorWindow.show(capture:))
+            }
             for url in stored {
                 if !LibraryDisk.isVideo(url) {
                     TextRecognition.schedule(url)
@@ -831,16 +841,35 @@ final class Library: ObservableObject {
 
     func saveToDesktop(_ targets: [CaptureItem]) {
         guard !targets.isEmpty else { return }
+        if targets.count == 1, targets[0].isVideo, RecordingSettingsPane.isAvailable {
+            RecordingExportPresenter.shared.present(targets[0].url)
+            return
+        }
         let videos = targets.filter(\.isVideo)
+        let onlyVideos = videos.count == targets.count
         export(targets.filter { !$0.isVideo }) { [weak self] rendered in
             guard let self else { return }
             Task {
                 let files = await self.deliver(videos)
                 let saved = rendered.compactMap { Exporter.saveToDesktop($0.data, name: $0.name) }
-                    + files.compactMap { Exporter.copyToDesktop($0.file, name: $0.name) }
-                self.showToast(saved.isEmpty ? L10n.tr("library.toast.save_failed") : L10n.tr("library.toast.saved_desktop", Format.captures(saved.count)))
+                    + files.compactMap { onlyVideos ? Exporter.copyToRecordings($0.file, name: $0.name) : Exporter.copyToDesktop($0.file, name: $0.name) }
+                guard let first = saved.first else {
+                    self.showToast(L10n.tr("library.toast.save_failed"))
+                    return
+                }
+                let count = Format.captures(saved.count)
+                self.showToast(onlyVideos
+                    ? L10n.tr("library.toast.saved_in", count, first.deletingLastPathComponent().lastPathComponent)
+                    : L10n.tr("library.toast.saved_desktop", count))
             }
         }
+    }
+
+    static func saveAction(for items: [CaptureItem]) -> (symbol: String, title: String) {
+        guard items.allSatisfy(\.isVideo) else { return ("square.and.arrow.down", L10n.tr("library.action.save_desktop")) }
+        return items.count == 1
+            ? ("square.and.arrow.up", L10n.tr("library.action.export"))
+            : ("square.and.arrow.down", L10n.tr("library.action.save_video"))
     }
 
     private func deliver(_ videos: [CaptureItem]) async -> [(name: String, file: URL)] {

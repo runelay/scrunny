@@ -83,6 +83,17 @@ enum RecordingEditorWindow {
     static func persistAll() {}
 }
 
+@MainActor
+final class RecordingExportPresenter {
+    static let shared = RecordingExportPresenter()
+
+    func present(_ capture: URL) {}
+}
+
+extension View {
+    func recordingExportAnchor() -> some View { self }
+}
+
 enum ExportFormat {
     case mp4, gif
 }
@@ -95,6 +106,13 @@ enum RecordingAgent {
     static func edit(_ bundle: URL, changes: [String: Any]) async throws -> [String: Any] { throw unavailable }
     static func export(_ bundle: URL) async throws -> [String: Any] { throw unavailable }
     static func frames(_ bundle: URL, times: [Double]?, count: Int, maxSize: Int) async throws -> [(info: [String: Any], image: CGImage)] { throw unavailable }
+}
+
+enum ProjectFile {
+    static func isProject(_ url: URL) -> Bool { false }
+    static func unpack(_ file: URL, into disk: LibraryDisk, progress: (Double) -> Void) throws -> (bundle: URL, scale: Double) {
+        throw CocoaError(.featureUnsupported)
+    }
 }
 
 enum VideoFiles {

@@ -661,6 +661,8 @@ struct LibraryView: View {
 
     private var selectionBar: some View {
         let items = library.selectedItems
+        let images = items.filter { !$0.isVideo }
+        let save = Library.saveAction(for: items)
         return HStack(spacing: 4) {
             Text(Format.summary(items))
                 .font(.system(size: 12, weight: .medium))
@@ -669,7 +671,8 @@ struct LibraryView: View {
                 .padding(.horizontal, 8)
             barButton("pencil.and.outline", L10n.tr("library.action.open")) { library.open(items) }
             barButton("doc.on.doc", L10n.tr("library.action.copy")) { library.copy(items) }
-            barButton("square.and.arrow.down", L10n.tr("library.action.save_desktop")) { library.saveToDesktop(items) }
+            barButton(save.symbol, save.title) { library.saveToDesktop(items) }
+                .recordingExportAnchor()
             if Cloud.isAvailable {
                 barButton("link.icloud", L10n.tr("cloud.action.copy_link.cloud")) { Cloud.shared.copyLinks(items) }
             }
@@ -688,7 +691,9 @@ struct LibraryView: View {
             .frame(width: 32, height: 30)
             .help(L10n.tr("library.action.move_to"))
             .clickableCursor()
-            barButton("paintpalette", L10n.tr("library.action.change_background")) { library.present(.background(items)) }
+            if !images.isEmpty {
+                barButton("paintpalette", L10n.tr("library.action.change_background")) { library.present(.background(images)) }
+            }
             barButton("magnifyingglass", L10n.tr("library.action.show_in_finder")) { library.revealInFinder(items) }
             barButton("trash", L10n.tr("library.action.delete")) { library.requestTrash(items, title: L10n.tr("library.action.delete_selection")) }
         }
