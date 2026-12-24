@@ -285,6 +285,7 @@ final class QuickPreviewModel: ObservableObject {
                 try await Cloud.shared.copyLink(for: capture)
                 withAnimation(Theme.spring) { status = L10n.tr("cloud.toast.copied") }
             } catch is CancellationError {
+            } catch let error as CloudError where error.needsPaywall {
             } catch {
                 withAnimation(Theme.spring) { status = L10n.tr("cloud.preview.failed") }
             }
@@ -347,7 +348,7 @@ struct QuickPreviewView: View {
                 if showsActions {
                     Group {
                         if Cloud.isAvailable, model.capture != nil {
-                            action("link", L10n.tr("cloud.action.copy_link")) { model.copyLink() }
+                            action("link.icloud", L10n.tr("cloud.action.copy_link.cloud")) { model.copyLink() }
                                 .disabled(uploading != nil)
                         }
                         action("square.and.arrow.down", L10n.tr("preview.save")) { model.save() }

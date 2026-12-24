@@ -330,7 +330,11 @@ final class GridCollectionView: NSCollectionView {
         }
         let cloud = Cloud.shared
         if Cloud.isAvailable {
-            menu.addItem(ClosureMenuItem(L10n.tr("cloud.action.copy_link"), symbol: "link") { cloud.copyLinks(items) })
+            let copyLink = ClosureMenuItem(L10n.tr("cloud.action.copy_link"), symbol: "link.icloud") { cloud.copyLinks(items) }
+            if #available(macOS 14, *) {
+                copyLink.badge = NSMenuItemBadge(string: "Cloud")
+            }
+            menu.addItem(copyLink)
         }
         if Cloud.isAvailable, items.count == 1, let item = items.first, let link = cloud.link(of: item) {
             let anchor = self.item(at: hit)?.view ?? self
