@@ -223,7 +223,9 @@ struct BackgroundFill: View {
     var maxPixel = 96
 
     var body: some View {
-        if let file = style.imageFile {
+        if let spec = style.texture {
+            TextureFill(spec: spec, maxPixel: maxPixel)
+        } else if let file = style.imageFile {
             if let image = BackgroundImages.image(named: file, maxPixel: maxPixel) {
                 Image(decorative: image, scale: 2).resizable().scaledToFill()
             } else {
