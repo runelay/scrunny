@@ -376,7 +376,10 @@ struct LibraryDisk {
     ) -> URL? {
         defer { progress(1) }
         let isVideo = Self.isImportableVideo(source)
-        guard let staged = isVideo ? stageVideo(from: source, progress: progress) : stageImage(from: source) else { return nil }
+        let media = ProjectFile.isProject(source)
+            ? stageProject(from: source, progress: progress)
+            : isVideo ? stageVideo(from: source, progress: progress) : stageImage(from: source)
+        guard let staged = media else { return nil }
         var metadata = CaptureMetadata(createdAt: Date(), pixelScale: staged.scale, frame: frame, annotations: [])
         metadata.duration = staged.duration
         guard var stored = try? storeCapture(from: staged.url, metadata: metadata) else {
@@ -402,6 +405,17 @@ struct LibraryDisk {
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return (temporary, Double(info.dpiScale ?? 1), nil)
+    }
+
+    private func stageProject(from source: URL, progress: (Double) -> Void) -> (url: URL, scale: Double, duration: Double?)? {
+        guard let unpacked = try? ProjectFile.unpack(source, into: self, progress: progress) else { return nil }
+        let asset = AVURLAsset(url: Self.video(in: unpacked.bundle))
+        let seconds = asset.duration.seconds
+        guard seconds.isFinite, seconds > 0, !asset.tracks(withMediaType: .video).isEmpty else {
+            try? files.removeItem(at: unpacked.bundle)
+            return nil
+        }
+        return (unpacked.bundle, unpacked.scale, seconds)
     }
 
     private func stageVideo(from source: URL, progress: (Double) -> Void) -> (url: URL, scale: Double, duration: Double?)? {

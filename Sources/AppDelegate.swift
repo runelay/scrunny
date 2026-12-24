@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var terminationSignal: DispatchSourceSignal?
     private let quickPreview = QuickPreview()
     private var languageObserver: NSObjectProtocol?
+    private var isReady = false
+    private var pendingProjects: [URL] = []
 
     private var launchedAsLoginItem: Bool {
         guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
@@ -51,6 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self?.library.flush()
         }
         UpdateCenter.shared.start()
+        Exporter.prepareFolder()
+        isReady = true
+        defer { openProjects([]) }
         guard SetupModel.isCompleted else {
             showSetup(at: SetupModel.persistedStep, isRepair: false)
             return
@@ -65,8 +70,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    private func openProjects(_ urls: [URL]) {
+        pendingProjects += urls
+        guard isReady, !pendingProjects.isEmpty else { return }
+        let projects = pendingProjects
+        pendingProjects = []
+        showLibrary()
+        library.openProjects(projects)
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
-        urls.forEach {
+        openProjects(urls.filter { $0.isFileURL && ProjectFile.isProject($0) })
+        urls.filter { !$0.isFileURL }.forEach {
             License.shared.handle($0)
             if Cloud.isAvailable {
                 Cloud.shared.handle($0)

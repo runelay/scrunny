@@ -560,12 +560,14 @@
 "video.timeline.zoom_empty" = "Clique duas vezes para adicionar um zoom";
 "video.timeline.zoom_help" = "Arraste para mover, arraste as bordas para redimensionar";
 "video.export.open" = "Exportar";
-"video.export.help" = "Exportar como MP4 ou GIF (⌘E)";
+"video.export.help" = "Exportar como MP4, GIF ou projeto do Scrunny (⌘E)";
 "video.export.format" = "Formato";
 "video.export.resolution" = "Resolução";
 "video.export.size" = "Tamanho";
 "video.export.fps" = "Quadros por segundo";
 "video.export.gif_note" = "GIF fica pesado rápido. Prefira trechos curtos.";
+"video.export.project_note" = "A gravação completa, pronta para editar em outro Scrunny. Inclui tudo o que você cortou ou borrou.";
+"video.export.project_copy_help" = "Copia o arquivo do projeto para a área de transferência";
 "video.export.save" = "Salvar…";
 "video.export.copied" = "Copiado para a área de transferência";
 "video.export.saved" = "Salvo";
@@ -683,8 +685,8 @@
 
 "settings.capture.record_shortcut.pro" = "Disponível no Scrunny Pro.";
 
-"video.timeline.previous_frame" = "Quadro anterior (←)";
-"video.timeline.next_frame" = "Próximo quadro (→)";
+"video.timeline.previous_frame" = "Quadro anterior (⌥←)";
+"video.timeline.next_frame" = "Próximo quadro (⌥→)";
 "video.timeline.zoom" = "Zoom da linha do tempo";
 "video.timeline.zoom_in" = "Aproximar a linha do tempo";
 "video.timeline.zoom_out" = "Afastar a linha do tempo";
@@ -848,6 +850,16 @@
 "video.mask.highlight" = "Destaque";
 "video.add.highlight" = "Destaque";
 "video.add.sensitive" = "Ocultar dados sensíveis";
+"video.add.marker" = "Marcador (M)";
+"video.marker.remove" = "Remover marcador";
+"video.marker.help" = "Clique para editar, arraste para mover";
+"video.marker.name" = "Nome do marcador";
+"video.marker.color.indigo" = "Índigo";
+"video.marker.color.blue" = "Azul";
+"video.marker.color.green" = "Verde";
+"video.marker.color.orange" = "Laranja";
+"video.marker.color.red" = "Vermelho";
+"video.marker.color.pink" = "Rosa";
 "video.sensitive.scanning" = "Procurando dados sensíveis";
 "video.sensitive.none" = "Nenhum dado sensível encontrado";
 "video.sensitive.found" = "%d áreas ocultadas";
@@ -936,7 +948,17 @@
 "recording.after.editor" = "Abrir no editor";
 "recording.after.copy" = "Exportar e copiar";
 "recording.after.link" = "Exportar e copiar link (Cloud)";
-"recording.after.save" = "Exportar e salvar na Mesa";
+"recording.after.save" = "Exportar e salvar na pasta";
+"preview.saved_in" = "Salvo em %@";
+"preview.save_video" = "Salvar na pasta de gravações";
+"library.toast.saved_in" = "%@ em %@";
+"library.action.save_video" = "Salvar na pasta de gravações";
+"library.action.export" = "Exportar…";
+"library.toast.exported" = "%@ exportado";
+"recording.folder.title" = "Salvar gravações em";
+"recording.folder.choose" = "Escolher…";
+"recording.folder.confirm" = "Escolher";
+"recording.folder.reset" = "Usar padrão";
 "update.ready" = "Atualização pronta para instalar";
 "update.now" = "Instalar agora";
 "update.now.detail" = "Baixa, instala e reabre o Scrunny.";

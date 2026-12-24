@@ -322,9 +322,10 @@ final class GridCollectionView: NSCollectionView {
         let items = library.selectedItems
         guard !items.isEmpty else { return nil }
         let menu = NSMenu()
+        let save = Library.saveAction(for: items)
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.open"), symbol: "pencil.and.outline") { library.open(items) })
         menu.addItem(ClosureMenuItem(L10n.tr("library.action.copy"), symbol: "doc.on.doc") { library.copy(items) })
-        menu.addItem(ClosureMenuItem(L10n.tr("library.action.save_desktop"), symbol: "square.and.arrow.down") { library.saveToDesktop(items) })
+        menu.addItem(ClosureMenuItem(save.title, symbol: save.symbol) { library.saveToDesktop(items) })
         if Cloud.isAvailable {
             menu.addItem(.separator())
         }
