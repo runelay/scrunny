@@ -449,7 +449,7 @@
 "recording.mode.area" = "Área";
 "recording.mode.window" = "Janela";
 "recording.mode.display" = "Tela";
-"recording.selection.hint" = "Arraste para selecionar uma área ou clique numa janela. Esc cancela.";
+"recording.selection.hint" = "Arraste para selecionar uma área. Esc cancela.";
 "recording.bar.microphone" = "Microfone";
 "recording.bar.system_audio" = "Áudio do sistema";
 "recording.bar.keystrokes" = "Teclas";
