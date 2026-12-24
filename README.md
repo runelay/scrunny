@@ -322,7 +322,7 @@ Text is recognized with Apple's Vision framework after each capture, at low prio
 ## 🔒 Privacy
 
 - One network request: the [update check](#-updates), a GET to GitHub's public API at most once a day, with a plain `Scrunny/<version>` user agent and no cookies. It sends no captures, file names or personal data, only what any HTTPS request carries (your IP address). Turn it off in **Ajustes**. Downloading an update happens only when you click **Atualizar**.
-- No account, telemetry or crash reports.
+- No account and no telemetry. If Scrunny crashes, it shows you the report on the next launch and only sends it if you click **Send**. It never includes captures or recordings.
 - [Agents (MCP)](#-agents-mcp) talk to the app over a local socket only, readable by your user alone, and add no network request. Once you connect an agent, it can capture your screen without asking each time, so connect only agents you trust.
 - Text recognition (OCR) runs on the Mac with Apple's Vision framework.
 - The only permission it asks for is Screen Recording. It does not ask for Accessibility. macOS may ask for access to the Desktop folder when Scrunny saves there.

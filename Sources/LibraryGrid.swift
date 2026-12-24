@@ -423,6 +423,7 @@ struct LibraryGrid: NSViewRepresentable {
         private var shown: [CaptureItem] = []
         private var lookup: [String: CaptureItem] = [:]
         private var isApplying = false
+        private var hasSnapshot = false
         private var showsList = false
         private var headerHeight: CGFloat = 0
         private var cloudStamp = 0
@@ -476,8 +477,8 @@ struct LibraryGrid: NSViewRepresentable {
         func update() {
             updateLayout()
             let items = library.visible
-            if items != shown || dataSource?.snapshot().numberOfSections == 0 {
-                let sameOrder = items.map(\.id) == shown.map(\.id) && dataSource?.snapshot().numberOfSections != 0
+            if items != shown || !hasSnapshot {
+                let sameOrder = items.map(\.id) == shown.map(\.id) && hasSnapshot
                 let animate = !shown.isEmpty && items.count < 400 && shown.count < 400
                 shown = items
                 lookup = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -485,6 +486,7 @@ struct LibraryGrid: NSViewRepresentable {
                     var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
                     snapshot.appendSections([0])
                     snapshot.appendItems(items.map(\.id))
+                    hasSnapshot = true
                     isApplying = true
                     dataSource?.apply(snapshot, animatingDifferences: animate)
                     isApplying = false

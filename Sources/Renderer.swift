@@ -276,6 +276,7 @@ enum Renderer {
 
     static func renderPNG(_ scene: Scene) -> Data? {
         guard let cgImage = renderImage(scene) else { return nil }
+        if let data = PNGEncoder.encode(cgImage, pixelsPerPoint: scene.pixelScale) { return data }
         let rep = NSBitmapImageRep(cgImage: cgImage)
         rep.size = NSSize(width: scene.canvasSize.width / scene.pixelScale, height: scene.canvasSize.height / scene.pixelScale)
         return rep.representation(using: .png, properties: [:])

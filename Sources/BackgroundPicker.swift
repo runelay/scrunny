@@ -41,14 +41,8 @@ struct BackgroundSwatch: View {
                     .font(.system(size: size * 0.45, weight: .semibold))
                     .foregroundStyle(Theme.secondaryText)
             }
-        } else if let file = style.imageFile {
-            if let image = BackgroundImages.image(named: file, maxPixel: 96) {
-                Image(decorative: image, scale: 2).resizable().scaledToFill()
-            } else {
-                Theme.controlActive
-            }
         } else {
-            style.swiftUIGradient
+            BackgroundFill(style: style)
         }
     }
 }
@@ -225,6 +219,7 @@ struct FrameSliders: View {
 
 struct HotKeyRecorder: View {
     @ObservedObject var center: HotKeyCenter = .shared
+    var showsKeys = false
     let onRecord: (HotKeySpec) -> Void
     @State private var monitor: Any?
     @State private var hint = false
@@ -233,10 +228,14 @@ struct HotKeyRecorder: View {
         Button {
             monitor == nil ? start() : stop()
         } label: {
-            Text(monitor == nil ? center.spec.label : (hint ? L10n.tr("setup.hotkey.hint") : L10n.tr("setup.hotkey.prompt")))
-                .frame(minWidth: 96)
+            if showsKeys, monitor == nil {
+                KeyCaps(label: center.spec.label)
+            } else {
+                Text(monitor == nil ? center.spec.label : (hint ? L10n.tr("setup.hotkey.hint") : L10n.tr("setup.hotkey.prompt")))
+                    .frame(minWidth: 96)
+            }
         }
-        .buttonStyle(PillButtonStyle())
+        .buttonStyle(PillButtonStyle(height: showsKeys ? 40 : 30))
         .help(L10n.tr("setup.hotkey.help"))
         .onDisappear(perform: stop)
     }

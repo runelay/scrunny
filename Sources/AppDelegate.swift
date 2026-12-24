@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 showSetup(at: failing, isRepair: true)
             } else if !isLoginLaunch {
                 showLibrary()
+                CrashReporter.offer()
             }
         }
     }
@@ -513,21 +514,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let frame = library.defaultFrame
         let copiesOriginal = library.copiesOriginal
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result: (framed: Data, copied: Data, tiff: Data?, thumbnail: CGImage)? = autoreleasepool {
-                guard
-                    let scene = disk.scene(for: url, defaultFrame: frame),
-                    let framed = Renderer.renderPNG(scene),
-                    let thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
-                else { return nil }
-                let copied = copiesOriginal ? (disk.originalPNG(in: url) ?? framed) : framed
-                return (framed, copied, Exporter.tiff(from: copied), thumbnail)
+            var framed: Data?
+            var thumbnail: CGImage?
+            DispatchQueue.concurrentPerform(iterations: 2) { step in
+                autoreleasepool {
+                    if step == 0 {
+                        framed = disk.scene(for: url, defaultFrame: frame).flatMap(Renderer.renderPNG)
+                    } else {
+                        thumbnail = disk.freshThumbnail(for: url) ?? disk.renderThumbnail(for: url, defaultFrame: frame)
+                    }
+                }
             }
+            guard let framed, let thumbnail else { return }
+            let copied = copiesOriginal ? (disk.originalPNG(in: url) ?? framed) : framed
             DispatchQueue.main.async {
-                guard let self, let result else { return }
-                let copied = Exporter.copyImage(result.copied, tiff: result.tiff)
+                guard let self else { return }
+                let isCopied = Exporter.copyImage(copied)
                 let name = url.deletingPathExtension().lastPathComponent
-                let model = QuickPreviewModel(thumbnail: result.thumbnail, framed: result.framed, name: name, capture: url)
-                model.status = copied ? L10n.tr("menu.preview.copied") : L10n.tr("menu.preview.copy_failed")
+                let model = QuickPreviewModel(thumbnail: thumbnail, framed: framed, name: name, capture: url)
+                model.status = isCopied ? L10n.tr("menu.preview.copied") : L10n.tr("menu.preview.copy_failed")
                 model.onEdit = { [weak self] in
                     self?.quickPreview.dismiss(animated: true)
                     self?.openEditor(capture: url)

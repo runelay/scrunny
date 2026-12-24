@@ -10,14 +10,14 @@ SKIP_INSTALL=1 ./build.sh
 open build/Scrunny.app
 ```
 
-You need Xcode or the Command Line Tools with the macOS 15 SDK or newer. `SKIP_INSTALL=1` leaves `/Applications` alone. Every build wipes `build/`, so quit the app first.
+You need Xcode or the Command Line Tools with the macOS 15 SDK or newer. `SKIP_INSTALL=1` leaves `/Applications` alone. Every build wipes `build/`, except the reusable objects in `build/incremental`, so quit the app first. Add `SCRUNNY_DEV=1` while iterating: it builds only this Mac's architecture and recompiles only what changed. Releases never use it.
 
 There is no Xcode project and no package manager. `build.sh` compiles `Sources/*.swift` with `swiftc` for arm64 and x86_64.
 Screen recording and the video editor are not in this repository: they live in a private engine that official releases link in. A build from this source is the community edition, with screenshots only; `Community/Engine.swift` holds the inert stand-ins.
 
 ## Checks
 
-`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. CI runs it on every pull request, and the Release workflow runs it again before building.
+`./scripts/check.sh` typechecks the app and the demo build for macOS 13 and runs `Tools/RecordingCheck.swift`, the checks for the pure recording logic (zoom planner, pause map, time map, cursor and keystrokes). It needs no signing identity. Run it before opening a pull request: the Release workflow only runs it when a version is tagged.
 
 ## Demos
 

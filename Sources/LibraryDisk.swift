@@ -16,6 +16,51 @@ final class ScanCache: @unchecked Sendable {
     var entries: [String: Entry] = [:]
 }
 
+private struct FileStatus {
+    let isDirectory: Bool
+    let bytes: Int64
+    let modified: TimeInterval
+    let created: Date
+
+    init?(_ path: String) {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        self.init(info)
+    }
+
+    private init(_ info: stat) {
+        isDirectory = info.st_mode & S_IFMT == S_IFDIR
+        bytes = Int64(info.st_blocks) * 512
+        modified = Self.seconds(info.st_mtimespec)
+        created = Date(timeIntervalSince1970: Self.seconds(info.st_birthtimespec))
+    }
+
+    private static func seconds(_ time: timespec) -> TimeInterval {
+        TimeInterval(time.tv_sec) + TimeInterval(time.tv_nsec) / 1_000_000_000
+    }
+
+    static func names(in directory: String) -> [String] {
+        guard let stream = opendir(directory) else { return [] }
+        defer { closedir(stream) }
+        var names: [String] = []
+        while let entry = readdir(stream) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
+            }
+            if name != ".", name != ".." { names.append(name) }
+        }
+        return names
+    }
+
+    static func size(of directory: String) -> Int64 {
+        names(in: directory).reduce(0) { total, name in
+            let path = "\(directory)/\(name)"
+            guard let status = FileStatus(path) else { return total }
+            return total + (status.isDirectory ? size(of: path) : status.bytes)
+        }
+    }
+}
+
 struct LibraryDisk {
     static let captureExtension = "scrunny"
     static let recordingExtension = "scrunnyrec"
@@ -200,9 +245,10 @@ struct LibraryDisk {
         seen: inout [String: ScanCache.Entry],
         into snapshot: inout LibrarySnapshot
     ) {
-        for name in (try? files.contentsOfDirectory(atPath: directory.path)) ?? [] where !name.hasPrefix(".") {
+        let parent = directory.path
+        for name in FileStatus.names(in: parent) where !name.hasPrefix(".") {
+            guard FileStatus("\(parent)/\(name)")?.isDirectory == true else { continue }
             let url = directory.appendingPathComponent(name, isDirectory: true)
-            guard isRealDirectory(url) else { continue }
             if Self.isExactCaptureExtension(url.pathExtension) {
                 if let item = item(at: url, folder: folder, cache: cache, seen: &seen) {
                     snapshot.items.append(item)
@@ -221,20 +267,15 @@ struct LibraryDisk {
         cache: ScanCache,
         seen: inout [String: ScanCache.Entry]
     ) -> CaptureItem? {
-        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        let path = url.path
+        let status = { (name: String) in FileStatus("\(path)/\(name)") }
         let isVideo = Self.isVideo(url)
-        guard let original = try? (isVideo ? Self.video(in: url) : Self.original(in: url)).resourceValues(forKeys: keys) else { return nil }
-        let metadata = try? Self.metadata(in: url).resourceValues(forKeys: keys)
-        let sizeKeys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileSizeKey]
-        let contents = files.enumerator(at: url, includingPropertiesForKeys: sizeKeys)?.allObjects as? [URL] ?? []
-        let bytes = contents.reduce(Int64(0)) { total, file in
-            let values = try? file.resourceValues(forKeys: Set(sizeKeys))
-            return total + Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
-        }
-        let exportDate = isVideo ? Self.latestExport(in: url)?.date.timeIntervalSince1970 ?? 0 : 0
-        let revision = max(metadata?.contentModificationDate?.timeIntervalSince1970 ?? 0, exportDate)
+        guard let original = isVideo ? status(Self.videoName) : status(Self.economyName) ?? status(Self.originalName) else { return nil }
+        let metadata = status(Self.metadataName)
+        let exportDate = isVideo ? [Self.exportVideoName, Self.exportGIFName].compactMap { status($0)?.modified }.max() ?? 0 : 0
+        let revision = max(metadata?.modified ?? 0, exportDate)
         let entry: ScanCache.Entry
-        if let cached = cache.entries[url.path], cached.revision == revision {
+        if let cached = cache.entries[path], cached.revision == revision {
             entry = cached
         } else {
             let stored = metadata == nil ? nil : readMetadata(at: url)
@@ -248,12 +289,12 @@ struct LibraryDisk {
                 cloud: stored?.cloud
             )
         }
-        seen[url.path] = entry
+        seen[path] = entry
         return CaptureItem(
             url: url,
             folder: folder,
-            createdAt: entry.createdAt ?? original.creationDate ?? original.contentModificationDate ?? Date(),
-            bytes: bytes,
+            createdAt: entry.createdAt ?? original.created,
+            bytes: FileStatus.size(of: path),
             revision: revision,
             appBundleID: entry.appBundleID,
             appName: entry.appName,
@@ -312,8 +353,8 @@ struct LibraryDisk {
         let staging = capture.appendingPathComponent(".economy.webp")
         let keys: Set<URLResourceKey> = [.fileSizeKey, .creationDateKey, .contentModificationDateKey]
         guard
-            isOwnedCapture(capture), !Self.isVideo(capture),
             let source = try? png.resourceValues(forKeys: keys),
+            isOwnedCapture(capture), !Self.isVideo(capture),
             let size = source.fileSize, let modified = source.contentModificationDate
         else { return 0 }
         if let stored = (try? webp.resourceValues(forKeys: keys))?.fileSize {

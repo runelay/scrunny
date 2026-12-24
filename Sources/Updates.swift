@@ -624,9 +624,9 @@ struct UpdateSettings: View {
         VStack(alignment: .leading, spacing: 18) {
             UpdateCard()
             SettingsGroup(footer: L10n.tr("update.privacy")) {
-                SettingsToggleRow(L10n.tr("update.automatic"), isOn: $updates.automatic)
+                SettingsToggleRow(L10n.tr("update.automatic"), symbol: "clock.arrow.circlepath", isOn: $updates.automatic)
                 SettingsSeparator()
-                SettingsRow(L10n.tr("update.current"), detail: statusText) {
+                SettingsRow(L10n.tr("update.current"), detail: statusText, icon: NSApp.applicationIconImage) {
                     Button(L10n.tr("update.checknow")) { Task { await updates.check(manual: true) } }
                         .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
                         .disabled(updates.state.isBusy)

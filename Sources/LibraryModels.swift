@@ -178,6 +178,7 @@ struct LibrarySettings: Codable {
 }
 
 struct CaptureItem: Identifiable, Equatable {
+    let id: String
     let url: URL
     let folder: String?
     let createdAt: Date
@@ -189,7 +190,31 @@ struct CaptureItem: Identifiable, Equatable {
     var duration: Double?
     var cloud: CloudLink?
 
-    var id: String { url.path }
+    init(
+        url: URL,
+        folder: String?,
+        createdAt: Date,
+        bytes: Int64,
+        revision: TimeInterval,
+        appBundleID: String? = nil,
+        appName: String? = nil,
+        isVideo: Bool = false,
+        duration: Double? = nil,
+        cloud: CloudLink? = nil
+    ) {
+        id = url.path
+        self.url = url
+        self.folder = folder
+        self.createdAt = createdAt
+        self.bytes = bytes
+        self.revision = revision
+        self.appBundleID = appBundleID
+        self.appName = appName
+        self.isVideo = isVideo
+        self.duration = duration
+        self.cloud = cloud
+    }
+
     var name: String { url.deletingPathExtension().lastPathComponent }
     var thumbnailKey: String { "\(id)|\(revision)" }
 }

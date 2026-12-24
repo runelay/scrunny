@@ -17,7 +17,6 @@
 "about.license" = "License";
 "about.support" = "Sponsor";
 "agents.intro" = "Claude Code, Codex, and Cursor can take, find, read, and organize screenshots, and record, edit, and export videos over MCP. Everything stays on this Mac, and a connected agent can capture your screen.";
-"agents.detail" = "Adds Scrunny as an MCP server.";
 "agents.claude.title" = "Claude Code";
 "agents.claude.missing" = "Claude Code not found. Use the command below.";
 "agents.claude.action" = "Connect to Claude Code";
@@ -63,8 +62,8 @@
 "settings.section.updates" = "Updates";
 "settings.section.about" = "About";
 "settings.general.login" = "Open at login";
-"settings.general.dock" = "Show in Dock";
-"settings.general.dock.help" = "When off, Scrunny lives in the menu bar and shows in the Dock only while one of its windows is open.";
+"settings.general.dock" = "Scrunny icon";
+"settings.general.dock.help" = "It still shows in the Dock while a Scrunny window is open.";
 "settings.general.appearance" = "Appearance";
 "settings.general.language" = "Language";
 "settings.capture.shortcut" = "Shortcut";
@@ -73,8 +72,6 @@
 "settings.capture.use" = "Use ⌘⇧4 in Scrunny";
 "settings.capture.return" = "Give ⌘⇧4 back to macOS";
 "settings.capture.after" = "After capture";
-"settings.capture.original" = "Copy without frame";
-"settings.capture.original.help" = "Pastes only the screenshot, with no background or margin.";
 "settings.capture.economy" = "Economy mode";
 "settings.capture.economy.help" = "Stores screenshots in a smaller lossless format, in the background. Same pixels, about half the size.";
 "settings.capture.economy.saved" = "Same pixels, smaller files. %@ saved so far.";
@@ -84,7 +81,6 @@
 "settings.library.reveal" = "Show in Finder";
 "settings.library.organize" = "Organization";
 "settings.library.organize.help" = "Each capture goes into the folder for its app or website.";
-"settings.library.auto" = "Organize automatically";
 "settings.library.rules" = "Rules";
 "settings.library.cleanup" = "Cleanup";
 "settings.library.cleanup.row" = "Delete old captures";
@@ -449,7 +445,7 @@
 "recording.mode.area" = "Area";
 "recording.mode.window" = "Window";
 "recording.mode.display" = "Display";
-"recording.selection.hint" = "Drag to select an area, or click a window. Esc cancels.";
+"recording.selection.hint" = "Drag to select an area. Esc cancels.";
 "recording.bar.microphone" = "Microphone";
 "recording.bar.system_audio" = "System audio";
 "recording.bar.keystrokes" = "Keystrokes";
@@ -970,3 +966,21 @@
 "recording.after.help" = "What Scrunny does as soon as you stop recording.";
 "recording.options.auto_zoom.help" = "Zooms follow your clicks. You can still edit them later.";
 "recording.options.export.help" = "Used when a new recording is exported from the preview. Each recording can still be changed in the editor.";
+"crash.title" = "Scrunny closed unexpectedly";
+"crash.message" = "Send the report so we can fix it? It only has what you see below: the version, your Mac model and where the app stopped. No captures or recordings.";
+"crash.send" = "Send";
+"crash.skip" = "Don't Send";
+"crash.failed" = "Could not send the report";
+"crash.failed.detail" = "Check your connection. Scrunny works normally without it.";
+"settings.general.dock.menubar" = "Menu bar only";
+"settings.general.dock.always" = "Always in the Dock";
+"settings.capture.copy" = "What to copy";
+"settings.capture.copy.framed" = "With the frame";
+"settings.capture.copy.plain" = "Capture only";
+"settings.library.new" = "New captures";
+"settings.library.new.together" = "All together";
+"settings.library.new.app" = "By app and site";
+"agents.connect" = "Connect";
+"agents.missing" = "Not found";
+"agents.manual.expanded" = "Expanded";
+"agents.manual.collapsed" = "Collapsed";
