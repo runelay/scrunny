@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general, capture, recording, library, agents, license, cloud, updates, about
@@ -257,21 +258,27 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsRow<Control: View>: View {
     let title: String
     let detail: String?
-    let logo: Brand?
+    let symbol: String?
+    let icon: NSImage?
     let control: Control
 
-    init(_ title: String, detail: String? = nil, logo: Brand? = nil, @ViewBuilder control: () -> Control) {
+    init(_ title: String, detail: String? = nil, symbol: String? = nil, icon: NSImage? = nil, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
-        self.logo = logo
+        self.symbol = symbol
+        self.icon = icon
         self.control = control()
     }
 
     var body: some View {
-        HStack(spacing: 16) {
-            if let logo {
-                BrandLogo(brand: logo, size: 18)
-                    .padding(.trailing, -6)
+        HStack(spacing: 12) {
+            if let symbol {
+                SettingsIcon(symbol: symbol)
+            } else if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 32, height: 32)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -290,22 +297,25 @@ struct SettingsRow<Control: View>: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .frame(minHeight: 44)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
 struct SettingsToggleRow: View {
     let title: String
     let detail: String?
+    let symbol: String?
     @Binding var isOn: Bool
 
-    init(_ title: String, detail: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, detail: String? = nil, symbol: String? = nil, isOn: Binding<Bool>) {
         self.title = title
         self.detail = detail
+        self.symbol = symbol
         _isOn = isOn
     }
 
     var body: some View {
-        SettingsRow(title, detail: detail) {
+        SettingsRow(title, detail: detail, symbol: symbol) {
             Toggle(title, isOn: $isOn)
                 .toggleStyle(SwitchToggleStyle(showsLabel: false))
         }
@@ -328,21 +338,34 @@ struct GeneralSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsGroup {
+                VisualChoice(
+                    title: L10n.tr("settings.general.appearance"),
+                    options: AppearanceMode.allCases,
+                    selection: preferences.appearance,
+                    label: \.title,
+                    onSelect: { preferences.appearance = $0 },
+                    art: { AppearanceArt(mode: $0) }
+                )
+            }
+            SettingsGroup {
+                VisualChoice(
+                    title: L10n.tr("settings.general.dock"),
+                    detail: preferences.showsInDock ? nil : L10n.tr("settings.general.dock.help"),
+                    options: [false, true],
+                    selection: preferences.showsInDock,
+                    label: { L10n.tr($0 ? "settings.general.dock.always" : "settings.general.dock.menubar") },
+                    onSelect: { preferences.showsInDock = $0 },
+                    art: { DockArt(showsApp: $0) }
+                )
+            }
+            SettingsGroup {
                 SettingsToggleRow(
                     L10n.tr("settings.general.login"),
+                    symbol: "power",
                     isOn: Binding(get: { health.loginEnabled }, set: { health.setLogin($0) })
                 )
                 SettingsSeparator()
-                SettingsToggleRow(L10n.tr("settings.general.dock"), detail: L10n.tr("settings.general.dock.help"), isOn: $preferences.showsInDock)
-            }
-            SettingsGroup {
-                SettingsRow(L10n.tr("settings.general.appearance")) {
-                    SegmentedChoice(options: AppearanceMode.allCases, selection: preferences.appearance, title: \.title) { mode in
-                        withAnimation(Theme.spring) { preferences.appearance = mode }
-                    }
-                }
-                SettingsSeparator()
-                SettingsRow(L10n.tr("settings.general.language")) {
+                SettingsRow(L10n.tr("settings.general.language"), symbol: "globe") {
                     Picker(L10n.tr("settings.general.language"), selection: $preferences.language) {
                         ForEach(AppLanguage.allCases) { language in
                             Text(language.label).tag(language)
@@ -374,11 +397,11 @@ struct CaptureSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsGroup(footer: model.shortcutMessage) {
-                SettingsRow(L10n.tr("settings.capture.shortcut"), detail: L10n.tr("settings.capture.shortcut.help")) {
-                    HotKeyRecorder { model.shortcutMessage = ShortcutActions.use($0) }
+                SettingsRow(L10n.tr("settings.capture.shortcut"), detail: L10n.tr("settings.capture.shortcut.help"), symbol: "camera.viewfinder") {
+                    HotKeyRecorder(showsKeys: true) { model.shortcutMessage = ShortcutActions.use($0) }
                 }
                 SettingsSeparator()
-                SettingsRow(L10n.tr("settings.capture.system")) {
+                SettingsRow(L10n.tr("settings.capture.system"), symbol: "command") {
                     if usesStandard {
                         Button(L10n.tr("settings.capture.return")) { model.shortcutMessage = ShortcutActions.returnStandardToSystem() }
                             .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
@@ -394,22 +417,47 @@ struct CaptureSettings: View {
             }
             .animation(Theme.spring, value: model.recordingShortcutMessage)
             SettingsGroup {
-                SettingsRow(L10n.tr("settings.capture.after")) {
-                    SegmentedChoice(options: AfterCapture.allCases, selection: library.afterCapture, title: \.title) { library.afterCapture = $0 }
-                }
+                VisualChoice(
+                    title: L10n.tr("settings.capture.after"),
+                    options: AfterCapture.allCases,
+                    selection: library.afterCapture,
+                    label: \.title,
+                    onSelect: { library.afterCapture = $0 },
+                    art: { AfterCaptureArt(option: $0) }
+                )
                 SettingsSeparator()
-                SettingsToggleRow(L10n.tr("settings.capture.original"), detail: L10n.tr("settings.capture.original.help"), isOn: $library.copiesOriginal)
-                SettingsSeparator()
+                VisualChoice(
+                    title: L10n.tr("settings.capture.copy"),
+                    options: [false, true],
+                    selection: library.copiesOriginal,
+                    label: { L10n.tr($0 ? "settings.capture.copy.plain" : "settings.capture.copy.framed") },
+                    onSelect: { library.copiesOriginal = $0 },
+                    art: { plain in
+                        if plain {
+                            MiniWindow().frame(width: 84, height: 48)
+                        } else {
+                            FramePreview(frame: FrameSettings(background: library.defaultFrame.background, padding: 40, cornerRadius: 16))
+                                .frame(width: 96, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                        }
+                    }
+                )
+            }
+            SettingsGroup {
                 SettingsToggleRow(
                     L10n.tr("settings.capture.economy"),
                     detail: library.economySavedBytes > 0
                         ? L10n.tr("settings.capture.economy.saved", Format.bytes(library.economySavedBytes))
                         : L10n.tr("settings.capture.economy.help"),
+                    symbol: "arrow.down.right.and.arrow.up.left",
                     isOn: $library.economyMode
                 )
             }
             SettingsGroup(title: L10n.tr("settings.capture.background"), footer: L10n.tr("settings.capture.background.help")) {
                 VStack(alignment: .leading, spacing: 14) {
+                    FramePreview(frame: library.defaultFrame)
+                        .frame(height: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
                     BackgroundPicker(library: library, selectedID: library.defaultFrame.background.id) { style in
                         frame.wrappedValue.background = style
                     }
@@ -430,15 +478,19 @@ struct LibrarySettingsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsGroup {
-                SettingsRow(L10n.tr("settings.library.location"), detail: (root.path as NSString).abbreviatingWithTildeInPath) {
+                SettingsRow(L10n.tr("settings.library.location"), detail: (root.path as NSString).abbreviatingWithTildeInPath, icon: NSWorkspace.shared.icon(for: .folder)) {
                     Button(L10n.tr("settings.library.reveal")) { NSWorkspace.shared.activateFileViewerSelecting([root]) }
                         .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
                 }
             }
             SettingsGroup(title: L10n.tr("settings.library.organize"), footer: L10n.tr("settings.library.organize.help")) {
-                SettingsToggleRow(
-                    L10n.tr("settings.library.auto"),
-                    isOn: Binding(get: { library.autoOrganize }, set: { library.setAutoOrganize($0) })
+                VisualChoice(
+                    title: L10n.tr("settings.library.new"),
+                    options: [false, true],
+                    selection: library.autoOrganize,
+                    label: { L10n.tr($0 ? "settings.library.new.app" : "settings.library.new.together") },
+                    onSelect: { library.setAutoOrganize($0) },
+                    art: { OrganizeArt(byApp: $0) }
                 )
                 SettingsSeparator()
                 VStack(alignment: .leading, spacing: 8) {
@@ -450,12 +502,13 @@ struct LibrarySettingsPane: View {
                 .padding(14)
             }
             SettingsGroup(title: L10n.tr("settings.library.cleanup"), footer: L10n.tr("settings.library.cleanup.help")) {
-                SettingsRow(L10n.tr("settings.library.cleanup.row")) {
+                SettingsRow(L10n.tr("settings.library.cleanup.row"), symbol: "trash") {
                     HStack(spacing: 6) {
                         Button(L10n.tr("settings.library.cleanup.days", 7)) { cleanup(7) }
                         Button(L10n.tr("settings.library.cleanup.days", 30)) { cleanup(30) }
                     }
                     .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
+                    .fixedSize()
                 }
             }
         }
@@ -509,14 +562,15 @@ struct RecordingShortcutRow: View {
     var body: some View {
         SettingsRow(
             L10n.tr("settings.capture.record_shortcut"),
-            detail: L10n.tr(license.isPro ? "settings.capture.record_shortcut.help" : "settings.capture.record_shortcut.pro")
+            detail: L10n.tr(license.isPro ? "settings.capture.record_shortcut.help" : "settings.capture.record_shortcut.pro"),
+            symbol: "record.circle"
         ) {
             HStack(spacing: 8) {
                 if !license.isPro {
                     Button(L10n.tr("license.plan.pro")) { license.presentUpgrade() }
                         .buttonStyle(PillButtonStyle(prominent: true, height: 24, fontSize: 11))
                 }
-                HotKeyRecorder(center: .recording) { spec in
+                HotKeyRecorder(center: .recording, showsKeys: true) { spec in
                     model.recordingShortcutMessage = HotKeyCenter.recording.use(spec) ? nil : L10n.tr("setup.shortcut.error.in_use")
                 }
                 .disabled(!license.isPro)

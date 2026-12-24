@@ -69,20 +69,17 @@ struct CloudSettings: View {
                 }
             }
             .padding(.leading, 4)
-            SettingsGroup(title: L10n.tr("cloud.plans")) {
-                ForEach(Array(CloudOffer.all.enumerated()), id: \.element.id) { index, offer in
-                    if index > 0 {
-                        SettingsSeparator()
-                    }
-                    SettingsRow(offer.name, detail: offer.storage) {
-                        Text(L10n.tr("cloud.plan.price", offer.price))
-                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Theme.primaryText)
-                    }
+            VStack(alignment: .leading, spacing: 7) {
+                Text(L10n.tr("cloud.plans"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.leading, 4)
+                HStack(spacing: 8) {
+                    ForEach(CloudOffer.all) { CloudOfferCard(offer: $0) }
                 }
             }
             SettingsGroup {
-                SettingsRow(L10n.tr("cloud.connect.title"), detail: L10n.tr(cloud.isConnecting ? "cloud.connecting" : "cloud.connect.help")) {
+                SettingsRow(L10n.tr("cloud.connect.title"), detail: L10n.tr(cloud.isConnecting ? "cloud.connecting" : "cloud.connect.help"), symbol: "person.crop.circle") {
                     Button(L10n.tr("cloud.connect")) { cloud.connect() }
                         .buttonStyle(PillButtonStyle(prominent: true, height: 28, fontSize: 12))
                 }
@@ -93,7 +90,7 @@ struct CloudSettings: View {
     private var connected: some View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsGroup {
-                SettingsRow(L10n.tr("cloud.account"), detail: cloud.account?.email ?? "…") {
+                SettingsRow(L10n.tr("cloud.account"), detail: cloud.account?.email ?? "…", symbol: "person.crop.circle") {
                     if cloud.isRefreshing && cloud.account == nil {
                         ProgressView().controlSize(.small)
                     } else if let plan = cloud.account?.plan {
@@ -103,7 +100,7 @@ struct CloudSettings: View {
                 if let account = cloud.account {
                     SettingsSeparator()
                     if let plan = account.plan {
-                        SettingsRow(L10n.tr("cloud.plan"), detail: renewal(plan)) {
+                        SettingsRow(L10n.tr("cloud.plan"), detail: renewal(plan), symbol: "icloud") {
                             Text(plan.name)
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(Theme.primaryText)
@@ -111,14 +108,14 @@ struct CloudSettings: View {
                         SettingsSeparator()
                         CloudUsage(used: account.usedBytes, quota: plan.quotaBytes)
                     } else {
-                        SettingsRow(L10n.tr("cloud.plan.none"), detail: L10n.tr("cloud.plan.none.help")) {
+                        SettingsRow(L10n.tr("cloud.plan.none"), detail: L10n.tr("cloud.plan.none.help"), symbol: "icloud.slash") {
                             Button(L10n.tr("cloud.choose_plan")) { cloud.openManage() }
                                 .buttonStyle(PillButtonStyle(prominent: true, height: 28, fontSize: 12))
                         }
                     }
                 }
                 SettingsSeparator()
-                SettingsRow(L10n.tr("cloud.session"), detail: L10n.tr("cloud.disconnect.help")) {
+                SettingsRow(L10n.tr("cloud.session"), detail: L10n.tr("cloud.disconnect.help"), symbol: "laptopcomputer") {
                     HStack(spacing: 6) {
                         Button(L10n.tr("cloud.manage")) { cloud.openManage() }
                         Button(L10n.tr("cloud.disconnect")) { cloud.disconnect() }
@@ -127,11 +124,17 @@ struct CloudSettings: View {
                 }
             }
             SettingsGroup(title: L10n.tr("cloud.uploads")) {
-                SettingsToggleRow(L10n.tr("cloud.auto"), detail: L10n.tr("cloud.auto.help"), isOn: $cloud.autoUpload)
+                SettingsToggleRow(L10n.tr("cloud.auto"), detail: L10n.tr("cloud.auto.help"), symbol: "icloud.and.arrow.up", isOn: $cloud.autoUpload)
                 SettingsSeparator()
-                SettingsRow(L10n.tr("cloud.expiry"), detail: L10n.tr("cloud.expiry.help")) {
-                    SegmentedChoice(options: CloudExpiry.allCases, selection: cloud.defaultExpiry, title: \.title) { cloud.defaultExpiry = $0 }
-                }
+                VisualChoice(
+                    title: L10n.tr("cloud.expiry"),
+                    detail: L10n.tr("cloud.expiry.help"),
+                    options: CloudExpiry.allCases,
+                    selection: cloud.defaultExpiry,
+                    label: \.title,
+                    onSelect: { cloud.defaultExpiry = $0 },
+                    art: { ExpiryArt(days: $0.days) }
+                )
             }
         }
     }
@@ -140,6 +143,44 @@ struct CloudSettings: View {
         guard let date = plan.renewsAt else { return nil }
         let text = CloudDates.day(date)
         return L10n.tr(plan.status == "cancelled" ? "cloud.ends" : "cloud.renews", text)
+    }
+}
+
+private struct CloudOfferCard: View {
+    let offer: CloudOffer
+
+    private var fraction: Double {
+        let largest = CloudOffer.all.compactMap(\.quotaBytes).max() ?? 1
+        return Double(offer.quotaBytes ?? largest) / Double(largest)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(offer.name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.secondaryText)
+            Text(offer.size)
+                .font(.system(size: 20, weight: .bold).monospacedDigit())
+                .foregroundStyle(Theme.primaryText)
+            Capsule()
+                .fill(Theme.control)
+                .overlay {
+                    Capsule().fill(Theme.accentGradient).scaleEffect(x: fraction, anchor: .leading)
+                }
+                .clipShape(Capsule())
+                .frame(height: 6)
+                .padding(.vertical, 6)
+                .accessibilityHidden(true)
+            Text(L10n.tr("cloud.plan.price", offer.price))
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Theme.primaryText)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.fill))
+        .accessibilityElement(children: .combine)
     }
 }
 

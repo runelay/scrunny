@@ -300,18 +300,18 @@ struct LicenseSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsGroup(footer: L10n.tr("license.price.detail")) {
-                SettingsRow(L10n.tr("license.plan"), detail: statusDetail) {
+                SettingsRow(L10n.tr("license.plan"), detail: statusDetail, symbol: license.isPro ? "checkmark.seal.fill" : "checkmark.seal") {
                     ProBadge(isPro: license.isPro)
                 }
                 SettingsSeparator()
                 if license.isPro {
-                    SettingsRow(L10n.tr("license.deactivate.title"), detail: L10n.tr("license.deactivate.help")) {
+                    SettingsRow(L10n.tr("license.deactivate.title"), detail: L10n.tr("license.deactivate.help"), symbol: "laptopcomputer") {
                         Button(L10n.tr("license.deactivate")) { license.deactivate() }
                             .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
                             .disabled(license.email == nil)
                     }
                 } else {
-                    SettingsRow(L10n.tr("license.title"), detail: L10n.tr("license.price", License.price)) {
+                    SettingsRow(L10n.tr("license.title"), detail: L10n.tr("license.price", License.price), symbol: "sparkles") {
                         HStack(spacing: 6) {
                             Button(L10n.tr("license.features")) { license.presentUpgrade() }
                                 .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
@@ -319,6 +319,25 @@ struct LicenseSettings: View {
                                 .buttonStyle(PillButtonStyle(prominent: true, height: 28, fontSize: 12))
                         }
                     }
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(LicenseFeature.all) { feature in
+                    VStack(spacing: 8) {
+                        Image(systemName: feature.symbol)
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(license.isPro ? Theme.accentTop : Theme.secondaryText)
+                            .frame(height: 28)
+                            .accessibilityHidden(true)
+                        Text(feature.title)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Theme.primaryText)
+                            .multilineTextAlignment(.center)
+                            .frame(height: 30, alignment: .top)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.fill))
                 }
             }
         }

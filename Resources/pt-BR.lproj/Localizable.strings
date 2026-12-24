@@ -17,7 +17,6 @@
 "about.license" = "Licença";
 "about.support" = "Apoiar";
 "agents.intro" = "Claude Code, Codex e Cursor podem tirar, achar, ler e organizar prints, e gravar, editar e exportar vídeos pelo MCP. Tudo fica neste Mac, e um agente conectado consegue capturar a tela.";
-"agents.detail" = "Adiciona o Scrunny como servidor MCP.";
 "agents.claude.title" = "Claude Code";
 "agents.claude.missing" = "Claude Code não encontrado. Use o comando abaixo.";
 "agents.claude.action" = "Conectar ao Claude Code";
@@ -63,8 +62,8 @@
 "settings.section.updates" = "Atualizações";
 "settings.section.about" = "Sobre";
 "settings.general.login" = "Abrir na inicialização";
-"settings.general.dock" = "Mostrar no Dock";
-"settings.general.dock.help" = "Desligado, o Scrunny fica só na barra de menus e aparece no Dock enquanto uma janela dele está aberta.";
+"settings.general.dock" = "Ícone do Scrunny";
+"settings.general.dock.help" = "Ele ainda aparece no Dock enquanto uma janela do Scrunny está aberta.";
 "settings.general.appearance" = "Aparência";
 "settings.general.language" = "Idioma";
 "settings.capture.shortcut" = "Atalho";
@@ -73,8 +72,6 @@
 "settings.capture.use" = "Usar ⌘⇧4 no Scrunny";
 "settings.capture.return" = "Devolver ⌘⇧4 ao macOS";
 "settings.capture.after" = "Depois da captura";
-"settings.capture.original" = "Copiar sem a moldura";
-"settings.capture.original.help" = "Cola só a captura, sem fundo nem margem.";
 "settings.capture.economy" = "Modo econômico";
 "settings.capture.economy.help" = "Guarda as capturas num formato menor e sem perda, em segundo plano. Mesmos pixels, cerca de metade do tamanho.";
 "settings.capture.economy.saved" = "Mesmos pixels, arquivos menores. %@ economizados até agora.";
@@ -84,7 +81,6 @@
 "settings.library.reveal" = "Mostrar no Finder";
 "settings.library.organize" = "Organização";
 "settings.library.organize.help" = "Cada captura vai para a pasta do app ou do site.";
-"settings.library.auto" = "Organizar sozinho";
 "settings.library.rules" = "Regras";
 "settings.library.cleanup" = "Limpeza";
 "settings.library.cleanup.row" = "Apagar capturas antigas";
@@ -976,3 +972,15 @@
 "crash.skip" = "Não enviar";
 "crash.failed" = "Não foi possível enviar o relatório";
 "crash.failed.detail" = "Verifique sua conexão. O Scrunny funciona normalmente sem isso.";
+"settings.general.dock.menubar" = "Só na barra de menus";
+"settings.general.dock.always" = "Sempre no Dock";
+"settings.capture.copy" = "O que copiar";
+"settings.capture.copy.framed" = "Com a moldura";
+"settings.capture.copy.plain" = "Só a captura";
+"settings.library.new" = "Capturas novas";
+"settings.library.new.together" = "Tudo junto";
+"settings.library.new.app" = "Por app e site";
+"agents.connect" = "Conectar";
+"agents.missing" = "Não encontrado";
+"agents.manual.expanded" = "Aberto";
+"agents.manual.collapsed" = "Fechado";

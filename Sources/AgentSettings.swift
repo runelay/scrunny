@@ -93,6 +93,7 @@ final class AgentConnector: ObservableObject {
 
 struct AgentSettings: View {
     @StateObject private var connector = AgentConnector()
+    @State private var expanded: Agent?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -100,31 +101,63 @@ struct AgentSettings: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            SettingsGroup(footer: connector.output) {
-                ForEach(Agent.allCases, id: \.self) { agent in
-                    let available = connector.isAvailable(agent)
-                    SettingsRow(agent.tr("title"), detail: available ? L10n.tr("agents.detail") : agent.tr("missing"), logo: agent.brand) {
-                        Button { connector.connect(agent) } label: {
-                            HStack(spacing: 6) {
-                                BrandLogo(brand: agent.brand, size: 14)
-                                Text(connector.running == agent ? L10n.tr("agents.connect.running") : agent.tr("action"))
-                            }
-                        }
-                        .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
-                        .disabled(!available || connector.running != nil)
-                    }
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Agent.allCases, id: \.self) { card($0) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if let output = connector.output {
+                    Text(output)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.dimText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .transition(.opacity)
                 }
             }
             .animation(Theme.spring, value: connector.output)
             SettingsGroup(title: L10n.tr("agents.manual.title")) {
-                VStack(alignment: .leading, spacing: 14) {
-                    SnippetBox(brand: .claude, title: "Claude Code", location: L10n.tr("agents.manual.terminal"), text: MCPServer.claudeCommand)
-                    SnippetBox(brand: .cursor, title: "Cursor", location: "~/.cursor/mcp.json", text: MCPServer.configSnippet)
-                    SnippetBox(brand: .openai, title: "Codex", location: "~/.codex/config.toml", text: MCPServer.codexSnippet)
-                }
-                .padding(14)
+                snippet(.claude, location: L10n.tr("agents.manual.terminal"), text: MCPServer.claudeCommand)
+                SettingsSeparator()
+                snippet(.codex, location: "~/.codex/config.toml", text: MCPServer.codexSnippet)
+                SettingsSeparator()
+                snippet(.cursor, location: "~/.cursor/mcp.json", text: MCPServer.configSnippet)
             }
         }
+    }
+
+    private func snippet(_ agent: Agent, location: String, text: String) -> some View {
+        SnippetBox(brand: agent.brand, title: agent.tr("title"), location: location, text: text, isExpanded: expanded == agent) {
+            withAnimation(Theme.spring) { expanded = expanded == agent ? nil : agent }
+        }
+    }
+
+    private func card(_ agent: Agent) -> some View {
+        let available = connector.isAvailable(agent)
+        return VStack(spacing: 8) {
+            BrandLogo(brand: agent.brand, size: 28)
+                .opacity(available ? 1 : 0.4)
+                .padding(.top, 4)
+            Text(agent.tr("title"))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.primaryText)
+            Spacer(minLength: 0)
+            if available {
+                Button(L10n.tr(connector.running == agent ? "agents.connect.running" : "agents.connect")) { connector.connect(agent) }
+                    .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
+                    .disabled(connector.running != nil)
+                    .accessibilityLabel(agent.tr("action"))
+            } else {
+                Text(L10n.tr("agents.missing"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.dimText)
+                    .frame(height: 28)
+                    .help(agent.tr("missing"))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Theme.fill))
     }
 }
 
@@ -168,23 +201,35 @@ struct SnippetBox: View {
     let title: String
     let location: String
     let text: String
+    let isExpanded: Bool
+    let onToggle: () -> Void
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                BrandLogo(brand: brand, size: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.primaryText)
-                    Text(location)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Theme.dimText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                Button(action: onToggle) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .frame(width: 10)
+                        BrandLogo(brand: brand, size: 16)
+                        Text(title)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.primaryText)
+                        Text(location)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.dimText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxHeight: .infinity)
                 }
-                Spacer(minLength: 0)
+                .buttonStyle(ClickableButtonStyle())
+                .accessibilityValue(L10n.tr(isExpanded ? "agents.manual.expanded" : "agents.manual.collapsed"))
                 Button(copied ? L10n.tr("common.copied") : L10n.tr("common.copy")) {
                     let pasteboard = NSPasteboard.general
                     pasteboard.clearContents()
@@ -192,17 +237,25 @@ struct SnippetBox: View {
                     withAnimation(Theme.spring) { copied = true }
                 }
                 .buttonStyle(PillButtonStyle(height: 24, fontSize: 11))
+                .fixedSize()
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(text)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(Theme.primaryText)
-                    .textSelection(.enabled)
-                    .fixedSize()
-                    .padding(10)
+            .frame(height: 44)
+            if isExpanded {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(text)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Theme.primaryText)
+                        .textSelection(.enabled)
+                        .fixedSize()
+                        .padding(10)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
+                .padding(.bottom, 14)
+                .transition(.opacity)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.control))
         }
+        .padding(.horizontal, 14)
+        .clipped()
     }
 }

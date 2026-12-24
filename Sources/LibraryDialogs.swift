@@ -217,10 +217,20 @@ struct RulesEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(library.rules) { rule in
                 HStack(spacing: 6) {
-                    Text("\(rule.kind.title) “\(rule.pattern)” → \(rule.folder)")
-                        .font(.system(size: 12))
+                    SettingsIcon(symbol: rule.kind == .app ? "app.dashed" : "textformat")
+                        .help(rule.kind.title)
+                    Text(rule.pattern)
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.primaryText)
                         .lineLimit(1)
+                    Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.dimText)
+                    Label(rule.folder, systemImage: "folder.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.primaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.control))
                     Spacer(minLength: 4)
                     Button {
                         withAnimation(Theme.spring) { library.setRules(library.rules.filter { $0.id != rule.id }) }
