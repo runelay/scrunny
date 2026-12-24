@@ -18,12 +18,12 @@ struct CloudPaywallView: View {
     @State private var selected = "plus"
     let close: () -> Void
 
-    private static let features = [("link", "link.icloud"), ("video", "play.rectangle"), ("privacy", "lock"), ("auto", "icloud.and.arrow.up")]
+    private static let features = [("auto", "icloud.and.arrow.up"), ("video", "play.rectangle"), ("link", "link")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "link.icloud.fill")
+                Image(systemName: "icloud.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .accessibilityHidden(true)
                 Text(L10n.tr("cloud.title"))
@@ -88,7 +88,13 @@ struct CloudPaywallView: View {
                     row(offer)
                 }
             }
-            action(L10n.tr("cloud.paywall.subscribe", CloudOffer.all.first { $0.id == selected }?.name ?? "")) { cloud.buy(selected) }
+            action(L10n.tr("cloud.paywall.subscribe", CloudOffer.all.first { $0.id == selected }?.size ?? "")) { cloud.buy(selected) }
+            Text(L10n.tr("cloud.paywall.terms"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             if cloud.isConnected {
                 Text(L10n.tr("cloud.paywall.connected", cloud.account?.email ?? "…"))
                     .font(.system(size: 11.5))
@@ -120,9 +126,9 @@ struct CloudPaywallView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.white.opacity(isSelected ? 1 : 0.5))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(offer.name)
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(offer.storage)
+                    Text(offer.size)
+                        .font(.system(size: 16, weight: .bold).monospacedDigit())
+                    Text(L10n.tr("cloud.paywall.capacity", offer.name, offer.videoHours))
                         .font(.system(size: 11))
                         .opacity(0.75)
                 }
@@ -132,7 +138,7 @@ struct CloudPaywallView: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Color.black.opacity(isSelected ? 0.5 : 0.25)))
             .contentShape(Rectangle())
         }
