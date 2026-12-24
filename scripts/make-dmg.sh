@@ -17,6 +17,9 @@ done
 SCRUNNY_DEV=0 SKIP_INSTALL=1 ./build.sh
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)"
+SYMBOLS="$HOME/Library/Developer/$APP_NAME/Symbols"
+mkdir -p "$SYMBOLS"
+cp "build/$APP_NAME.symbols" "$SYMBOLS/$APP_NAME-$VERSION"
 DMG="build/$APP_NAME-$VERSION.dmg"
 LATEST="build/$APP_NAME.dmg"
 

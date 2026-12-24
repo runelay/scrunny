@@ -970,3 +970,9 @@
 "recording.after.help" = "O que o Scrunny faz assim que você para de gravar.";
 "recording.options.auto_zoom.help" = "Os zooms seguem seus cliques. Dá para editar depois.";
 "recording.options.export.help" = "Vale para gravações novas exportadas pela prévia. Cada gravação ainda pode ser ajustada no editor.";
+"crash.title" = "O Scrunny fechou inesperadamente";
+"crash.message" = "Quer enviar o relatório para a gente corrigir? Ele tem só o que aparece abaixo: a versão, o modelo do Mac e onde o app parou. Nenhuma captura ou gravação vai junto.";
+"crash.send" = "Enviar";
+"crash.skip" = "Não enviar";
+"crash.failed" = "Não foi possível enviar o relatório";
+"crash.failed.detail" = "Verifique sua conexão. O Scrunny funciona normalmente sem isso.";

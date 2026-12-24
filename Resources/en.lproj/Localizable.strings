@@ -970,3 +970,9 @@
 "recording.after.help" = "What Scrunny does as soon as you stop recording.";
 "recording.options.auto_zoom.help" = "Zooms follow your clicks. You can still edit them later.";
 "recording.options.export.help" = "Used when a new recording is exported from the preview. Each recording can still be changed in the editor.";
+"crash.title" = "Scrunny closed unexpectedly";
+"crash.message" = "Send the report so we can fix it? It only has what you see below: the version, your Mac model and where the app stopped. No captures or recordings.";
+"crash.send" = "Send";
+"crash.skip" = "Don't Send";
+"crash.failed" = "Could not send the report";
+"crash.failed.detail" = "Check your connection. Scrunny works normally without it.";

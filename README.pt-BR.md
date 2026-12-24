@@ -232,7 +232,7 @@ O texto é reconhecido com o Vision da Apple depois de cada captura, em baixa pr
 ## Privacidade
 
 - A única conexão de rede é a procura por atualizações: um GET na API pública do GitHub, no máximo uma vez por dia, com o user agent `Scrunny/<versão>` e sem cookies. Não envia capturas, nomes de arquivo nem dados pessoais, só o que qualquer requisição HTTPS leva (o seu IP). Desligue em Ajustes → "Procurar atualizações automaticamente"; "Procurar agora" continua procurando quando você clica. O download só acontece ao clicar em "Atualizar".
-- Sem conta, telemetria ou relatório de erros.
+- Sem conta e sem telemetria. Se o Scrunny fechar sozinho, ele mostra o relatório na próxima abertura e só envia se você clicar em **Enviar**. Capturas e gravações nunca vão junto.
 - Os [agentes (MCP)](#-agentes-mcp) falam com o app só por um socket local, que só o seu usuário lê, e não fazem nenhuma requisição de rede. Depois de conectado, um agente consegue capturar a tela sem pedir a cada vez, então conecte só agentes em que você confia.
 - O reconhecimento de texto (OCR) roda no Mac, com o Vision da Apple.
 - A única permissão pedida é Gravação de Tela. O macOS pode pedir acesso à Mesa quando o Scrunny salva lá.

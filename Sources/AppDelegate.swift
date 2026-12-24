@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 showSetup(at: failing, isRepair: true)
             } else if !isLoginLaunch {
                 showLibrary()
+                CrashReporter.offer()
             }
         }
     }

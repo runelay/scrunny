@@ -77,6 +77,7 @@ done
 
 lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/$APP_NAME"
 rm -f "${BINARIES[@]}"
+cp "$APP/Contents/MacOS/$APP_NAME" "$BUILD_DIR/$APP_NAME.symbols"
 strip -x "$APP/Contents/MacOS/$APP_NAME"
 
 cp Info.plist "$APP/Contents/Info.plist"
