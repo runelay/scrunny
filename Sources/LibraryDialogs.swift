@@ -69,7 +69,7 @@ struct LibraryDialogView: View {
         case .background(let items):
             VStack(alignment: .leading, spacing: 14) {
                 heading(L10n.tr("dialog.background.title"), Format.captures(items.count))
-                BackgroundPicker(library: library, selectedID: nil) { style in
+                BackgroundPicker(library: library, selectedID: nil, textureColumns: 5) { style in
                     library.applyBackground(style, to: items.map(\.url))
                 }
                 actions(cancel: L10n.tr("common.close")) { EmptyView() }

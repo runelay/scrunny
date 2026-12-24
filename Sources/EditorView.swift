@@ -12,6 +12,7 @@ struct EditorView: View {
     @ObservedObject private var library = Library.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var showsCreator = false
+    @State private var showsTextures = false
     @State private var showsStickers = false
     @State private var showsFormat = false
     @State private var showsSplit = false
@@ -175,13 +176,12 @@ struct EditorView: View {
 
     private var bottomBar: some View {
         CenteredBarLayout {
+            HStack(spacing: 8) {
+            texturesButton
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    ForEach(editorBackgrounds) { style in
-                        BackgroundSwatch(style: style, isSelected: model.background.id == style.id, size: 22) {
-                            withAnimation(Theme.spring) { model.background = style }
-                        }
-                    }
+                    ForEach(BackgroundStyle.all, content: swatch)
+                    ForEach(extraBackgrounds, content: swatch)
                     Button {
                         showsCreator.toggle()
                     } label: {
@@ -213,6 +213,7 @@ struct EditorView: View {
                 }
             }
             .inspectFrame("editor.bottom.leading")
+            }
 
             HStack(spacing: 16) {
             sliderControl(title: L10n.tr("background.frame.padding"), value: $model.padding, range: 0...160)
@@ -304,9 +305,45 @@ struct EditorView: View {
         .inspectFrame("editor.bottom.bar")
     }
 
-    private var editorBackgrounds: [BackgroundStyle] {
-        let list = library.backgrounds
-        return list.contains { $0.id == model.background.id } ? list : list + [model.background]
+    private var extraBackgrounds: [BackgroundStyle] {
+        let list = library.customBackgrounds
+        let isListed = model.background.texture != nil || library.backgrounds.contains { $0.id == model.background.id }
+        return isListed ? list : list + [model.background]
+    }
+
+    private func swatch(_ style: BackgroundStyle) -> some View {
+        BackgroundSwatch(style: style, isSelected: model.background.id == style.id, size: 22) {
+            withAnimation(Theme.spring) { model.background = style }
+        }
+    }
+
+    private var texturesButton: some View {
+        let isSelected = model.background.texture != nil
+        return Button {
+            showsTextures.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Color.clear
+                    .frame(width: 35, height: 22)
+                    .overlay { BackgroundFill(style: isSelected ? model.background : BackgroundStyle.texture(TextureSpec.all[0]), maxPixel: 240) }
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                    .padding(3)
+                    .background(RoundedRectangle(cornerRadius: Radius.sm + 3, style: .continuous).fill(isSelected ? Theme.ring : Color.clear))
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ClickableButtonStyle())
+        .help(L10n.tr("background.textures"))
+        .accessibilityLabel(L10n.tr("background.textures"))
+        .popover(isPresented: $showsTextures, arrowEdge: .top) {
+            TextureGallery(selectedID: model.background.id) { style in
+                withAnimation(Theme.spring) { model.background = style }
+            }
+            .localizedRoot()
+        }
     }
 
     private func sliderControl(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {

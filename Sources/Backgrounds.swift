@@ -29,10 +29,25 @@ struct BackgroundStyle: Identifiable, Equatable, Codable {
     }
 
     static let retiredPrefix = "scene:"
+    static let texturePrefix = "texture:"
     static let solidName = "Cor"
     static let gradientName = "Gradiente"
 
+    static func texture(_ spec: TextureSpec) -> BackgroundStyle {
+        BackgroundStyle(id: "texture-\(spec.id)", name: spec.id, hexColors: Array(spec.palette[1...3]), imageFile: texturePrefix + spec.id)
+    }
+
+    static func textures(_ family: TextureFamily) -> [BackgroundStyle] {
+        TextureSpec.all.filter { $0.family == family }.map(texture)
+    }
+
+    var texture: TextureSpec? {
+        guard let imageFile, imageFile.hasPrefix(BackgroundStyle.texturePrefix) else { return nil }
+        return TextureSpec.find(String(imageFile.dropFirst(BackgroundStyle.texturePrefix.count)))
+    }
+
     var displayName: String {
+        if let texture { return L10n.tr("background.texture.\(texture.id)") }
         if BackgroundStyle.all.contains(where: { $0.id == id }) { return L10n.tr("background.style.\(id)") }
         guard isCustom, imageFile == nil else { return name }
         switch name {
@@ -118,7 +133,25 @@ enum BackgroundImages {
         cache.removeAllObjects()
     }
 
+    static func cachedTexture(_ spec: TextureSpec, maxPixel: Int) -> CGImage? {
+        cache.object(forKey: textureKey(spec, maxPixel))?.image
+    }
+
+    static func texture(_ spec: TextureSpec, maxPixel: Int) -> CGImage? {
+        if let image = cachedTexture(spec, maxPixel: maxPixel) { return image }
+        guard let image = TextureArt.image(spec, maxPixel: maxPixel) else { return nil }
+        cache.setObject(Box(image), forKey: textureKey(spec, maxPixel), cost: image.bytesPerRow * image.height)
+        return image
+    }
+
+    private static func textureKey(_ spec: TextureSpec, _ maxPixel: Int) -> NSString {
+        "\(BackgroundStyle.texturePrefix)\(spec.id)|\(maxPixel)" as NSString
+    }
+
     static func image(named file: String, maxPixel: Int = 3840) -> CGImage? {
+        if file.hasPrefix(BackgroundStyle.texturePrefix) {
+            return TextureSpec.find(String(file.dropFirst(BackgroundStyle.texturePrefix.count))).flatMap { texture($0, maxPixel: maxPixel) }
+        }
         let name = (file as NSString).lastPathComponent
         guard !file.hasPrefix(BackgroundStyle.retiredPrefix) else { return nil }
         let url = LibraryDisk.standard.backgroundURL(named: name)
