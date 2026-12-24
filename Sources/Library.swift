@@ -345,7 +345,7 @@ final class Library: ObservableObject {
         queue.sync {}
     }
 
-    func perform<Result>(_ work: @escaping () -> Result, then: @escaping @MainActor (Result) -> Void) {
+    func perform<Result>(_ work: @escaping () -> Result, afterScan: Bool = false, then: @escaping @MainActor (Result) -> Void) {
         token += 1
         let current = token
         let disk = disk
@@ -353,10 +353,13 @@ final class Library: ObservableObject {
         let scans = isActive
         queue.async {
             let result = work()
-            let snapshot = scans ? disk.scan(cache: scanCache) : nil
+            let waits = afterScan && scans
+            if !waits { DispatchQueue.main.async { then(result) } }
+            guard scans else { return }
+            let snapshot = disk.scan(cache: scanCache)
             DispatchQueue.main.async {
-                then(result)
-                if let snapshot, current == self.token, self.isActive {
+                if waits { then(result) }
+                if current == self.token, self.isActive {
                     self.apply(snapshot)
                 }
             }
@@ -634,7 +637,7 @@ final class Library: ObservableObject {
 
     func renameFolder(_ folder: String, to name: String) {
         let disk = disk
-        perform({ try? disk.renameFolder(folder, to: name) }, then: { [weak self] result in
+        perform({ try? disk.renameFolder(folder, to: name) }, afterScan: true, then: { [weak self] result in
             guard let self else { return }
             guard let result else {
                 showToast(L10n.tr("library.toast.rename_folder_failed"))

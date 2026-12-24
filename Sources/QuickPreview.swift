@@ -530,6 +530,10 @@ final class QuickPreview {
     }
 
     func showRecording(_ url: URL, defaultFrame: FrameSettings, on visible: NSRect) {
+        guard AfterRecording.current != .editor else {
+            completeRecording(url, thumbnail: nil, on: visible)
+            return
+        }
         let disk = LibraryDisk.standard
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var thumbnail: CGImage?

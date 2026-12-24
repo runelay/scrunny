@@ -1,19 +1,40 @@
 import AppKit
 
+private final class TIFFProvider: NSObject, NSPasteboardItemDataProvider {
+    private static let lock = NSLock()
+    private static var active: Set<TIFFProvider> = []
+    private let done = DispatchGroup()
+    private var tiff: Data?
+
+    init(png: Data) {
+        super.init()
+        Self.lock.withLock { _ = Self.active.insert(self) }
+        DispatchQueue.global(qos: .userInitiated).async(group: done) { [self] in tiff = Exporter.tiff(from: png) }
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        done.wait()
+        if let tiff {
+            item.setData(tiff, forType: type)
+        }
+    }
+
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+        Self.lock.withLock { _ = Self.active.remove(self) }
+    }
+}
+
 enum Exporter {
     static func tiff(from png: Data) -> Data? {
         NSBitmapImageRep(data: png)?.tiffRepresentation(using: .lzw, factor: 0)
     }
 
     @discardableResult
-    static func copyImage(_ png: Data, tiff prepared: Data? = nil, text: String? = nil) -> Bool {
-        let pasteboard = NSPasteboard.general
+    static func copyImage(_ png: Data, text: String? = nil, to pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         item.setData(png, forType: .png)
-        if let tiff = prepared ?? tiff(from: png) {
-            item.setData(tiff, forType: .tiff)
-        }
+        item.setDataProvider(TIFFProvider(png: png), forTypes: [.tiff])
         if let text {
             item.setString(text, forType: .string)
         }

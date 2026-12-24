@@ -9,20 +9,42 @@ source scripts/webp.sh
 SDK="$(xcrun --show-sdk-path --sdk macosx)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+trap 'trap - TERM; kill 0' INT
 
-echo "Typechecking the app (arm64, macOS 13)..."
-xcrun swiftc -typecheck -suppress-warnings -swift-version 5 -target arm64-apple-macos13.0 -sdk "$SDK" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "${WEBP_FLAGS[@]}" Sources/*.swift "${ENGINE_SOURCES[@]}"
+typecheck() {
+  xcrun swiftc -typecheck -whole-module-optimization -suppress-warnings -swift-version 5 "$@" -target arm64-apple-macos13.0 -sdk "$SDK" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "${WEBP_FLAGS[@]}" Sources/*.swift "${ENGINE_SOURCES[@]}"
+}
 
-if [ -z "$ENGINE_DIR" ]; then
-  exit 0
+recording_checks() {
+  xcrun swiftc -swift-version 5 -parse-as-library -sdk "$SDK" -o "$WORK/recording-check" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "$ENGINE_DIR/swift/RecordingMotion.swift" "$ENGINE_DIR/swift/RecordingSensitive.swift" "$ENGINE_DIR/swift/RecordingTimelineSelection.swift" "$ENGINE_DIR/swift/RecordingTranscriptEdit.swift" Sources/FrameMargin.swift "$ENGINE_DIR/checks/RecordingCheck.swift"
+  "$WORK/recording-check"
+}
+
+TITLES=()
+JOBS=()
+start() {
+  TITLES+=("$1")
+  shift
+  (set -e; "$@") > "$WORK/${#JOBS[@]}.log" 2>&1 &
+  JOBS+=("$!")
+}
+
+start "Typechecking the app (arm64, macOS 13)..." typecheck
+if [ -n "$ENGINE_DIR" ]; then
+  start "Typechecking the demo build..." typecheck -D DEMO
+  start "Running recording checks..." recording_checks
+  start "Running engine parity checks..." "$ENGINE_DIR/checks/parity.sh"
 fi
 
-echo "Typechecking the demo build..."
-xcrun swiftc -typecheck -suppress-warnings -swift-version 5 -D DEMO -target arm64-apple-macos13.0 -sdk "$SDK" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "${WEBP_FLAGS[@]}" Sources/*.swift "${ENGINE_SOURCES[@]}"
-
-echo "Running recording checks..."
-xcrun swiftc -swift-version 5 -parse-as-library -sdk "$SDK" -o "$WORK/recording-check" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "$ENGINE_DIR/swift/RecordingMotion.swift" "$ENGINE_DIR/swift/RecordingSensitive.swift" "$ENGINE_DIR/swift/RecordingTimelineSelection.swift" "$ENGINE_DIR/swift/RecordingTranscriptEdit.swift" Sources/FrameMargin.swift "$ENGINE_DIR/checks/RecordingCheck.swift"
-"$WORK/recording-check"
-
-echo "Running engine parity checks..."
-"$ENGINE_DIR/checks/parity.sh"
+FAILED=0
+for INDEX in "${!JOBS[@]}"; do
+  echo "${TITLES[$INDEX]}"
+  STATUS=0
+  wait "${JOBS[$INDEX]}" || STATUS=$?
+  cat "$WORK/$INDEX.log"
+  if [ "$STATUS" != "0" ]; then
+    echo "Failed (exit $STATUS)" >&2
+    FAILED=1
+  fi
+done
+exit "$FAILED"

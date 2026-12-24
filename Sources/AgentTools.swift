@@ -272,8 +272,7 @@ enum AgentTools {
             data = disk.originalPNG(in: capture)
         }
         guard let data else { return false }
-        let tiff = Exporter.tiff(from: data)
-        return onMain { Exporter.copyImage(data, tiff: tiff) }
+        return onMain { Exporter.copyImage(data) }
     }
 
     private static func takeScreenshot(_ args: Arguments) throws -> [String: Any] {

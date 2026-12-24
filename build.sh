@@ -9,6 +9,11 @@ APP="$BUILD_DIR/$APP_NAME.app"
 SDK="$(xcrun --show-sdk-path --sdk macosx)"
 MIN_OS="13.0"
 
+ARCHS=(arm64 x86_64)
+if [ "${SCRUNNY_DEV:-0}" = "1" ]; then
+  ARCHS=("$(uname -m)")
+fi
+
 source scripts/engine.sh
 source scripts/webp.sh
 
@@ -26,22 +31,49 @@ if ! security find-identity -p codesigning | grep -qF "\"$IDENTITY\""; then
   exit 1
 fi
 
-rm -rf "$BUILD_DIR"
+mkdir -p "$BUILD_DIR"
+find "$BUILD_DIR" -mindepth 1 -maxdepth 1 ! -name incremental -exec rm -rf {} +
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-BINARIES=()
-for ARCH in arm64 x86_64; do
-  OUT="$BUILD_DIR/$APP_NAME-$ARCH"
-  echo "Compilando ($ARCH)..."
-  xcrun swiftc -Osize -whole-module-optimization -swift-version 5 $DEFINES \
-    -target "$ARCH-apple-macos$MIN_OS" \
+MODE=(-whole-module-optimization)
+if [ "${SCRUNNY_DEV:-0}" = "1" ]; then
+  OBJECTS="$BUILD_DIR/incremental"
+  mkdir -p "$OBJECTS"
+  {
+    printf '{"": {"swift-dependencies": "%s/module.swiftdeps"}' "$OBJECTS"
+    for SOURCE in Sources/*.swift "${ENGINE_SOURCES[@]}"; do
+      NAME="$(basename "$SOURCE" .swift)"
+      printf ',\n"%s": {"object": "%s/%s.o", "swift-dependencies": "%s/%s.swiftdeps"}' "$SOURCE" "$OBJECTS" "$NAME" "$OBJECTS" "$NAME"
+    done
+    printf '}\n'
+  } > "$OBJECTS/files.json"
+  MODE=(-incremental -enable-batch-mode -j "$(sysctl -n hw.ncpu)" -output-file-map "$OBJECTS/files.json")
+fi
+
+compile() {
+  xcrun swiftc -Osize "${MODE[@]}" -module-name main -swift-version 5 $DEFINES \
+    -target "$1-apple-macos$MIN_OS" \
     -sdk "$SDK" \
     -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement \
     -framework ScreenCaptureKit -framework AVFoundation -framework AVKit -framework CoreMedia \
     "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "${WEBP_FLAGS[@]}" \
-    -o "$OUT" Sources/*.swift "${ENGINE_SOURCES[@]}"
-  BINARIES+=("$OUT")
+    -o "$BUILD_DIR/$APP_NAME-$1" Sources/*.swift "${ENGINE_SOURCES[@]}"
+}
+
+trap 'trap - TERM; kill 0' INT
+BINARIES=()
+JOBS=()
+for ARCH in "${ARCHS[@]}"; do
+  echo "Compilando ($ARCH)..."
+  compile "$ARCH" &
+  JOBS+=("$!")
+  BINARIES+=("$BUILD_DIR/$APP_NAME-$ARCH")
 done
+FAILED=0
+for JOB in "${JOBS[@]}"; do
+  wait "$JOB" || FAILED=1
+done
+[ "$FAILED" = "0" ] || exit 1
 
 lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/$APP_NAME"
 rm -f "${BINARIES[@]}"

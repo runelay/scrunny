@@ -10,8 +10,8 @@ if [ ! -f "$WEBP_DIR/libwebp.a" ]; then
   tar -xzf "$WEBP_WORK/libwebp.tar.gz" -C "$WEBP_WORK" --strip-components 1
   (
     cd "$WEBP_WORK"
-    xcrun clang -c -O2 -DNDEBUG -w -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -I . \
-      src/enc/*.c src/dsp/*.c src/utils/*.c src/mux/*.c src/dec/*.c sharpyuv/*.c
+    printf '%s\n' src/enc/*.c src/dsp/*.c src/utils/*.c src/mux/*.c src/dec/*.c sharpyuv/*.c |
+      xargs -n 4 -P "$(sysctl -n hw.ncpu)" xcrun clang -c -O2 -DNDEBUG -w -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -I .
   )
   rm -rf "$WEBP_DIR"
   mkdir -p "$WEBP_DIR/include/webp"

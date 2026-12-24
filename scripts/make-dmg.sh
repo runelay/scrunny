@@ -14,7 +14,7 @@ for ARG in "$@"; do
   esac
 done
 
-SKIP_INSTALL=1 ./build.sh
+SCRUNNY_DEV=0 SKIP_INSTALL=1 ./build.sh
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)"
 DMG="build/$APP_NAME-$VERSION.dmg"

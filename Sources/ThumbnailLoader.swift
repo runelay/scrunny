@@ -33,7 +33,7 @@ final class ThumbnailLoader: @unchecked Sendable {
 
     private let queue: OperationQueue = {
         let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = 2
+        queue.maxConcurrentOperationCount = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
         queue.qualityOfService = .userInitiated
         return queue
     }()

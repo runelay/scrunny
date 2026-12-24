@@ -346,23 +346,22 @@ struct CloudPayload: Sendable {
         if let source = source(for: capture, file: file) {
             let ext = source.pathExtension.lowercased()
             let type = contentType(ext)
+            let copy = snapshot(source)
             return CloudPayload(
-                file: source,
+                file: copy ?? source,
                 filename: "\(name).\(ext)",
                 contentType: type,
                 kind: type.hasPrefix("video/") ? "video" : "image",
-                size: try attributes(source).size,
+                size: try attributes(copy ?? source).size,
                 revision: revision,
-                isTemporary: false
+                isTemporary: copy != nil
             )
         }
         let rendered: Data? = autoreleasepool {
             LibraryDisk.standard.scene(for: capture, defaultFrame: defaultFrame).flatMap { Renderer.renderPNG($0) }
         }
         guard let rendered else { throw CloudError.unreadableFile }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ScrunnyCloud", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let target = folder.appendingPathComponent("\(UUID().uuidString).png")
+        let target = temporary("png")
         do {
             try rendered.write(to: target, options: .atomic)
         } catch {
@@ -377,6 +376,21 @@ struct CloudPayload: Sendable {
             revision: revision,
             isTemporary: true
         )
+    }
+
+    private static func temporary(_ ext: String) -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ScrunnyCloud", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("\(UUID().uuidString).\(ext)")
+    }
+
+    private static func snapshot(_ source: URL) -> URL? {
+        let files = FileManager.default
+        let target = temporary(source.pathExtension.lowercased())
+        if (try? files.linkItem(at: source, to: target)) != nil || (try? files.copyItem(at: source, to: target)) != nil {
+            return target
+        }
+        return nil
     }
 
     private static func contentType(_ ext: String) -> String {
