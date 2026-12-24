@@ -161,19 +161,21 @@ struct CloudLink: Codable, Equatable {
 
 struct CloudOffer: Identifiable {
     let id: String
-    let price: String
+    let brl: String
+    let usd: String
     let quotaBytes: Int64?
 
     var name: String { L10n.tr("cloud.plan.\(id)") }
+    var price: String { L10n.isPortuguese ? brl : usd }
 
     var storage: String {
         quotaBytes.map { L10n.tr("cloud.plan.storage", Format.bytes($0)) } ?? L10n.tr("cloud.plan.unlimited_storage")
     }
 
     static let all = [
-        CloudOffer(id: "basic", price: "R$ 19,90", quotaBytes: 50_000_000_000),
-        CloudOffer(id: "plus", price: "R$ 49,90", quotaBytes: 200_000_000_000),
-        CloudOffer(id: "studio", price: "R$ 99,90", quotaBytes: 500_000_000_000)
+        CloudOffer(id: "basic", brl: "R$ 19,90", usd: "US$ 3.99", quotaBytes: 50_000_000_000),
+        CloudOffer(id: "plus", brl: "R$ 49,90", usd: "US$ 9.99", quotaBytes: 200_000_000_000),
+        CloudOffer(id: "studio", brl: "R$ 99,90", usd: "US$ 19.99", quotaBytes: 500_000_000_000)
     ]
 }
 
@@ -240,6 +242,8 @@ enum CloudError: LocalizedError, Equatable {
     }
 
     var needsPlan: Bool { self == .subscriptionRequired || self == .quotaExceeded }
+
+    var needsPaywall: Bool { self == .notConnected || self == .subscriptionRequired }
 
     var needsSettings: Bool { needsPlan || self == .notConnected || self == .unauthorized }
 
@@ -636,8 +640,10 @@ final class Cloud: ObservableObject {
     private var inflight: [String: Task<CloudLink, Error>] = [:]
     private var queue: [URL] = []
     private var isDraining = false
+    private var paywall: CloudPaywallWindow?
 
     var isConnected: Bool { token != nil }
+    var hasPlan: Bool { isConnected && (account == nil || account?.plan != nil) }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -664,16 +670,22 @@ final class Cloud: ObservableObject {
             url.path.lowercased() == "/connect"
         else { return }
         isConnecting = false
-        openSettings()
+        if let paywall {
+            paywall.present()
+        } else {
+            openSettings()
+        }
         let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .first(where: { $0.name == "token" })?.value?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value, !value.isEmpty else {
             failure = .incompleteLink
+            openSettings()
             return
         }
         guard CloudTokenStore.save(value) else {
             failure = .storageFailed
+            openSettings()
             return
         }
         token = value
@@ -724,6 +736,35 @@ final class Cloud: ObservableObject {
         let settings = SettingsWindowController.shared
         settings.model.section = .cloud
         settings.show(library: Library.shared)
+    }
+
+    @discardableResult
+    func requirePlan() -> Bool {
+        if !hasPlan {
+            presentPaywall()
+        }
+        return hasPlan
+    }
+
+    func presentPaywall() {
+        let window = paywall ?? CloudPaywallWindow { [weak self] in self?.paywall = nil }
+        paywall = window
+        window.present()
+    }
+
+    private func recover(from error: CloudError) {
+        if error.needsPaywall {
+            presentPaywall()
+        } else if error.needsSettings {
+            openSettings()
+        }
+    }
+
+    func buy(_ plan: String) {
+        guard var components = URLComponents(url: Self.manageURL.appendingPathComponent("buy"), resolvingAgainstBaseURL: false) else { return }
+        components.queryItems = [URLQueryItem(name: "plan", value: plan)]
+        guard let url = components.url else { return }
+        NSWorkspace.shared.open(url)
     }
 
     func openManage() {
@@ -855,8 +896,7 @@ final class Cloud: ObservableObject {
     @discardableResult
     func copyLink(for capture: URL, file: URL? = nil, onProgress: ((Int) -> Void)? = nil) async throws -> CloudLink {
         guard isConnected else {
-            failure = .notConnected
-            openSettings()
+            presentPaywall()
             throw CloudError.notConnected
         }
         do {
@@ -864,9 +904,7 @@ final class Cloud: ObservableObject {
             Self.copy(link.shareUrl)
             return link
         } catch let error as CloudError {
-            if error.needsSettings {
-                openSettings()
-            }
+            recover(from: error)
             throw error
         }
     }
@@ -874,8 +912,7 @@ final class Cloud: ObservableObject {
     func copyLinks(_ items: [CaptureItem]) {
         guard !items.isEmpty else { return }
         guard isConnected else {
-            failure = .notConnected
-            openSettings()
+            presentPaywall()
             return
         }
         let library = Library.shared
@@ -887,10 +924,11 @@ final class Cloud: ObservableObject {
                 } catch is CancellationError {
                     return
                 } catch {
-                    library.showToast(error.localizedDescription)
-                    if (error as? CloudError)?.needsSettings == true {
-                        openSettings()
+                    let failure = error as? CloudError
+                    if failure?.needsPaywall != true {
+                        library.showToast(error.localizedDescription)
                     }
+                    failure.map(recover)
                     return
                 }
             }

@@ -86,9 +86,6 @@ struct UpgradeView: View {
     @ObservedObject private var license = License.shared
     @State private var currency = Currency.local
 
-    private static let glow = Color(red: 0.47, green: 0.36, blue: 0.92)
-    private static let glowCore = Color(red: 0.84, green: 0.79, blue: 1)
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -155,20 +152,8 @@ struct UpgradeView: View {
         .padding(.top, 44)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(backdrop)
+        .background(PaywallBackdrop(glow: Color(red: 0.47, green: 0.36, blue: 0.92), core: Color(red: 0.84, green: 0.79, blue: 1)))
         .ignoresSafeArea()
-    }
-
-    private var backdrop: some View {
-        ZStack {
-            Color.black
-            LinearGradient(
-                stops: [.init(color: .clear, location: 0.45), .init(color: Self.glow.opacity(0.9), location: 1)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            EllipticalGradient(colors: [Self.glowCore.opacity(0.55), .clear], center: .bottom, endRadiusFraction: 0.45)
-        }
     }
 
     private var currencyPicker: some View {
@@ -233,7 +218,24 @@ struct UpgradeView: View {
     }
 }
 
-private struct PressScaleStyle: ButtonStyle {
+struct PaywallBackdrop: View {
+    let glow: Color
+    let core: Color
+
+    var body: some View {
+        ZStack {
+            Color.black
+            LinearGradient(
+                stops: [.init(color: .clear, location: 0.45), .init(color: glow.opacity(0.9), location: 1)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            EllipticalGradient(colors: [core.opacity(0.55), .clear], center: .bottom, endRadiusFraction: 0.45)
+        }
+    }
+}
+
+struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -242,21 +244,28 @@ private struct PressScaleStyle: ButtonStyle {
     }
 }
 
-final class UpgradeWindow: NSWindow, NSWindowDelegate {
-    static let size = NSSize(width: 400, height: 580)
+final class UpgradeWindow: PaywallWindow {
     let form = LicenseForm()
+
+    init(onClose: @escaping () -> Void) {
+        super.init(titleKey: "license.window.title", size: NSSize(width: 400, height: 580), onClose: onClose)
+        host(UpgradeView(form: form))
+    }
+}
+
+class PaywallWindow: NSWindow, NSWindowDelegate {
     private let onClose: () -> Void
     private var languageObserver: NSObjectProtocol?
 
-    init(onClose: @escaping () -> Void) {
+    init(titleKey: String, size: NSSize, onClose: @escaping () -> Void) {
         self.onClose = onClose
         super.init(
-            contentRect: NSRect(origin: .zero, size: Self.size),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        title = L10n.tr("license.window.title")
+        title = L10n.tr(titleKey)
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
@@ -264,11 +273,9 @@ final class UpgradeWindow: NSWindow, NSWindowDelegate {
         appearance = NSAppearance(named: .darkAqua)
         backgroundColor = .black
         delegate = self
-        host(UpgradeView(form: form))
-        setContentSize(Self.size)
-        center(size: frameRect(forContentRect: NSRect(origin: .zero, size: Self.size)).size, in: NSWindow.visibleFrameUnderMouse)
+        center(size: frameRect(forContentRect: NSRect(origin: .zero, size: size)).size, in: NSWindow.visibleFrameUnderMouse)
         languageObserver = NotificationCenter.default.addObserver(forName: L10n.didChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.title = L10n.tr("license.window.title") }
+            MainActor.assumeIsolated { self?.title = L10n.tr(titleKey) }
         }
     }
 

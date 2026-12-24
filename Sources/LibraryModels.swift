@@ -115,7 +115,7 @@ enum AfterRecording: String, CaseIterable, Identifiable {
         case .preview: "rectangle.on.rectangle"
         case .editor: "wand.and.stars"
         case .copy: "doc.on.clipboard"
-        case .link: "link"
+        case .link: "link.icloud"
         case .save: "square.and.arrow.down"
         }
     }

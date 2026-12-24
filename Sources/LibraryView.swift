@@ -671,7 +671,7 @@ struct LibraryView: View {
             barButton("doc.on.doc", L10n.tr("library.action.copy")) { library.copy(items) }
             barButton("square.and.arrow.down", L10n.tr("library.action.save_desktop")) { library.saveToDesktop(items) }
             if Cloud.isAvailable {
-                barButton("link", L10n.tr("cloud.action.copy_link")) { Cloud.shared.copyLinks(items) }
+                barButton("link.icloud", L10n.tr("cloud.action.copy_link.cloud")) { Cloud.shared.copyLinks(items) }
             }
             Menu {
                 Button(L10n.tr("library.section.unfiled")) { library.move(items, to: nil) }
