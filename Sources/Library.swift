@@ -286,7 +286,8 @@ final class Library: ObservableObject {
     func activate() {
         guard !isActive else { return }
         isActive = true
-        rescan()
+        let disk = disk
+        perform({ disk.trashEmptyAppFolders() }, then: { _ in })
         watch()
     }
 
@@ -663,12 +664,12 @@ final class Library: ObservableObject {
         if section == .unfiled {
             setItems(items.filter { !moved.contains($0.id) })
         }
-        perform({ urls.compactMap { try? disk.moveCapture($0, toFolder: folder) } }, then: { [weak self] relocations in
+        perform({ (urls.compactMap { try? disk.moveCapture($0, toFolder: folder) }, disk.trashEmptyAppFolders()) }, then: { [weak self] relocations, emptied in
             guard let self else { return }
             onRelocated?(relocations)
             let failed = urls.count - relocations.count
             let suffix = failed > 0 ? L10n.tr("library.toast.move_failed_suffix", failed) : ""
-            showToast(L10n.tr("library.toast.moved_to", Format.captures(relocations.count), folder ?? L10n.tr("library.section.unfiled")) + suffix, undo: relocations)
+            showToast(L10n.tr("library.toast.moved_to", Format.captures(relocations.count), folder ?? L10n.tr("library.section.unfiled")) + suffix, undo: relocations + emptied)
         })
     }
 
@@ -701,10 +702,10 @@ final class Library: ObservableObject {
         onWillRemove?(urls)
         setItems(items.filter { !removed.contains($0.id) })
         let disk = disk
-        perform({ urls.compactMap { try? disk.trashCapture($0) } }, then: { [weak self] relocations in
+        perform({ (urls.compactMap { try? disk.trashCapture($0) }, disk.trashEmptyAppFolders()) }, then: { [weak self] relocations, emptied in
             let failed = urls.count - relocations.count
             let suffix = failed > 0 ? L10n.tr("library.toast.trash_failed_suffix", failed) : ""
-            self?.showToast(L10n.tr("library.toast.trashed", Format.captures(relocations.count)) + suffix, undo: relocations)
+            self?.showToast(L10n.tr("library.toast.trashed", Format.captures(relocations.count)) + suffix, undo: relocations + emptied)
         })
     }
 

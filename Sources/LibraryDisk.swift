@@ -728,6 +728,13 @@ struct LibraryDisk {
         return try? trash(url)
     }
 
+    func trashEmptyAppFolders() -> [Relocation] {
+        FileStatus.names(in: root.path).compactMap { name in
+            guard let url = directory(forFolder: name), readMarker(url)?.bundleID != nil else { return nil }
+            return trashFolderIfEmpty(name)
+        }
+    }
+
     private func trash(_ url: URL) throws -> Relocation {
         var result: NSURL?
         #if DEMO
