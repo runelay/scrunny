@@ -230,12 +230,16 @@ Once a day at most, Scrunny asks GitHub's public API which release is the latest
 | Editor | |
 |---|---|
 | V · A · R · O | Select · arrow · rectangle · ellipse |
-| P · H · T · B | Pen · highlighter · text · pixelate |
+| P · H · T · N · B | Pen · highlighter · text · numbered step · pixelate |
+| 1–6 · [ ] | Color · thinner or thicker stroke |
 | M | Position: drag the screenshot or a figure, scroll or pinch to scale, ⌥-scroll or rotate to turn a figure, double click resets |
 | ⇧ while drawing | Arrow snaps to 45°, shapes stay square |
 | ⌘Z · ⌘⇧Z | Undo · redo |
 | Delete | Remove the selected annotation or figure |
 | ⌘C | Copy and close |
+| ⇧⌘C | Copy the image and numbered notes for an AI agent |
+| ⌘T · ⌘N · ⌘D | Textures · new background · set as default background |
+| ⌘F · ⌘G · ⌘E | Format · stickers · split for X |
 | ⌘S | Save to the Desktop |
 | Esc | Close |
 
