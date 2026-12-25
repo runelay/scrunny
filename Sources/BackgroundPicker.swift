@@ -189,6 +189,8 @@ extension TextureFamily {
         case .ray: return "line.diagonal"
         case .crystal: return "triangle"
         case .landscape: return "leaf"
+        case .flow: return "point.topleft.down.curvedto.point.bottomright.up"
+        case .cosmos: return "moon.stars"
         }
     }
 }
