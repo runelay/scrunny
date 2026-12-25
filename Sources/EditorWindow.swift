@@ -105,6 +105,16 @@ final class EditorWindow: NSWindow {
             model.selectTool(tool)
             return true
         }
+        if let color = PaletteColor.allCases.first(where: { $0.shortcut == characters }) {
+            model.selectColor(color)
+            return true
+        }
+        if characters == "[" || characters == "]" {
+            if let size = StrokeSize(rawValue: model.strokeSize.rawValue + (characters == "]" ? 1 : -1)) {
+                model.selectStrokeSize(size)
+            }
+            return true
+        }
         return false
     }
 

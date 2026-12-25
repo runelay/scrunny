@@ -122,7 +122,7 @@ struct EditorView: View {
                             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: model.color)
                     }
                     .buttonStyle(ClickableButtonStyle())
-                    .help(color.title)
+                    .help("\(color.title) (\(color.shortcut))")
                 }
             }
 
@@ -136,7 +136,7 @@ struct EditorView: View {
                             .frame(width: size.dotSize, height: size.dotSize)
                     }
                     .buttonStyle(ToolButtonStyle(isActive: model.strokeSize == size))
-                    .help(size.title)
+                    .help("\(size.title) ([ / ])")
                 }
             }
             .padding(3)
@@ -192,7 +192,8 @@ struct EditorView: View {
                             .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.control))
                     }
                     .buttonStyle(ClickableButtonStyle())
-                    .help(L10n.tr("background.create"))
+                    .keyboardShortcut("n", modifiers: .command)
+                    .help(L10n.tr("background.create") + " (⌘N)")
                     .popover(isPresented: $showsCreator, arrowEdge: .top) {
                         BackgroundCreator { style in
                             withAnimation(Theme.spring) { model.background = style }
@@ -202,9 +203,10 @@ struct EditorView: View {
                         .frame(width: 300)
                     }
                     Rectangle().fill(Theme.hairline).frame(width: 1, height: 18).padding(.horizontal, 4)
-                    BarIconButton(symbol: "cube.transparent", help: L10n.tr("editor.stickers"), isActive: !model.composition.stickers.isEmpty) {
+                    BarIconButton(symbol: "cube.transparent", help: L10n.tr("editor.stickers") + " (⌘G)", isActive: !model.composition.stickers.isEmpty) {
                         showsStickers.toggle()
                     }
+                    .keyboardShortcut("g", modifiers: .command)
                     .popover(isPresented: $showsStickers, arrowEdge: .top) {
                         StickerShelf(model: model, library: library)
                             .padding(14)
@@ -245,11 +247,13 @@ struct EditorView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(ClickableButtonStyle())
-            .help(L10n.tr("editor.default_background.help"))
+            .keyboardShortcut("d", modifiers: .command)
+            .help(L10n.tr("editor.default_background.help") + " (⌘D)")
 
-            BarIconButton(symbol: "aspectratio", help: L10n.tr("editor.format.help"), isActive: model.composition.aspect != .auto) {
+            BarIconButton(symbol: "aspectratio", help: L10n.tr("editor.format.help") + " (⌘F)", isActive: model.composition.aspect != .auto) {
                 showsFormat.toggle()
             }
+            .keyboardShortcut("f", modifiers: .command)
             .popover(isPresented: $showsFormat, arrowEdge: .top) {
                 FormatPanel(model: model)
                     .padding(14)
@@ -271,9 +275,10 @@ struct EditorView: View {
             .fixedSize(horizontal: true, vertical: true)
             .help(L10n.tr("editor.drag.help"))
 
-            BarIconButton(symbol: "rectangle.split.3x1", help: L10n.tr("editor.split.title")) {
+            BarIconButton(symbol: "rectangle.split.3x1", help: L10n.tr("editor.split.title") + " (⌘E)") {
                 showsSplit.toggle()
             }
+            .keyboardShortcut("e", modifiers: .command)
             .popover(isPresented: $showsSplit, arrowEdge: .top) {
                 SplitPanel(model: model) {
                     showsSplit = false
@@ -336,7 +341,8 @@ struct EditorView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(ClickableButtonStyle())
-        .help(L10n.tr("background.textures"))
+        .keyboardShortcut("t", modifiers: .command)
+        .help(L10n.tr("background.textures") + " (⌘T)")
         .accessibilityLabel(L10n.tr("background.textures"))
         .popover(isPresented: $showsTextures, arrowEdge: .top) {
             TextureGallery(selectedID: model.background.id) { style in

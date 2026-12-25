@@ -9,6 +9,7 @@ MainActor.assumeIsolated {
     if Migration.runIfNeeded(pictures: LibraryDisk.pictures, legacyAppIsRunning: legacyAppIsRunning) {
         LoginItem.adoptLegacyChoice()
     }
+    UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 300])
     let application = NSApplication.shared
     let appDelegate = AppDelegate()
     application.delegate = appDelegate

@@ -91,6 +91,17 @@ enum PaletteColor: String, CaseIterable, Identifiable {
         case .black: return L10n.tr("annotation.color.black")
         }
     }
+
+    var shortcut: String {
+        switch self {
+        case .red: return "1"
+        case .yellow: return "2"
+        case .green: return "3"
+        case .blue: return "4"
+        case .white: return "5"
+        case .black: return "6"
+        }
+    }
 }
 
 enum StrokeSize: Int, CaseIterable, Identifiable {
