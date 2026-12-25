@@ -3,7 +3,7 @@ import Foundation
 import Metal
 
 enum TextureFamily: String, CaseIterable, Identifiable {
-    case liquid, ascii, glass, chrome, silk, halftone, halo, ray, crystal, landscape
+    case liquid, ascii, glass, chrome, silk, halftone, halo, ray, crystal, landscape, flow, cosmos
 
     var id: String { rawValue }
 
@@ -56,7 +56,15 @@ struct TextureSpec {
         TextureSpec(id: "meadow", family: .landscape, seed: 2, palette: [0x2E86DE, 0xF4F1E4, 0x24482A, 0x7FA046, 0xC9B878]),
         TextureSpec(id: "prairie", family: .landscape, seed: 3, palette: [0x8FA3AE, 0xEADCC8, 0x3E4A2C, 0xB08A3C, 0xD98E32]),
         TextureSpec(id: "goldenhour", family: .landscape, seed: 4, palette: [0x6A4C93, 0xFFC38A, 0x3A2342, 0xB4553E, 0xF29A4A]),
-        TextureSpec(id: "moonlight", family: .landscape, seed: 5, palette: [0x0E1C44, 0x8FA8D8, 0x0B1626, 0x24456A, 0x3E6C86])
+        TextureSpec(id: "moonlight", family: .landscape, seed: 5, palette: [0x0E1C44, 0x8FA8D8, 0x0B1626, 0x24456A, 0x3E6C86]),
+        TextureSpec(id: "tide", family: .flow, seed: 1, palette: [0x0A2A8C, 0x2F6BFF, 0xBFD6FF, 0xFF4B33, 0xFFC04A]),
+        TextureSpec(id: "current", family: .flow, seed: 2, palette: [0x0B1B5E, 0x4A78F0, 0xE6ECFF, 0xFF8A4C, 0xFFB52E]),
+        TextureSpec(id: "ribbon", family: .flow, seed: 3, palette: [0x0C0A38, 0x3F63DC, 0xDCEBFA, 0xD2602A, 0xF6E3A0]),
+        TextureSpec(id: "coral", family: .flow, seed: 4, palette: [0x0A1478, 0x3A5CF5, 0xC4DCFF, 0xFF5540, 0xFF9C8A]),
+        TextureSpec(id: "horizon", family: .cosmos, seed: 1, palette: [0x11162E, 0x1F4FA8, 0xEAF1FF, 0xFF9276, 0x43C97C]),
+        TextureSpec(id: "crescent", family: .cosmos, seed: 2, palette: [0x05080F, 0x1668C8, 0xDCE9FF, 0x4FD8D0, 0xFFFFFF]),
+        TextureSpec(id: "polaris", family: .cosmos, seed: 3, palette: [0x14224A, 0x2C5CD0, 0xDDE8FF, 0xFF9A6A, 0xFFFFFF]),
+        TextureSpec(id: "orbit", family: .cosmos, seed: 4, palette: [0x0C0E1C, 0x2A68B8, 0xC2D8FA, 0xFF7A30, 0xFFE0A0])
     ]
 
     static func find(_ id: String) -> TextureSpec? {
@@ -467,6 +475,202 @@ enum TextureArt {
         return scene(spot, u) * (1.0 + 0.24 * relief + 0.14 * tint + 0.03 * weave);
     }
 
+    static float sheet(float d, float sharp, float fall) {
+        float t = max(d, 0.0) / fall;
+        return smoothstep(-sharp, sharp, d) * exp(-t * t);
+    }
+
+    static float bump(float x, float width) {
+        return exp(-x * x / (width * width));
+    }
+
+    static float bend(float2 q, float rise, float steep, float curve) {
+        float t = tanh(steep * q.x);
+        float slope = rise * steep * (1.0 - t * t) + 2.0 * curve * q.x;
+        return (rise * t + curve * q.x * q.x - q.y) / sqrt(1.0 + slope * slope);
+    }
+
+    static float3 flow(float2 p, constant Uniforms &u) {
+        float3 deep = u.colors[0].rgb;
+        float3 blue = u.colors[1].rgb;
+        float3 pale = u.colors[2].rgb;
+        float3 warm = u.colors[3].rgb;
+        float3 gold = u.colors[4].rgb;
+        float2 q = p - float2(0.8, 0.5);
+        if (u.seed < 1.5) {
+            float d = bend(q, 0.4, 3.4, 0.0);
+            float3 c = mix(deep, blue, 0.85 * exp(min(d, 0.0) / 0.16) + 0.25 * smoothstep(0.2, 0.9, q.x));
+            float over = smoothstep(-0.006, 0.012 + 0.05 * abs(q.x), d);
+            float3 light = mix(mix(pale, blue, smoothstep(0.1, 0.34, d)), deep, smoothstep(0.26, 0.62, d));
+            c = mix(c, light, over);
+            float lens = bump(q.x - 0.3 - 0.4 * d, 0.36);
+            float3 heat = mix(gold, warm, smoothstep(0.015, 0.13, d));
+            c = mix(c, mix(pale, float3(1.0, 0.72, 0.8), 0.8), over * 0.9 * bump(q.x - 0.12, 0.55) * bump(d - 0.2, 0.15));
+            return mix(c, heat, over * smoothstep(0.12, 0.62, lens) * smoothstep(0.31, 0.12, d));
+        }
+        if (u.seed < 2.5) {
+            float upper = q.y + 0.13 - 0.08 * tanh(3.0 * (q.x + 0.1)) - 0.05 * q.x;
+            float lower = q.y + 0.02 + 0.17 * tanh(2.6 * (q.x + 0.12));
+            float3 c = mix(blue, deep, smoothstep(0.05, 0.42, -upper + 0.18 * q.x));
+            c = mix(c, pale, 0.6 * smoothstep(0.012, -0.012, upper) * exp(min(upper, 0.0) / 0.13));
+            float gap = smoothstep(-0.01, 0.02, upper) * smoothstep(0.012, -0.004, lower);
+            c = mix(c, mix(deep, pale, bump(q.x - 0.02, 0.2)), gap);
+            c = mix(c, mix(warm, gold, 0.5), 0.95 * bump(upper - 0.004, 0.017) * smoothstep(0.32, -0.2, q.x));
+            float over = smoothstep(-0.004, 0.01, lower) * smoothstep(-0.012, 0.02, upper);
+            c = mix(c, mix(pale, blue, smoothstep(0.22, 0.6, lower)), over);
+            float2 h = float2(q.x - 0.42, q.y - 0.16 - 0.1 * q.x);
+            float bowl = length(h * float2(h.x > 0.0 ? 0.3 : 1.0, 2.1));
+            float ring = bowl - 0.33;
+            float glow = (ring < 0.0 ? bump(ring, 0.24) : bump(ring, 0.13)) * smoothstep(-0.13, 0.1, h.y + 0.04 - 0.1 * h.x);
+            float3 heat = mix(warm, gold, smoothstep(0.02, -0.16, ring));
+            return mix(c, heat, over * 0.95 * glow);
+        }
+        if (u.seed < 3.5) {
+            float d = bend(turn(q, -0.12), 0.34, 2.6, -0.12);
+            float e = bend(turn(q - float2(0.16, 0.1), -0.12), 0.42, 3.0, -0.1);
+            float3 c = mix(deep, blue, 0.75 * exp(-abs(d + 0.12) / 0.22) + 0.3 * smoothstep(0.0, 0.9, q.x));
+            c = mix(c, blue, sheet(d, 0.02, 0.42));
+            c = mix(c, pale, sheet(d, 0.012 + 0.06 * abs(q.x), 0.15));
+            c = mix(c, warm, 0.8 * bump(d + 0.012, 0.03) * bump(q.x + 0.05, 0.4));
+            float under = smoothstep(0.02, -0.02, e);
+            float3 body = mix(mix(gold, warm, smoothstep(0.02, 0.1, -e)), mix(deep, blue, 0.5), smoothstep(0.12, 0.34, -e));
+            c = mix(c, body, under * smoothstep(-0.1, 0.3, q.x) * smoothstep(-0.5, -0.05, -e));
+            return mix(c, pale, 0.95 * bump(e - 0.012, 0.045 + 0.03 * abs(q.x)));
+        }
+        float d = bend(turn(q, 0.1), 0.36, 2.8, 0.0);
+        float3 c = mix(deep * 0.75, deep, smoothstep(-0.5, 0.5, q.y));
+        float pinch = 0.12 + 0.34 * smoothstep(0.0, 0.7, abs(q.x - 0.06));
+        c = mix(c, blue, 0.95 * sheet(d, 0.03, pinch * 1.55));
+        c = mix(c, pale, 0.95 * sheet(d, 0.02, pinch * 0.8) * smoothstep(-0.95, -0.1, q.x));
+        c = mix(c, blue, 0.9 * exp(min(d, 0.0) / 0.24) * smoothstep(0.0, -0.03, d) * smoothstep(-0.12, 0.45, q.x));
+        float tail = smoothstep(0.02, -0.03, d) * exp(min(d, 0.0) / 0.16) * bump(q.x - 0.2, 0.3);
+        c = mix(c, mix(warm, gold, smoothstep(0.1, 0.55, q.x)), tail);
+        c = mix(c, warm, 0.85 * bump(d + 0.004, 0.028) * bump(q.x + 0.12, 0.42));
+        return mix(c, gold, 0.75 * bump(d - pinch * 0.95, 0.07) * bump(q.x - 0.1, 0.28));
+    }
+
+    static float star(float2 v, float size) {
+        v = abs(v) / size;
+        float core = exp(-dot(v, v) * 14.0);
+        float cross = exp(-v.x * 22.0 - v.y * 2.6) + exp(-v.y * 22.0 - v.x * 2.6);
+        return min(1.0, core + 0.9 * cross + 0.12 * exp(-length(v) * 3.0));
+    }
+
+    static float dust(float2 p, float seed, float amount) {
+        float2 cell = p * 190.0;
+        float2 id = floor(cell);
+        float2 spot = 0.25 + 0.5 * float2(hash(id + seed), hash(id + seed + 37.0));
+        return step(1.0 - amount, hash(id + seed + 71.0)) * smoothstep(0.24, 0.05, length(cell - id - spot));
+    }
+
+    static float3 cosmos(float2 p, constant Uniforms &u) {
+        float3 deep = u.colors[0].rgb;
+        float3 blue = u.colors[1].rgb;
+        float3 pale = u.colors[2].rgb;
+        float3 warm = u.colors[3].rgb;
+        float3 gold = u.colors[4].rgb;
+        float2 q = p - float2(0.8, 0.5);
+        if (u.seed < 1.5) {
+            float line = 0.2 + 0.05 * q.x;
+            float up = line - q.y;
+            float3 c = mix(deep, blue, exp(-max(up, 0.0) / 0.3));
+            float comet = q.x - 0.42 + 0.62 * (1.0 - exp(-max(up, 0.0) / 0.13)) + 0.25 * up;
+            float beam = comet > 0.0 ? bump(comet, 0.42) : bump(comet, 0.035 + 0.1 * up);
+            c = mix(c, pale, 0.9 * beam * exp(-max(up, 0.0) / 0.17));
+            c = mix(c, gold, 0.85 * bump(up - 0.1 + 0.12 * (q.x + 0.2), 0.05) * bump(q.x + 0.22, 0.26));
+            c = mix(c, warm, 0.95 * bump(up - 0.012 - 0.03 * smoothstep(0.4, -0.5, q.x), 0.034) * smoothstep(0.95, 0.1, q.x));
+            c = mix(c, pale, bump(up, 0.012) * smoothstep(-0.2, 0.5, q.x));
+            float under = max(-up, 0.0);
+            float shaft = q.x - 0.5 + 2.6 * under;
+            float3 ground = mix(deep * 0.35, blue, 0.95 * bump(shaft, 0.16 + 1.1 * under) * smoothstep(0.5, 0.05, under));
+            ground = mix(ground, warm, 0.7 * bump(shaft, 0.3) * exp(-under / 0.03));
+            c = mix(c, ground, smoothstep(-0.004, 0.02 + 0.02 * smoothstep(-0.2, 0.5, q.x), -up));
+            return c;
+        }
+        if (u.seed < 2.5) {
+            float2 v = turn(q - float2(-0.3, 0.02), 0.22);
+            float d = v.x - sqrt(v.y * v.y * 2.6 + 0.05) + 0.224;
+            d /= sqrt(1.0 + 1.6 * smoothstep(0.0, 0.4, abs(v.y)));
+            float reach = 1.0 + 1.3 * smoothstep(0.0, 0.6, abs(v.y));
+            float3 c = mix(deep, blue, 0.9 * exp(-max(-d, 0.0) / 0.2) * smoothstep(0.3 * reach, 0.04, d));
+            c = mix(c, pale, 0.95 * bump(d - 0.035, (d < 0.035 ? 0.04 : 0.06) * reach) * smoothstep(-0.62, 0.0, v.y));
+            c = mix(c, warm, 0.6 * bump(d - 0.12, 0.05) * bump(v.y + 0.33, 0.17));
+            return c;
+        }
+        if (u.seed < 3.5) {
+            float line = 0.12;
+            float y = q.y - line;
+            float3 c = mix(mix(deep, blue, 0.62), blue, smoothstep(-0.6, 0.0, y));
+            float depth = max(y, 0.0);
+            float wave = q.x - 0.05 - 0.26 * sin(depth * 15.0 + 0.6) * exp(-depth * 1.2);
+            float3 sea = mix(deep, blue, 0.75 * smoothstep(0.06, 0.4, depth + 0.12 * q.x) + 0.25 * noise(float2(q.x * 2.0, depth * 9.0)));
+            sea = mix(sea, pale, 0.92 * bump(wave, 0.09 + 0.7 * depth) * smoothstep(0.0, 0.02, depth) * smoothstep(0.2, 0.09, depth));
+            float swell = depth - 0.24 - 0.13 * q.x;
+            sea = mix(sea, pale, 0.85 * sheet(swell, 0.05, 0.11) * smoothstep(1.0, -0.3, q.x + 0.3));
+            c = mix(c, sea, smoothstep(-0.008, 0.014, y));
+            c = mix(c, warm, 0.8 * bump(y - 0.028 - 0.05 * (q.x - 0.2), 0.007) * bump(q.x - 0.22, 0.13));
+            return c;
+        }
+        float rim = length(q - float2(-0.25, 1.5)) - 1.25;
+        float air = max(rim, 0.0);
+        float day = smoothstep(-1.0, 0.1, q.x);
+        float3 c = mix(deep, blue, 0.95 * exp(-air / 0.42));
+        c = mix(c, pale, 0.95 * day * exp(-air / 0.13));
+        float2 v = turn(q - float2(0.08, -0.17), -0.3);
+        float arc = v.y - 0.3 * v.x * v.x + 0.05 * sin(v.x * 4.0);
+        float span = smoothstep(0.72, 0.1, abs(v.x));
+        c = mix(c, pale, 0.9 * span * (arc < 0.0 ? bump(arc, 0.05 + 0.14 * span) : bump(arc, 0.02)));
+        c = mix(c, mix(gold, warm, smoothstep(-0.02, 0.014, arc)), 0.95 * bump(arc - 0.002, 0.018) * bump(v.x - 0.2, 0.26));
+        c = mix(c, mix(warm, gold, smoothstep(0.0, 0.03, rim)), 0.95 * bump(rim - 0.004, 0.022) * smoothstep(-0.95, -0.1, q.x));
+        c = mix(c, deep * 0.7, smoothstep(0.004, -0.03, rim));
+        return c;
+    }
+
+    static float3 stars(float2 p, constant Uniforms &u) {
+        float3 blue = u.colors[1].rgb;
+        float3 pale = u.colors[2].rgb;
+        float3 warm = u.colors[3].rgb;
+        float3 gold = u.colors[4].rgb;
+        float2 q = p - float2(0.8, 0.5);
+        if (u.seed < 1.5) {
+            return star(q - float2(-0.42, -0.3), 0.024) * mix(blue, pale, 0.5)
+                + star(q - float2(0.3, -0.36), 0.026) * pale
+                + star(q - float2(0.56, -0.2), 0.02) * warm
+                + star(q - float2(-0.1, -0.22), 0.02) * warm
+                + star(q - float2(0.12, -0.12), 0.018) * gold
+                + star(q - float2(-0.62, -0.08), 0.02) * pale;
+        }
+        if (u.seed < 2.5) {
+            return (star(q - float2(0.02, -0.3), 0.05) + star(q - float2(-0.56, 0.2), 0.042)) * pale;
+        }
+        if (u.seed < 3.5) {
+            return (star(q - float2(0.3, 0.15), 0.03) + star(q - float2(0.02, -0.19), 0.085)) * pale;
+        }
+        return star(q - float2(-0.5, -0.3), 0.045) * pale;
+    }
+
+    static float speckle(float2 g, float seed) {
+        return 0.65 * noise(g + seed) + 0.35 * noise(turn(g, 0.9) * 1.7 + seed + 53.0) - 0.5;
+    }
+
+    static float3 grainy(float2 p, constant Uniforms &u) {
+        float2 g = p * 820.0;
+        float s = u.seed * 13.0;
+        float2 spray = float2(speckle(g, s + 211.0), speckle(g, s + 467.0));
+        float3 c = clamp(u.kind == 10 ? flow(p + spray * 0.013, u) : cosmos(p + spray * 0.013, u), 0.0, 1.0);
+        float light = dot(c, float3(0.3, 0.5, 0.2));
+        c += speckle(g, s) * (0.12 + 0.08 * light * (1.0 - light) * 4.0);
+        float2 cell = p * 430.0;
+        float2 id = floor(cell);
+        float2 spot = 0.3 + 0.4 * float2(hash(id + s), hash(id + s + 37.0));
+        float mote = smoothstep(0.42, 0.12, length(cell - id - spot)) * step(0.94 - 0.1 * light, hash(id + s + 71.0));
+        float pick = hash(id + s + 97.0);
+        float3 tint = pick < 0.35 ? float3(1.0, 0.42, 0.36) : (pick < 0.5 ? float3(1.0, 0.8, 0.45) : (pick < 0.7 ? float3(0.35, 0.75, 1.0) : float3(1.0)));
+        c = mix(c, tint, mote * (0.15 + 0.35 * hash(id + s + 131.0)) * (0.35 + 0.65 * light));
+        c += float3(1.0) * dust(p, s, 0.004) * 0.4;
+        return u.kind == 11 ? c + stars(p, u) : c;
+    }
+
     static float3 paint(float2 p, constant Uniforms &u) {
         switch (u.kind) {
             case 0: return liquid(p, u);
@@ -478,7 +682,8 @@ enum TextureArt {
             case 6: return halo(p, u);
             case 7: return ray(p, u);
             case 8: return crystal(p, u);
-            default: return landscape(p, u);
+            case 9: return landscape(p, u);
+            default: return grainy(p, u);
         }
     }
 

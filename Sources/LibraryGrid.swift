@@ -424,6 +424,7 @@ struct LibraryGrid: NSViewRepresentable {
         private var lookup: [String: CaptureItem] = [:]
         private var isApplying = false
         private var hasSnapshot = false
+        private var shownSection: LibrarySection?
         private var showsList = false
         private var headerHeight: CGFloat = 0
         private var cloudStamp = 0
@@ -475,6 +476,8 @@ struct LibraryGrid: NSViewRepresentable {
         }
 
         func update() {
+            let changedSection = shownSection != library.section
+            shownSection = library.section
             updateLayout()
             let items = library.visible
             if items != shown || !hasSnapshot {
@@ -488,7 +491,7 @@ struct LibraryGrid: NSViewRepresentable {
                     snapshot.appendItems(items.map(\.id))
                     hasSnapshot = true
                     isApplying = true
-                    dataSource?.apply(snapshot, animatingDifferences: animate)
+                    dataSource?.apply(snapshot, animatingDifferences: animate && !changedSection)
                     isApplying = false
                 }
                 reconfigureVisible()
@@ -497,6 +500,9 @@ struct LibraryGrid: NSViewRepresentable {
             }
             cloudStamp = Cloud.shared.stamp
             syncSelection()
+            if changedSection {
+                collection?.scroll(.zero)
+            }
         }
 
         private func reconfigureVisible() {

@@ -451,6 +451,16 @@
 "background.texture.prairie" = "Prairie";
 "background.texture.goldenhour" = "Golden hour";
 "background.texture.moonlight" = "Moonlight";
+"background.texture.family.flow" = "Flow";
+"background.texture.tide" = "Tide";
+"background.texture.current" = "Current";
+"background.texture.ribbon" = "Ribbon";
+"background.texture.coral" = "Coral";
+"background.texture.family.cosmos" = "Cosmos";
+"background.texture.horizon" = "Horizon";
+"background.texture.crescent" = "Crescent";
+"background.texture.polaris" = "Polaris";
+"background.texture.orbit" = "Orbit";
 "settings.section.license" = "License";
 "license.window.title" = "Scrunny Pro";
 "license.title" = "Scrunny Pro";

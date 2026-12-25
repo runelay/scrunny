@@ -120,6 +120,8 @@ struct PaperThumbnail: View {
 }
 
 struct FolderArt: View {
+    private static let bleed: CGFloat = 24
+
     let color: UInt32
     let papers: [CaptureItem]
     let bundleID: String?
@@ -157,6 +159,9 @@ struct FolderArt: View {
             front
         }
         .frame(width: 176, height: 146, alignment: .bottom)
+        .padding(Self.bleed)
+        .drawingGroup()
+        .padding(-Self.bleed)
     }
 
     private var front: some View {
@@ -219,6 +224,19 @@ struct FolderArt: View {
     }
 }
 
+@MainActor
+enum LiveScroll {
+    private(set) static var isActive = false
+
+    static let observe: Void = {
+        for (name, active) in [(NSScrollView.willStartLiveScrollNotification, true), (NSScrollView.didEndLiveScrollNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { isActive = active }
+            }
+        }
+    }()
+}
+
 struct FolderCard: View {
     static let width: CGFloat = 214
     static let height: CGFloat = 212
@@ -227,6 +245,7 @@ struct FolderCard: View {
     let folder: FolderInfo
     var forcesHover = false
     @State private var isHovered = false
+    @State private var hoverTask: Task<Void, Never>?
 
     private var isLit: Bool { isHovered || forcesHover }
 
@@ -240,7 +259,7 @@ struct FolderCard: View {
     var body: some View {
         let papers = library.folderLatest[folder.path] ?? []
         Button {
-            withAnimation(Theme.spring) { library.section = .folder(folder.path) }
+            library.section = .folder(folder.path)
         } label: {
             VStack(spacing: 0) {
                 FolderArt(
@@ -267,7 +286,15 @@ struct FolderCard: View {
         }
         .buttonStyle(ClickableButtonStyle())
         .onHover { hovering in
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.68)) { isHovered = hovering }
+            LiveScroll.observe
+            hoverTask?.cancel()
+            guard hovering != isHovered else { return }
+            hoverTask = Task {
+                if hovering { try? await Task.sleep(nanoseconds: 70_000_000) }
+                while LiveScroll.isActive, !Task.isCancelled { try? await Task.sleep(nanoseconds: 50_000_000) }
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.68)) { isHovered = hovering }
+            }
         }
         .contextMenu { FolderMenu(library: library, folder: folder) }
     }

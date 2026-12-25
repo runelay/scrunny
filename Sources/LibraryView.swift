@@ -225,7 +225,7 @@ struct Sidebar: View {
 
     private func nav(_ section: LibrarySection, title: String, symbol: String, badge: Int = 0, droppable: Bool = false) -> some View {
         rowButton(isActive: library.section == section, isTarget: library.dropTarget == section, height: 32) {
-            withAnimation(Theme.spring) { library.section = section }
+            library.section = section
         } label: {
             navLabel(title, symbol: symbol, badge: badge)
         }
@@ -236,7 +236,7 @@ struct Sidebar: View {
         let section = LibrarySection.folder(folder.path)
         let isCollapsed = library.collapsed.contains(folder.path)
         return rowButton(isActive: library.section == section, isTarget: library.dropTarget == section, height: 29) {
-            withAnimation(Theme.spring) { library.section = section }
+            library.section = section
         } label: {
             HStack(spacing: 7) {
                 Color.clear.frame(width: 10)
@@ -584,7 +584,7 @@ struct LibraryView: View {
                 }
                 if let section = crumb.section, !isLast {
                     Button(crumb.title) {
-                        withAnimation(Theme.spring) { library.section = section }
+                        library.section = section
                     }
                     .buttonStyle(ClickableButtonStyle())
                     .foregroundStyle(Theme.secondaryText)
