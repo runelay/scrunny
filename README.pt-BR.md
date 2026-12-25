@@ -156,8 +156,10 @@ A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.
 - Selecionar (V), seta (A), retângulo (R), elipse (O), caneta (P), marca-texto (H), texto (T), pixelar (B). Shift trava a seta em 45° e deixa formas quadradas.
 - Posição (M): arraste o print ou uma figura, role ou pince para escalar, ⌥ + rolagem ou o gesto de girar gira a figura, duplo clique volta ao centro.
 - Formato, Figuras e Dividir para o X ficam na barra de baixo. Figuras começa vazia: "Adicionar figura" guarda um PNG ou JPEG seu para as próximas capturas. O X só junta as fatias se você anexar na ordem 1, 2, 3…
+- 1 a 6 escolhem a cor, [ e ] afinam ou engrossam o traço.
+- ⌘T texturas, ⌘N criar fundo, ⌘D fundo padrão, ⌘F formato, ⌘G figuras, ⌘E dividir para o X.
 - ⌘Z / ⌘⇧Z, Delete apaga a anotação ou figura selecionada.
-- ⌘C copia e fecha, ⌘S salva na Mesa, a mão arrasta para outro app, o alfinete torna o fundo atual o padrão, Esc fecha. As edições voltam para a biblioteca ao copiar, salvar e fechar.
+- ⌘C copia e fecha, ⇧⌘C copia a imagem e as notas numeradas para um agente de IA, ⌘S salva na Mesa, a mão arrasta para outro app, o alfinete torna o fundo atual o padrão, Esc fecha. As edições voltam para a biblioteca ao copiar, salvar e fechar.
 
 ## Barra de menus e aparência
 
