@@ -30,6 +30,8 @@ The animations in `.github/assets/features/` and `.github/assets/library.png` co
 3. The Release workflow checks that the tag matches `Info.plist`, runs `scripts/check.sh`, builds the universal DMG with `scripts/make-dmg.sh` and opens a **draft** release with `Scrunny-X.Y.Z.dmg` and `Scrunny.dmg`.
 4. Edit the notes and publish the draft. Installed copies only see a release once it is published.
 
+If the release was built on a Mac and is already published when the tag arrives, the workflow skips the build and passes.
+
 The workflow signs with the same **Scrunny Local** certificate as every earlier release, read from the `SIGNING_P12_BASE64` and `SIGNING_P12_PASSWORD` repository secrets. It stops if the imported certificate is a different one, because installed copies refuse an update signed by anything else.
 
 ## Before opening a PR

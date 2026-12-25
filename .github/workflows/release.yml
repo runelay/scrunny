@@ -18,7 +18,24 @@ env:
   REQUIRE_ENGINE: "1"
 
 jobs:
+  published:
+    name: Look for a published release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      exists: ${{ steps.release.outputs.exists }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          EXISTS="$(gh release list --limit 100 --json tagName,isDraft --jq 'any(.[]; .tagName == env.GITHUB_REF_NAME and (.isDraft | not))')"
+          echo "exists=$EXISTS" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: published
+    if: needs.published.outputs.exists == 'false'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
