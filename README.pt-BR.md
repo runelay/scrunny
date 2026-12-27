@@ -129,23 +129,33 @@ Cada captura vai para a pasta do app de origem. Nos navegadores, para a subpasta
 
 ## Onde ficam as capturas
 
+O Scrunny salva os prints e as gravações editáveis automaticamente em `~/Scrunny Projects`. Na primeira abertura depois da atualização, o app move a biblioteca de `~/Pictures/Scrunny` para essa pasta.
+
 ```
-~/Pictures/Scrunny/
-  Captura 2026-11-28 15.42.10.scrunny/   uma pasta por captura
+~/Scrunny Projects/
+  Página inicial.scrunny/                pacote do print
     original.png                         intocado
     .meta.json                           anotações, fundo, margem, cantos, data, app de origem
     .thumb-2.jpg                         miniatura emoldurada (640 px)
+  Demonstração.scrunnyrec/               pacote da gravação editável
+    screen.mp4                           gravação original
+    project.json                         edições, quando houver
   Trabalho/                              pasta sua (até 2 níveis)
     .scrunny-folder                      cor e app da pasta
     Captura ….scrunny/
   .scrunny/                              settings.json, backgrounds/, incoming/
 ```
 
-A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.json`, ou com ele corrompido, a captura continua na biblioteca com o fundo padrão. O app e o título da janela de origem ficam só nesse arquivo local.
+A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.json`, ou com ele corrompido, a captura continua na biblioteca com o fundo padrão.
+
+Em **Ajustes → Gravação → Pasta de exportação**, você escolhe o destino padrão dos vídeos exportados e das cópias de projetos. Mudar esse destino mantém a biblioteca no mesmo lugar.
+
+**Exportar uma cópia do projeto…** gera um arquivo editável `.scrunny`. Nos prints, a mesma extensão identifica um pacote. A cópia do projeto inclui a gravação original, até o que você cortou, cobriu ou desfocou. Para compartilhar só o resultado editado, exporte em MP4 ou GIF e revise o vídeo antes de enviar.
 
 ## Biblioteca
 
-- ⌘K busca. Grade ou lista no topo de Prints. Botão direito na pasta muda cor, nome ou apaga.
+- ⌘K busca por nome, pasta, data, app ou texto dentro dos prints. Dá para digitar várias palavras e omitir os acentos.
+- Grade ou lista no topo de Prints. Botão direito na pasta muda cor, nome ou apaga.
 - Clique, ⌘-clique, ⇧-clique e ⌘A selecionam. Duplo clique ou Enter abre o editor.
 - Arraste para uma pasta da barra lateral para mover, ou para outro app para soltar a imagem emoldurada.
 - Delete apaga a seleção. "Limpar" apaga por idade, pasta ou tudo. Nada é apagado de vez: vai para o Lixo do macOS, com "Desfazer" (ou ⌘Z).
@@ -177,7 +187,7 @@ No máximo uma vez por dia o Scrunny pergunta à API pública do GitHub qual é 
 
 ## 🤖 Agentes (MCP)
 
-Claude Code, Codex, Cursor e qualquer outro cliente MCP podem tirar, achar, ler, nomear e organizar as suas capturas. O agente roda `Scrunny --mcp`, uma ponte pequena que fala com o app aberto por um socket local (`~/Pictures/Scrunny/.scrunny/agent.sock`, que só o seu usuário lê). Assim a captura usa a permissão de Gravação de Tela do app e a biblioteca atualiza na hora. Se o Scrunny estiver fechado, a ponte abre ele em segundo plano.
+Claude Code, Codex, Cursor e qualquer outro cliente MCP podem tirar, achar, ler, nomear e organizar as suas capturas. O agente roda `Scrunny --mcp`, uma ponte pequena que fala com o app aberto por um socket local (`~/Scrunny Projects/.scrunny/agent.sock`, que só o seu usuário lê). Assim a captura usa a permissão de Gravação de Tela do app e a biblioteca atualiza na hora. Se o Scrunny estiver fechado, a ponte abre ele em segundo plano.
 
 **Configurar.** Em **Ajustes → Agentes**, clique em **Conectar ao Claude Code**, ou rode:
 
@@ -229,7 +239,7 @@ Para Cursor, Codex e outros clientes que usam configuração em JSON:
 - "Renomeia os prints de hoje descrevendo o que tem neles e move os do Figma para Design/Mockups."
 - "Captura o simulador e copia com moldura para eu colar no PR."
 
-O texto é reconhecido com o Vision da Apple depois de cada captura, em baixa prioridade, e fica como `text` no `.meta.json`. Capturas antigas são lidas quando uma busca precisa delas, poucas por vez. Capturas feitas por um agente ficam marcadas com `"origin": "agent"` na origem.
+Depois de cada captura, o Scrunny usa o Vision da Apple para ler o texto no Mac e o salva como `text` no `.meta.json`. Os prints antigos entram no índice de busca local em segundo plano. Os resultados são atualizados conforme os prints ficam disponíveis na busca. Capturas feitas por um agente ficam marcadas com `"origin": "agent"` na origem.
 
 ## Privacidade
 
@@ -238,4 +248,4 @@ O texto é reconhecido com o Vision da Apple depois de cada captura, em baixa pr
 - Os [agentes (MCP)](#-agentes-mcp) falam com o app só por um socket local, que só o seu usuário lê, e não fazem nenhuma requisição de rede. Depois de conectado, um agente consegue capturar a tela sem pedir a cada vez, então conecte só agentes em que você confia.
 - O reconhecimento de texto (OCR) roda no Mac, com o Vision da Apple.
 - A única permissão pedida é Gravação de Tela. O macOS pode pedir acesso à Mesa quando o Scrunny salva lá.
-- O app e o título da janela de origem ficam só no `.meta.json` local de cada captura.
+- O Scrunny salva o app de origem e o título da janela no `.meta.json` para organizar as capturas. O índice de busca local também guarda o nome e o identificador do app e o texto reconhecido. Antes de compartilhar uma pasta `.scrunny`, confira se o título ou o texto contêm informações privadas.

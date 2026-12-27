@@ -53,7 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self?.library.flush()
         }
         UpdateCenter.shared.start()
-        Exporter.prepareFolder()
         isReady = true
         defer { openProjects([]) }
         guard SetupModel.isCompleted else {

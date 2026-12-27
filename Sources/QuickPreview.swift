@@ -116,7 +116,7 @@ final class QuickPreviewModel: ObservableObject {
     @Published private(set) var isPending = false
     @Published private(set) var progress: Double?
     private var closesAfterRender = false
-    private(set) var file: URL?
+    private var promisedDrag = false
     var onEdit: (() -> Void)?
     var onClose: (() -> Void)?
     var onRenderEnd: (() -> Void)?
@@ -163,12 +163,7 @@ final class QuickPreviewModel: ObservableObject {
 
     private func renderVideo(then finish: @escaping @MainActor (URL) -> Void) {
         guard isVideo, let capture, !isPreparing else { return }
-        if let file {
-            finish(file)
-            return
-        }
         if let fresh = RecordingDelivery.shared.freshDeliverable(capture, name: name) {
-            file = fresh
             finish(fresh)
             return
         }
@@ -178,7 +173,6 @@ final class QuickPreviewModel: ObservableObject {
                 let file = try await RecordingDelivery.shared.deliverable(capture, name: name) { [weak self] value in
                     self?.progress = min(1, max(0, value))
                 }
-                self.file = file
                 endRender(succeeded: true)
                 finish(file)
             } catch {
@@ -211,10 +205,11 @@ final class QuickPreviewModel: ObservableObject {
     }
 
     func dragEnded() {
-        guard isVideo, file == nil else {
+        guard promisedDrag else {
             onClose?()
             return
         }
+        promisedDrag = false
         closesAfterRender = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             MainActor.assumeIsolated {
@@ -226,9 +221,13 @@ final class QuickPreviewModel: ObservableObject {
     }
 
     func dragWriter() -> NSPasteboardWriting? {
-        if let file { return file as NSURL }
+        promisedDrag = false
         guard !isVideo else {
             guard let capture, !isPreparing else { return nil }
+            if let fresh = RecordingDelivery.shared.freshDeliverable(capture, name: name) {
+                return fresh as NSURL
+            }
+            promisedDrag = true
             return RecordingPromiseProvider(
                 capture: capture,
                 name: name,

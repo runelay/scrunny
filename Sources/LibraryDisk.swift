@@ -89,7 +89,11 @@ struct LibraryDisk {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures")
     }
 
-    static var standard = LibraryDisk(pictures: pictures)
+    static var projectsRoot: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Scrunny Projects", isDirectory: true)
+    }
+
+    static var standard = LibraryDisk(root: projectsRoot)
 
     static func isCaptureExtension(_ ext: String) -> Bool {
         let ext = ext.lowercased()
@@ -102,13 +106,6 @@ struct LibraryDisk {
 
     init(root: URL) {
         self.root = root
-    }
-
-    init(pictures: URL) {
-        let current = pictures.appendingPathComponent(Self.rootName, isDirectory: true)
-        let legacy = pictures.appendingPathComponent(Migration.legacyRootName, isDirectory: true)
-        let files = FileManager.default
-        root = !files.fileExists(atPath: current.path) && files.fileExists(atPath: legacy.path) ? legacy : current
     }
 
     let root: URL

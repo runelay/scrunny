@@ -96,10 +96,18 @@ final class LibraryWindow: NSWindow, NSDraggingDestination {
             }
             return
         }
-        if event.keyCode == 53, isEditingText {
-            library.query = ""
-            focusGrid()
-            return
+        if event.keyCode == 53 {
+            if let editor = firstResponder as? NSTextView, editor.hasMarkedText() {
+                return super.sendEvent(event)
+            }
+            if !library.query.isEmpty, isEditingText || library.selection.isEmpty {
+                library.query = ""
+                return
+            }
+            if isEditingText {
+                focusGrid()
+                return
+            }
         }
         super.sendEvent(event)
     }

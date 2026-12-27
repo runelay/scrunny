@@ -159,7 +159,7 @@ security delete-identity -c "Scrunny Local"
 1. If Scrunny uses ⌘⇧4, open **Ajustes** (⌘,) and click **Devolver ⌘⇧4 ao macOS** first. Otherwise the system shortcut stays off.
 2. Turn off **Abrir na inicialização** in **Ajustes** and quit from the menu bar icon.
 3. Delete `/Applications/Scrunny.app` and remove the certificate as above.
-4. Your captures stay in `~/Pictures/Scrunny`. Delete that folder only if you no longer want them.
+4. Your screenshots and recordings stay in `~/Scrunny Projects`. Check for projects and exported files you want to keep before deleting the folder.
 
 ### Compatibility
 
@@ -218,7 +218,7 @@ Once a day at most, Scrunny asks GitHub's public API which release is the latest
 
 | Library | |
 |---|---|
-| ⌘K | Search by name, folder or date |
+| ⌘K | Search by name, folder, date, app, or text in screenshots. You can enter multiple words and skip accents. |
 | Click, ⌘-click, ⇧-click, ⌘A | Select |
 | Double click, Return | Open in the editor |
 | ⌘C | Copy framed |
@@ -253,23 +253,32 @@ Sorting uses the app under the pointer when the selection ends. For browsers, th
 
 ## 📁 Where captures live
 
+Scrunny automatically saves screenshots and editable recordings in `~/Scrunny Projects`. The first time you open Scrunny after updating, it moves your existing library from `~/Pictures/Scrunny` into this folder.
+
 ```
-~/Pictures/Scrunny/
-  Captura 2026-11-28 15.42.10.scrunny/   one folder per capture
+~/Scrunny Projects/
+  Homepage.scrunny/                      screenshot package
     original.png                         untouched
     .meta.json                           annotations, background, margin, corners, date, source app
     .thumb-2.jpg                         framed thumbnail (up to 640 px)
+  Walkthrough.scrunnyrec/                editable recording package
+    screen.mp4                           original recording
+    project.json                         edits, when present
   Safari/                                a folder (up to 2 levels)
     .scrunny-folder                      folder color and app
-    Captura ….scrunny/
+    Screenshot ….scrunny/
   .scrunny/                              settings.json, backgrounds/, incoming/
 ```
 
 The framed image is rendered when you copy, save or drag. If `.meta.json` is missing or broken, the capture stays in the library with the default background.
 
+**Settings → Recording → Export folder** sets the default destination for exported videos and project copies. Changing it leaves your library in place.
+
+**Export a copy of the project…** creates a single editable `.scrunny` file. Screenshots use the same extension for a package. The exported project includes the original recording, even the parts you cut, covered or blurred. To share only the edited result, export an MP4 or GIF and review it first.
+
 ## 🤖 Agents (MCP)
 
-Claude Code, Codex, Cursor and any other MCP client can take, find, read, name and organize your screenshots. The agent starts `Scrunny --mcp`, a small bridge that talks to the running app over a local socket (`~/Pictures/Scrunny/.scrunny/agent.sock`, readable only by you), so captures use the app's Screen Recording permission and the library updates live. If Scrunny is closed, the bridge opens it in the background.
+Claude Code, Codex, Cursor and any other MCP client can take, find, read, name and organize your screenshots. The agent starts `Scrunny --mcp`, a small bridge that talks to the running app over a local socket (`~/Scrunny Projects/.scrunny/agent.sock`, readable only by you), so captures use the app's Screen Recording permission and the library updates live. If Scrunny is closed, the bridge opens it in the background.
 
 **Setup.** In **Ajustes → Agentes**, click **Conectar ao Claude Code**, or run:
 
@@ -321,7 +330,7 @@ For Cursor, Codex and other clients that take a JSON config:
 - "Rename today's screenshots to describe what's in them and move the Figma ones to Design/Mockups."
 - "Capture the simulator, then copy it framed so I can paste it in the PR."
 
-Text is recognized with Apple's Vision framework after each capture, at low priority, and stored as `text` in `.meta.json`. Older captures are read when a search needs them, a few at a time. Captures taken by an agent are marked with `"origin": "agent"` in their source.
+Scrunny uses Apple’s Vision framework to read text on your Mac after each capture and saves it as `text` in `.meta.json`. It adds older screenshots to the local search index in the background. Search results update as more screenshots become searchable. Captures taken by an agent are marked with `"origin": "agent"` in their source.
 
 ## 🔒 Privacy
 
@@ -331,7 +340,7 @@ Text is recognized with Apple's Vision framework after each capture, at low prio
 - Text recognition (OCR) runs on the Mac with Apple's Vision framework.
 - The only permission it asks for is Screen Recording. It does not ask for Accessibility. macOS may ask for access to the Desktop folder when Scrunny saves there.
 - The capture itself is taken by macOS (`/usr/sbin/screencapture`).
-- The source app and its window title are read at capture time to sort the file, and stored only in `.meta.json`. A window title can hold private text, so keep that in mind before sharing a `.scrunny` folder.
+- Scrunny saves the source app and window title in `.meta.json` to organize captures. Its local search index also stores the app name, bundle ID, and recognized text. Check the window title and text for private information before sharing a `.scrunny` folder.
 - **Pixelate covers the image you export, not the original.** `original.png` stays untouched on disk. Share the copied or saved image, not the folder.
 - While the thumbnail is visible, Scrunny listens for mouse clicks to know when to hide it. It stops when the thumbnail goes away.
 

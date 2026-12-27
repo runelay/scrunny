@@ -181,16 +181,25 @@ final class Library: ObservableObject {
         }
     }
     @Published private(set) var visible: [CaptureItem] = []
+    @Published private(set) var isSearching = false
+    @Published private(set) var pendingSearchCount = 0
+    @Published private(set) var searchUnavailable = false
     @Published private(set) var folderCounts: [String: Int] = [:]
     @Published private(set) var unfiledCount = 0
     @Published private(set) var todayCount = 0
     @Published private(set) var totalBytes: Int64 = 0
     @Published private(set) var hasLoaded = false
     @Published private(set) var job: BackgroundJob?
-    @Published var section: LibrarySection = .all { didSet { if section != oldValue { selection = []; refreshVisible() } } }
-    @Published var query = "" { didSet { if query != oldValue { refreshVisible() } } }
+    @Published var section: LibrarySection = .all { didSet { if section != oldValue { selection = []; refreshVisible(changedScope: true) } } }
+    @Published var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            if !selection.isEmpty { selection = [] }
+            refreshVisible()
+        }
+    }
     @Published var sort: SortOrder = .newest { didSet { if sort != oldValue { refreshVisible() } } }
-    @Published var filter: MediaFilter = .all { didSet { if filter != oldValue { refreshVisible() } } }
+    @Published var filter: MediaFilter = .all { didSet { if filter != oldValue { refreshVisible(changedScope: true) } } }
     @Published var selection: Set<String> = [] { didSet { if selection != oldValue, toast != nil { dismissToast() } } }
     @Published var dialog: LibraryDialog?
     @Published var toast: LibraryToast?
@@ -207,7 +216,10 @@ final class Library: ObservableObject {
     var onBackgroundChanged: (([URL], BackgroundStyle) -> Void)?
 
     private let disk = LibraryDisk.standard
-    private let queue = DispatchQueue(label: "com.andersonbr.scrunny.library", qos: .userInitiated)
+    nonisolated static let diskQueue = DispatchQueue(label: "com.andersonbr.scrunny.library", qos: .userInitiated)
+    private let queue = Library.diskQueue
+    private var indexFlag: CancelFlag?
+    private var searchFlag: CancelFlag?
     private let jobQueue = DispatchQueue(label: "com.andersonbr.scrunny.backgrounds", qos: .utility)
     private let economyQueue = DispatchQueue(label: "com.andersonbr.scrunny.economy", qos: .utility)
     private var economyFlag: CancelFlag?
@@ -251,7 +263,7 @@ final class Library: ObservableObject {
     }
 
     var cardFolders: [FolderInfo] {
-        guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         let cards: [FolderInfo]
         switch section {
         case .all: cards = subfolders(of: nil)
@@ -295,6 +307,14 @@ final class Library: ObservableObject {
         guard isActive else { return }
         isActive = false
         token += 1
+        indexFlag?.set()
+        indexFlag = nil
+        searchFlag?.set()
+        searchFlag = nil
+        LibrarySearchService.shared.deactivate()
+        pendingSearchCount = 0
+        isSearching = false
+        searchUnavailable = false
         if let stream {
             FSEventStreamStop(stream)
             FSEventStreamInvalidate(stream)
@@ -358,16 +378,17 @@ final class Library: ObservableObject {
             if !waits { DispatchQueue.main.async { then(result) } }
             guard scans else { return }
             let snapshot = disk.scan(cache: scanCache)
+            let entries = scanCache.entries
             DispatchQueue.main.async {
                 if waits { then(result) }
                 if current == self.token, self.isActive {
-                    self.apply(snapshot)
+                    self.apply(snapshot, entries: entries)
                 }
             }
         }
     }
 
-    private func apply(_ snapshot: LibrarySnapshot) {
+    private func apply(_ snapshot: LibrarySnapshot, entries: [String: ScanCache.Entry]) {
         hasLoaded = true
         if folderInfos != snapshot.folders {
             withAnimation(Theme.spring) { folderInfos = snapshot.folders }
@@ -375,11 +396,22 @@ final class Library: ObservableObject {
         if case .folder(let name) = section, !folders.contains(name) {
             section = .all
         }
-        setItems(snapshot.items)
+        setItems(snapshot.items) { entries[$0] != nil }
     }
 
-    private func setItems(_ newItems: [CaptureItem]) {
+    private func setItems(_ newItems: [CaptureItem], contains: (String) -> Bool) {
         items = newItems
+        indexFlag?.set()
+        let flag = CancelFlag()
+        indexFlag = flag
+        LibrarySearchService.shared.synchronize(newItems, cancelled: flag) { [weak self] count, failed in
+            guard let self, self.isActive, self.indexFlag === flag else { return }
+            self.searchIndexChanged(pending: count, failed: failed)
+        }
+        if !visible.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let retained = visible.filter { contains($0.id) }
+            if retained.count != visible.count { setVisible(retained) }
+        }
         var counts: [String: Int] = [:]
         var totals: [String: Int] = [:]
         var latest: [String: [CaptureItem]] = [:]
@@ -413,9 +445,56 @@ final class Library: ObservableObject {
         refreshVisible()
     }
 
-    private func refreshVisible() {
+    private func searchIndexChanged(pending: Int, failed: Bool) {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finishing = !failed && pending == 0 && pendingSearchCount > 0 && !needle.isEmpty && visible.isEmpty
+        if finishing, !isSearching { isSearching = true }
+        if pendingSearchCount != pending { pendingSearchCount = pending }
+        if searchUnavailable != failed { searchUnavailable = failed }
+        guard !needle.isEmpty else { return }
+        if failed {
+            searchFlag?.set()
+            searchFlag = nil
+            if isSearching { isSearching = false }
+            setVisible([])
+        } else if searchFlag == nil {
+            search(needle, refreshing: !finishing)
+        }
+    }
+
+    private func search(_ needle: String, refreshing: Bool) {
+        let flag = CancelFlag()
+        searchFlag = flag
+        if !refreshing, !isSearching { isSearching = true }
+        LibrarySearchService.shared.search(
+            needle, section: section, filter: filter, sort: sort,
+            startOfDay: Calendar.current.startOfDay(for: Date()),
+            cancelled: flag, refreshing: refreshing
+        ) { [weak self] matches in
+            guard let self, self.isActive, self.searchFlag === flag else { return }
+            self.searchFlag = nil
+            if self.searchUnavailable != (matches == nil) { self.searchUnavailable = matches == nil }
+            self.setVisible(matches ?? [])
+            if self.isSearching { self.isSearching = false }
+        }
+    }
+
+    private func refreshVisible(changedScope: Bool = false) {
+        guard isActive else { return }
+        searchFlag?.set()
+        searchFlag = nil
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !needle.isEmpty {
+            if changedScope { setVisible([]) }
+            guard hasLoaded else {
+                if !isSearching { isSearching = true }
+                return
+            }
+            search(needle, refreshing: false)
+            return
+        }
+        if isSearching { isSearching = false }
         let startOfDay = Calendar.current.startOfDay(for: Date())
-        let needle = query.trimmingCharacters(in: .whitespaces)
         var result = items.filter { item in
             switch section {
             case .all: return true
@@ -427,22 +506,20 @@ final class Library: ObservableObject {
         if filter != .all {
             result = result.filter { $0.isVideo == (filter == .videos) }
         }
-        if !needle.isEmpty {
-            result = result.filter {
-                $0.name.localizedStandardContains(needle)
-                    || ($0.folder?.localizedStandardContains(needle) ?? false)
-                    || Format.date($0.createdAt).localizedStandardContains(needle)
-            }
-        }
         switch sort {
         case .newest: result.sort { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
         case .oldest: result.sort { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
         case .largest: result.sort { ($0.bytes, $0.id) > ($1.bytes, $1.id) }
         }
+        setVisible(result)
+    }
+
+    private func setVisible(_ result: [CaptureItem]) {
         if visible != result {
             visible = result
         }
-        let remaining = selection.intersection(result.map(\.id))
+        guard !selection.isEmpty else { return }
+        let remaining = selection.intersection(result.lazy.map(\.id))
         if remaining != selection {
             selection = remaining
         }
@@ -662,7 +739,7 @@ final class Library: ObservableObject {
         let disk = disk
         let moved = Set(urls.map(\.path))
         if section == .unfiled {
-            setItems(items.filter { !moved.contains($0.id) })
+            setItems(items.filter { !moved.contains($0.id) }) { !moved.contains($0) }
         }
         perform({ (urls.compactMap { try? disk.moveCapture($0, toFolder: folder) }, disk.trashEmptyAppFolders()) }, then: { [weak self] relocations, emptied in
             guard let self else { return }
@@ -700,7 +777,7 @@ final class Library: ObservableObject {
         let urls = targets.map(\.url)
         let removed = Set(urls.map(\.path))
         onWillRemove?(urls)
-        setItems(items.filter { !removed.contains($0.id) })
+        setItems(items.filter { !removed.contains($0.id) }) { !removed.contains($0) }
         let disk = disk
         perform({ (urls.compactMap { try? disk.trashCapture($0) }, disk.trashEmptyAppFolders()) }, then: { [weak self] relocations, emptied in
             let failed = urls.count - relocations.count

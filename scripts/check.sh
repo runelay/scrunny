@@ -15,6 +15,11 @@ typecheck() {
   xcrun swiftc -typecheck -whole-module-optimization -suppress-warnings -swift-version 5 "$@" -target arm64-apple-macos13.0 -sdk "$SDK" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "${WEBP_FLAGS[@]}" Sources/*.swift "${ENGINE_SOURCES[@]}"
 }
 
+projects_migration_checks() {
+  xcrun swiftc -swift-version 5 -parse-as-library -sdk "$SDK" -o "$WORK/projects-migration-check" Sources/ProjectsMigration.swift Tools/ProjectsMigrationCheck.swift
+  "$WORK/projects-migration-check"
+}
+
 recording_checks() {
   xcrun swiftc -swift-version 5 -parse-as-library -sdk "$SDK" -o "$WORK/recording-check" "${ENGINE_FLAGS[@]+"${ENGINE_FLAGS[@]}"}" "$ENGINE_DIR/swift/RecordingMotion.swift" "$ENGINE_DIR/swift/RecordingSensitive.swift" "$ENGINE_DIR/swift/RecordingTimelineSelection.swift" "$ENGINE_DIR/swift/RecordingTranscriptEdit.swift" Sources/FrameMargin.swift "$ENGINE_DIR/checks/RecordingCheck.swift"
   "$WORK/recording-check"
@@ -40,6 +45,7 @@ start() {
 }
 
 start "Typechecking the app (arm64, macOS 13)..." typecheck
+start "Checking the projects folder migration..." projects_migration_checks
 if [ -n "$ENGINE_DIR" ]; then
   start "Typechecking the demo build..." typecheck -D DEMO
   start "Running recording checks..." recording_checks

@@ -8,6 +8,7 @@ struct Migration {
     static let legacySupportName = ".moldura"
     private static let doneKey = "migratedFromMoldura"
     private static let defaultsKey = "migratedMolduraDefaults"
+    static var isComplete: Bool { UserDefaults.standard.bool(forKey: doneKey) }
 
     let pictures: URL
     var files: FileManager { .default }
@@ -16,7 +17,7 @@ struct Migration {
 
     static func runIfNeeded(pictures: URL, legacyAppIsRunning: Bool) -> Bool {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: doneKey) else { return false }
+        guard !isComplete else { return false }
         var copiedLegacyDefaults = false
         if !defaults.bool(forKey: defaultsKey) {
             if let legacy = defaults.persistentDomain(forName: legacyDomain) {

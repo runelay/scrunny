@@ -425,6 +425,10 @@ struct LibraryGrid: NSViewRepresentable {
         private var isApplying = false
         private var hasSnapshot = false
         private var shownSection: LibrarySection?
+        private var shownQuery = ""
+        private var showsSearch = false
+        private var shownFolders: [FolderInfo] = []
+        private var shownSelection: Set<String> = []
         private var showsList = false
         private var headerHeight: CGFloat = 0
         private var cloudStamp = 0
@@ -477,21 +481,32 @@ struct LibraryGrid: NSViewRepresentable {
 
         func update() {
             let changedSection = shownSection != library.section
+            let changedMode = showsList != library.showsList
             shownSection = library.section
-            updateLayout()
+            let query = library.query.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasQuery = !query.isEmpty
+            let searchUpdate = hasQuery || showsSearch || !shownQuery.isEmpty
+            let changedQuery = query != shownQuery && !library.isSearching && (query.isEmpty || !library.searchUnavailable)
             let items = library.visible
-            if items != shown || !hasSnapshot {
-                let sameOrder = items.map(\.id) == shown.map(\.id) && hasSnapshot
-                let animate = !shown.isEmpty && items.count < 400 && shown.count < 400
+            if !hasSnapshot || changedSection || changedMode || showsSearch != hasQuery
+                || items.isEmpty != shown.isEmpty || shownFolders != library.folderInfos {
+                showsSearch = hasQuery
+                shownFolders = library.folderInfos
+                updateLayout()
+            }
+            let changedItems = !hasSnapshot || items != shown
+            if changedItems {
+                let sameOrder = hasSnapshot && items.count == shown.count && items.elementsEqual(shown, by: { $0.id == $1.id })
+                let animate = !changedSection && !searchUpdate && !shown.isEmpty && items.count < 400 && shown.count < 400
                 shown = items
-                lookup = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                lookup = Dictionary(items.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 if !sameOrder {
                     var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
                     snapshot.appendSections([0])
                     snapshot.appendItems(items.map(\.id))
                     hasSnapshot = true
                     isApplying = true
-                    dataSource?.apply(snapshot, animatingDifferences: animate && !changedSection)
+                    dataSource?.apply(snapshot, animatingDifferences: animate)
                     isApplying = false
                 }
                 reconfigureVisible()
@@ -499,8 +514,12 @@ struct LibraryGrid: NSViewRepresentable {
                 reconfigureVisible()
             }
             cloudStamp = Cloud.shared.stamp
-            syncSelection()
-            if changedSection {
+            if changedItems || changedMode || changedSection || shownSelection != library.selection {
+                syncSelection()
+                shownSelection = library.selection
+            }
+            if changedQuery { shownQuery = query }
+            if changedSection || changedQuery {
                 collection?.scroll(.zero)
             }
         }

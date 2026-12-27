@@ -4,7 +4,17 @@ enum AgentSocket {
     static let fileName = "agent.sock"
 
     static var path: String {
-        LibraryDisk.standard.supportDirectory.appendingPathComponent(fileName).path
+        path(in: .standard)
+    }
+
+    private static func path(in disk: LibraryDisk) -> String {
+        disk.supportDirectory.appendingPathComponent(fileName).path
+    }
+
+    static func isServing(in disk: LibraryDisk) -> Bool {
+        guard let fd = connect(path(in: disk)) else { return false }
+        close(fd)
+        return true
     }
 
     static func address(_ path: String) -> sockaddr_un? {
