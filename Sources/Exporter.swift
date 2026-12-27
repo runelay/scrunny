@@ -63,20 +63,25 @@ enum Exporter {
                 return URL(fileURLWithPath: path, isDirectory: true)
             }
         }
-        return defaultRecordingsFolder
+        return LibraryDisk.projectsRoot
     }
 
-    private static var defaultRecordingsFolder: URL {
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Scrunny Projects", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
-    static func prepareFolder() {
-        let key = "createdProjectsFolder"
-        guard RecordingSettingsPane.isAvailable, !UserDefaults.standard.bool(forKey: key) else { return }
-        _ = defaultRecordingsFolder
-        UserDefaults.standard.set(true, forKey: key)
+    static func recordingsFolderRelocation(from source: URL, to destination: URL) -> (() -> Void)? {
+        let defaults = UserDefaults.standard
+        guard let path = defaults.string(forKey: recordingsFolderKey), path.hasPrefix("/") else { return nil }
+        let folder = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        let root = source.standardizedFileURL
+        if folder.path == root.path {
+            return { defaults.set(destination.path, forKey: recordingsFolderKey) }
+        }
+        guard folder.pathComponents.starts(with: root.pathComponents),
+              let reference = CFURLCreateFileReferenceURL(nil, folder as CFURL, nil)?.takeRetainedValue() else { return nil }
+        return {
+            guard let moved = CFURLCreateFilePathURL(nil, reference, nil)?.takeRetainedValue() else { return }
+            let url = (moved as URL).standardizedFileURL
+            guard url.pathComponents.starts(with: destination.standardizedFileURL.pathComponents) else { return }
+            defaults.set(url.path, forKey: recordingsFolderKey)
+        }
     }
 
     static func saveToDesktop(_ png: Data, name: String) -> URL? {
