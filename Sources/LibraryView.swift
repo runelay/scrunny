@@ -108,25 +108,7 @@ struct Sidebar: View {
             .padding(.horizontal, 8)
             .padding(.bottom, 14)
 
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .medium))
-                TextField(L10n.tr("library.search"), text: $library.query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
-                    .focused($searchFocused)
-                Text("⌘K")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(Theme.dimText)
-                    .padding(.horizontal, 5)
-                    .frame(height: 16)
-                    .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(Theme.control))
-            }
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.fill))
-            .padding(.bottom, 12)
-            .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
+            searchField.padding(.bottom, 12)
 
             Button {
                 library.onRecord?()
@@ -200,6 +182,54 @@ struct Sidebar: View {
         .coordinateSpace(name: "sidebar")
         .ignoresSafeArea()
         .onPreferenceChange(SidebarFramesKey.self, perform: onFrames)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(searchFocused ? Theme.emphasis : Theme.secondaryText)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            TextField(L10n.tr("library.search"), text: $library.query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.primaryText)
+                .focused($searchFocused)
+                .accessibilityLabel(L10n.tr("library.search.help"))
+                .help(L10n.tr("library.search.help"))
+            Group {
+                if library.query.isEmpty {
+                    Text("⌘K")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Theme.dimText)
+                        .frame(width: 26, height: 16)
+                        .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(Theme.control))
+                        .accessibilityHidden(true)
+                } else {
+                    Button {
+                        library.query = ""
+                        searchFocused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(ClickableButtonStyle())
+                    .help(L10n.tr("library.search.clear"))
+                    .accessibilityLabel(L10n.tr("library.search.clear"))
+                }
+            }
+            .frame(width: 26)
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 7)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).fill(Theme.fill))
+        .contentShape(Rectangle())
+        .onTapGesture { searchFocused = true }
+        .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
     }
 
     private func navLabel(_ title: String, symbol: String, badge: Int) -> some View {
@@ -445,21 +475,22 @@ struct LibraryHeader: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
+        let search = emptySearch
+        return VStack(spacing: 8) {
             Group {
                 if library.items.isEmpty {
                     MarkView(size: 32)
                 } else {
-                    Image(systemName: "square.dashed")
+                    Image(systemName: search?.symbol ?? "square.dashed")
                         .font(.system(size: 34, weight: .light))
                         .foregroundStyle(Theme.silverGradient)
                 }
             }
             .frame(height: 40)
-            Text(emptyTitle)
+            Text(search?.title ?? emptyTitle)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-            Text(emptyHint)
+            Text(search?.hint ?? emptyHint)
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -469,9 +500,23 @@ struct LibraryHeader: View {
         .transition(.opacity)
     }
 
+    private var emptySearch: (symbol: String, title: String, hint: String)? {
+        guard !library.items.isEmpty, !library.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if library.searchUnavailable {
+            return ("exclamationmark.circle", L10n.tr("library.search.unavailable"), L10n.tr("library.empty.unavailable_hint"))
+        }
+        if library.pendingSearchCount > 0, library.filter != .videos {
+            return ("text.viewfinder", L10n.tr("library.empty.indexing"), L10n.tr("library.search.indexing_hint"))
+        }
+        if library.isSearching {
+            return ("magnifyingglass", L10n.tr("library.search.searching"), "")
+        }
+        let hint = library.filter == .videos ? "library.empty.no_results_hint" : "library.empty.no_text_results_hint"
+        return ("magnifyingglass", L10n.tr("library.empty.no_results"), L10n.tr(hint))
+    }
+
     private var emptyTitle: String {
         if library.items.isEmpty { return L10n.tr("library.empty.no_captures") }
-        if !library.query.trimmingCharacters(in: .whitespaces).isEmpty { return L10n.tr("library.empty.no_results") }
         if library.filter != .all { return L10n.tr("library.empty.nothing") }
         if case .folder = library.section { return L10n.tr("library.empty.folder") }
         return L10n.tr("library.empty.nothing")
@@ -479,10 +524,9 @@ struct LibraryHeader: View {
 
     private var emptyHint: String {
         if library.filter != .all, !library.items.isEmpty { return "" }
-        if case .folder = library.section, !library.items.isEmpty, library.query.isEmpty {
+        if case .folder = library.section, !library.items.isEmpty {
             return L10n.tr("library.empty.folder_hint")
         }
-        if !library.items.isEmpty, !library.query.isEmpty { return L10n.tr("library.empty.no_results_hint") }
         return L10n.tr("library.empty.capture_hint", hotKey.spec.label)
     }
 }
@@ -514,6 +558,41 @@ struct UnevenTopShape: Shape {
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+private struct LibrarySearchStatus: View {
+    let pending: Int
+    let unavailable: Bool
+    let searching: Bool
+    @State private var showActivity = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if unavailable {
+                Image(systemName: "exclamationmark.circle")
+                Text(L10n.tr("library.search.unavailable"))
+            } else if showActivity, pending > 0 {
+                Image(systemName: "text.viewfinder")
+                Text(pending == 1 ? L10n.tr("library.search.pending.one") : L10n.tr("library.search.pending.other", pending))
+                    .monospacedDigit()
+                    .help(L10n.tr("library.search.indexing_hint"))
+            } else if showActivity, searching {
+                Image(systemName: "magnifyingglass")
+                Text(L10n.tr("library.search.searching"))
+            }
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(Theme.secondaryText)
+        .accessibilityElement(children: .combine)
+        .task(id: pending > 0 || searching) {
+            guard pending > 0 || searching else {
+                showActivity = false
+                return
+            }
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            if !Task.isCancelled { showActivity = true }
+        }
     }
 }
 
@@ -593,6 +672,12 @@ struct LibraryView: View {
                 }
             }
             Spacer(minLength: 0)
+            LibrarySearchStatus(
+                pending: library.pendingSearchCount,
+                unavailable: library.searchUnavailable,
+                searching: library.isSearching && !library.visible.isEmpty
+            )
+            .layoutPriority(1)
         }
         .font(.system(size: 12.5))
         .lineLimit(1)
