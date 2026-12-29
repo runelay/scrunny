@@ -18,6 +18,39 @@ private func stopLaunch(_ detail: String) -> Never {
 }
 
 @MainActor
+private func otherInstanceIsRunning() -> Bool {
+    NSRunningApplication.runningApplications(withBundleIdentifier: SystemChecks.bundleIdentifier)
+        .contains { $0.processIdentifier != getpid() && !$0.isTerminated }
+}
+
+private let layoutKey = "organizedScrunnyProjects"
+
+@MainActor
+private func organizeLibrary(at root: URL) throws {
+    let defaults = UserDefaults.standard
+    let custom = defaults.string(forKey: Exporter.recordingsFolderKey)
+        .flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil }
+    let migration = ProjectsMigration(
+        source: nil, destination: root, exports: Exporter.defaultRecordingsFolder, customExports: custom
+    )
+    if defaults.bool(forKey: layoutKey) {
+        try migration.prepareRoots()
+        return
+    }
+    if otherInstanceIsRunning() || AgentSocket.isServing(in: .standard) {
+        guard try migration.isOrganized() else { stopLaunch(L10n.tr("library.projects.busy")) }
+        try migration.prepareRoots()
+        return
+    }
+    let relocateExports = Exporter.recordingsFolderRelocation(from: root, to: root)
+    let isComplete = try migration.organize()
+    relocateExports?()
+    if isComplete {
+        defaults.set(true, forKey: layoutKey)
+    }
+}
+
+@MainActor
 private func prepareLibrary() throws {
     func mayExist(_ url: URL) -> Bool {
         var status = stat()
@@ -29,6 +62,7 @@ private func prepareLibrary() throws {
     let defaults = UserDefaults.standard
     if defaults.bool(forKey: doneKey) {
         try ProjectsMigration(source: nil, destination: destination).run()
+        try organizeLibrary(at: destination)
         return
     }
     let migration = Migration(pictures: LibraryDisk.pictures)
@@ -37,9 +71,7 @@ private func prepareLibrary() throws {
     let hasLibrary = hasLegacy || mayExist(source)
     let legacyAppIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Migration.legacyDomain).isEmpty
     if hasLibrary {
-        let otherInstance = NSRunningApplication.runningApplications(withBundleIdentifier: SystemChecks.bundleIdentifier)
-            .contains { $0.processIdentifier != getpid() && !$0.isTerminated }
-        if otherInstance || (legacyAppIsRunning && !Migration.isComplete)
+        if otherInstanceIsRunning() || (legacyAppIsRunning && !Migration.isComplete)
             || AgentSocket.isServing(in: LibraryDisk(root: source)) || AgentSocket.isServing(in: .standard) {
             stopLaunch(L10n.tr("library.projects.busy"))
         }
@@ -51,11 +83,15 @@ private func prepareLibrary() throws {
         stopLaunch(L10n.tr("library.projects.check_access"))
     }
     let relocateExports = hasLibrary ? Exporter.recordingsFolderRelocation(from: source, to: destination) : nil
+    if hasLibrary {
+        defaults.removeObject(forKey: layoutKey)
+    }
     try ProjectsMigration(source: source, destination: destination).run()
     relocateExports?()
     if Migration.isComplete {
         defaults.set(true, forKey: doneKey)
     }
+    try organizeLibrary(at: destination)
 }
 
 MainActor.assumeIsolated {
