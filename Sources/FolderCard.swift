@@ -305,7 +305,7 @@ struct FolderMenu: View {
     let folder: FolderInfo
 
     private var names: [String] {
-        ["lilac", "blue", "yellow", "orange", "green", "pink", "silver"].map { L10n.tr("library.color.\($0)") }
+        ["sky", "blue", "yellow", "orange", "green", "pink", "silver"].map { L10n.tr("library.color.\($0)") }
     }
 
     var body: some View {

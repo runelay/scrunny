@@ -236,7 +236,7 @@ final class Library: ObservableObject {
         let settings = disk.readSettings()
         let defaults = UserDefaults.standard
         var frame = settings?.defaultFrame ?? FrameSettings(
-            background: BackgroundStyle.style(for: defaults.string(forKey: "backgroundID") ?? "violet"),
+            background: BackgroundStyle.style(for: defaults.string(forKey: "backgroundID") ?? BackgroundStyle.sky.id),
             padding: defaults.object(forKey: "padding") as? Double ?? FrameSettings.fallback.padding,
             cornerRadius: defaults.object(forKey: "cornerRadius") as? Double ?? FrameSettings.fallback.cornerRadius
         )

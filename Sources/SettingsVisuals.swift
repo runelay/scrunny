@@ -336,7 +336,7 @@ private struct ClipArt: View {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(Theme.accentGradient)
                 .frame(width: 38, height: 26)
-                .overlay { Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(.white) }
+                .overlay { Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(Theme.accentForeground) }
             Image(systemName: "arrow.right")
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(Theme.dimText)
@@ -367,7 +367,7 @@ struct FormatArt: View {
                 .overlay {
                     Image(systemName: loops ? "repeat" : "play.fill")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.accentForeground)
                 }
         }
     }

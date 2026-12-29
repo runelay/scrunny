@@ -259,7 +259,7 @@
 "library.folder.color" = "Cor";
 "library.folder.delete" = "Apagar pasta";
 "library.color.automatic" = "Automática";
-"library.color.lilac" = "Lilás";
+"library.color.sky" = "Azul-céu";
 "library.color.blue" = "Azul";
 "library.color.yellow" = "Amarelo";
 "library.color.orange" = "Laranja";
@@ -401,6 +401,7 @@
 "background.frame.padding" = "Margem";
 "background.frame.corners" = "Cantos";
 "background.style.none" = "Sem moldura";
+"background.style.sky" = "Azul-céu";
 "background.style.violet" = "Violeta";
 "background.style.sunset" = "Pôr do sol";
 "background.style.ocean" = "Oceano";
@@ -938,7 +939,7 @@
 "video.marker.remove" = "Remover marcador";
 "video.marker.help" = "Clique para editar, arraste para mover";
 "video.marker.name" = "Nome do marcador";
-"video.marker.color.indigo" = "Índigo";
+"video.marker.color.indigo" = "Azul-céu";
 "video.marker.color.blue" = "Azul";
 "video.marker.color.green" = "Verde";
 "video.marker.color.orange" = "Laranja";

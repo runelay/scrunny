@@ -99,21 +99,23 @@ struct BackgroundStyle: Identifiable, Equatable, Codable {
     }
 
     static let none = BackgroundStyle(id: "none", name: "Sem moldura", hexColors: [])
+    static let sky = BackgroundStyle(id: "sky", name: "Azul-céu", hexColors: [Theme.accentHex, 0x4388E6])
 
     static let all: [BackgroundStyle] = [
         none,
-        BackgroundStyle(id: "violet", name: "Violeta", hexColors: [0x8E6CFF, 0x4F7BFF]),
+        sky,
         BackgroundStyle(id: "sunset", name: "Pôr do sol", hexColors: [0xFF9A3C, 0xFF4E8A]),
         BackgroundStyle(id: "ocean", name: "Oceano", hexColors: [0x1FA2FF, 0x12D8FA, 0x2BE0B5]),
         BackgroundStyle(id: "mint", name: "Menta", hexColors: [0xA8F0C6, 0x3CC6A4]),
         BackgroundStyle(id: "candy", name: "Algodão-doce", hexColors: [0xFBC2EB, 0xA6C1EE]),
         BackgroundStyle(id: "aurora", name: "Aurora", hexColors: [0x00C9A7, 0x6A5CFF, 0xD16BFF]),
         BackgroundStyle(id: "graphite", name: "Grafite", hexColors: [0x3A3D44, 0x16171B]),
-        BackgroundStyle(id: "clean", name: "Claro", hexColors: [0xF7F7F9, 0xE4E6EB])
+        BackgroundStyle(id: "clean", name: "Claro", hexColors: [0xF7F7F9, 0xE4E6EB]),
+        BackgroundStyle(id: "violet", name: "Violeta", hexColors: [0x8E6CFF, 0x4F7BFF])
     ]
 
     static func style(for id: String) -> BackgroundStyle {
-        all.first { $0.id == id } ?? all[1]
+        all.first { $0.id == id } ?? .sky
     }
 }
 
