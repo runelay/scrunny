@@ -404,9 +404,9 @@ enum Inspector {
         for (name, frame) in frames.sorted(by: { $0.key < $1.key }) {
             print("  ", name, "x", frame.minX, "w", frame.width, "centerOffset", frame.midX - window.frame.width / 2, "midY", frame.midY)
         }
-        if let close = window.standardWindowButton(.closeButton), let zoom = window.standardWindowButton(.zoomButton) {
+        if let close = window.standardWindowButton(.closeButton), let minimize = window.standardWindowButton(.miniaturizeButton) {
             let a = close.convert(close.bounds, to: nil)
-            let b = zoom.convert(zoom.bounds, to: nil)
+            let b = minimize.convert(minimize.bounds, to: nil)
             print("   lights x", a.minX, "to", b.maxX, "midY from top", window.frame.height - a.midY)
         }
         if let top = frames["editor.top.content"], let root = window.contentView?.superview {
