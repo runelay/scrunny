@@ -56,56 +56,163 @@ struct BarIconButton: View {
 struct FormatPanel: View {
     @ObservedObject var model: EditorModel
 
+    private var currentPreset: PlacementPreset? {
+        let scene = model.scene
+        let canvas = scene.canvasSize
+        let fit = scene.fitSize
+        let current = model.composition.placement
+        let tolerance = 0.0001
+        return PlacementPreset.allCases.first { preset in
+            let target = preset.placement(canvas: canvas, fit: fit)
+            return abs(current.x - target.x) < tolerance && abs(current.y - target.y) < tolerance && abs(current.scale - target.scale) < tolerance
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ComposeTitle(text: L10n.tr("editor.format.title"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 6)], alignment: .leading, spacing: 6) {
-                ForEach(CanvasAspect.allCases) { aspect in
-                    Button(aspect.title) { model.setAspect(aspect) }
-                        .buttonStyle(ChipButtonStyle(isActive: model.composition.aspect == aspect))
-                        .inspectFrame("format.\(aspect.rawValue)")
-                }
-            }
-            ComposeTitle(text: L10n.tr("editor.position.title"))
-            VStack(spacing: 2) {
-                ForEach(PlacementPreset.allCases) { preset in
-                    Button {
-                        withAnimation(Theme.spring) { model.applyPreset(preset) }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: preset.symbol)
-                                .font(.system(size: 13, weight: .medium))
-                                .frame(width: 18)
-                            Text(preset.title)
-                                .font(.system(size: 12, weight: .medium))
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Theme.primaryText)
-                        .padding(.horizontal, 8)
-                        .frame(height: 28)
-                        .contentShape(Rectangle())
+        let selected = currentPreset
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                heading(L10n.tr("editor.format.title"))
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
+                        aspectButton(.auto)
+                        aspectButton(.xCarousel)
                     }
-                    .buttonStyle(RowButtonStyle())
+                    HStack(spacing: 6) {
+                        ForEach([CanvasAspect.wide, .classic, .square, .portrait, .story]) { aspect in
+                            aspectButton(aspect)
+                        }
+                    }
                 }
             }
-            Text(L10n.tr("editor.position.hint"))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    heading(L10n.tr("editor.position.title"))
+                    Spacer(minLength: 6)
+                    Text(selected?.title ?? L10n.tr("editor.position.custom"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                HStack(spacing: 6) {
+                    ForEach(PlacementPreset.allCases) { preset in
+                        FormatOption(title: preset.title, selected: preset == selected, height: 40) {
+                            withAnimation(Theme.spring) { model.applyPreset(preset) }
+                        } label: {
+                            PlacementThumbnail(preset: preset)
+                        }
+                    }
+                }
+                positionHint.padding(.top, 2)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Theme.primaryText)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func aspectButton(_ aspect: CanvasAspect) -> some View {
+        let named = aspect == .auto || aspect == .xCarousel
+        return FormatOption(title: aspect.title, selected: model.composition.aspect == aspect, height: named ? 32 : 52) {
+            model.setAspect(aspect)
+        } label: {
+            if named {
+                HStack(spacing: 6) {
+                    Image(systemName: aspect == .auto ? "viewfinder" : "rectangle.split.3x1")
+                    Text(aspect.title)
+                }
+                .font(.system(size: 12, weight: .medium))
+            } else if let ratio = aspect.ratio {
+                VStack(spacing: 4) {
+                    let outline = RoundedRectangle(cornerRadius: Radius.xs * 0.65, style: .continuous)
+                    outline.fill(.foreground).opacity(0.12)
+                        .overlay(outline.strokeBorder(lineWidth: 1.35))
+                        .frame(width: min(24, 20 * ratio), height: min(20, 24 / ratio))
+                        .frame(height: 20)
+                    Text(aspect.title)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                }
+            }
+        }
+        .inspectFrame("format.\(aspect.rawValue)")
+    }
+
+    private var positionHint: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: "M")
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 22, height: 21)
+                .background(Theme.control, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+            Text(L10n.tr("editor.position.gestures"))
                 .font(.system(size: 11))
-                .foregroundStyle(Theme.dimText)
+                .lineSpacing(1)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .foregroundStyle(Theme.secondaryText)
+        .help(L10n.tr("editor.position.hint"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("editor.position.hint"))
     }
 }
 
-struct RowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
-                    .fill(configuration.isPressed ? Theme.controlActive : Theme.control.opacity(0.5))
-            )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
-            .clickableCursor()
+private struct FormatOption<Label: View>: View {
+    let title: String
+    let selected: Bool
+    let height: CGFloat
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .foregroundStyle(selected ? Theme.accentInk : (hovered ? Theme.primaryText : Theme.secondaryText))
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: height)
+                .background(
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .fill(selected ? Theme.badgeFill : (hovered ? Theme.controlActive : Theme.control))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleButtonStyle())
+        .onHover { hovered = $0 }
+        .animation(Theme.spring, value: selected)
+        .animation(.easeOut(duration: 0.12), value: hovered)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct PlacementThumbnail: View {
+    let preset: PlacementPreset
+
+    private var image: CGRect {
+        switch preset {
+        case .center: return CGRect(x: 7, y: 5, width: 16, height: 12)
+        case .large: return CGRect(x: 3, y: 2.5, width: 24, height: 17)
+        case .bleedRight: return CGRect(x: 6, y: 4, width: 28, height: 14)
+        case .bleedBottom: return CGRect(x: 5, y: 5, width: 20, height: 21)
+        case .corner: return CGRect(x: 7, y: 6, width: 27, height: 20)
+        }
+    }
+
+    var body: some View {
+        let canvas = RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+        canvas.fill(.foreground).opacity(0.18)
+            .frame(width: 30, height: 22)
+            .overlay(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: Radius.xs * 0.55, style: .continuous)
+                    .fill(.foreground)
+                    .opacity(0.85)
+                    .frame(width: image.width, height: image.height)
+                    .offset(x: image.minX, y: image.minY)
+            }
+            .clipShape(canvas)
     }
 }
 

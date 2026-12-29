@@ -332,7 +332,9 @@
 "editor.toast.save_failed" = "Couldn't save the image";
 "editor.format.title" = "Format";
 "editor.position.title" = "Position";
-"editor.position.hint" = "With the Position tool (M): drag to move, scroll or pinch to scale, double-click to center.";
+"editor.position.custom" = "Custom";
+"editor.position.gestures" = "Drag to move. Scroll to resize.\nDouble-click to center.";
+"editor.position.hint" = "With the Position tool (M), drag to move and scroll or pinch to resize. Double-click to center.";
 "editor.stickers.empty.title" = "No stickers yet";
 "editor.stickers.empty.detail" = "Add a PNG with a transparent background, like a logo or an icon. It stays here for your next captures.";
 "editor.stickers.add_to_image" = "Add to image";

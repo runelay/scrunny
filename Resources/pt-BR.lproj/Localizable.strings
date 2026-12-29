@@ -332,7 +332,9 @@
 "editor.toast.save_failed" = "Não foi possível salvar a imagem";
 "editor.format.title" = "Formato";
 "editor.position.title" = "Posição";
-"editor.position.hint" = "Na ferramenta Posição (M): arraste para mover, role ou pince para escalar, duplo clique centraliza.";
+"editor.position.custom" = "Personalizada";
+"editor.position.gestures" = "Arraste para mover. Role para ajustar.\nClique duas vezes para centralizar.";
+"editor.position.hint" = "Com a ferramenta Posição (M), arraste para mover e use a rolagem ou o gesto de pinça para ajustar o tamanho. Clique duas vezes para centralizar.";
 "editor.stickers.empty.title" = "Nenhuma figura ainda";
 "editor.stickers.empty.detail" = "Adicione um PNG com fundo transparente, como um logo ou um ícone. Ele fica guardado aqui para as próximas capturas.";
 "editor.stickers.add_to_image" = "Adicionar à imagem";
