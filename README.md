@@ -253,26 +253,31 @@ Sorting uses the app under the pointer when the selection ends. For browsers, th
 
 ## 📁 Where captures live
 
-Scrunny automatically saves screenshots and editable recordings in `~/Scrunny Projects`. The first time you open Scrunny after updating, it moves your existing library from `~/Pictures/Scrunny` into this folder.
+Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and editable recordings in `~/Scrunny Projects/Videos`. Exported MP4s, GIFs and `.scrunny` project copies go to `~/Scrunny Projects/Models`. The first time you open Scrunny after updating, it moves your existing library, including one in `~/Pictures/Scrunny`, into these folders.
 
 ```
 ~/Scrunny Projects/
-  Homepage.scrunny/                      screenshot package
-    original.png                         untouched
-    .meta.json                           annotations, background, margin, corners, date, source app
-    .thumb-2.jpg                         framed thumbnail (up to 640 px)
-  Walkthrough.scrunnyrec/                editable recording package
-    screen.mp4                           original recording
-    project.json                         edits, when present
-  Safari/                                a folder (up to 2 levels)
-    .scrunny-folder                      folder color and app
-    Screenshot ….scrunny/
+  Pictures/                              screenshots
+    Homepage.scrunny/                    screenshot package
+      original.png                       untouched
+      .meta.json                         annotations, background, margin, corners, date, source app
+      .thumb-2.jpg                       framed thumbnail (up to 640 px)
+    Safari/                              a folder (up to 2 levels)
+      .scrunny-folder                    folder color and app
+      Screenshot ….scrunny/
+  Videos/                                editable recordings, with the same folders (up to 2 levels)
+    Walkthrough.scrunnyrec/              editable recording package
+      screen.mp4                         original recording
+      project.json                       edits, when present
+  Models/                                exported files
+    Walkthrough.mp4                      exported video or GIF
+    Walkthrough.scrunny                  project copy
   .scrunny/                              settings.json, backgrounds/, incoming/
 ```
 
 The framed image is rendered when you copy, save or drag. If `.meta.json` is missing or broken, the capture stays in the library with the default background.
 
-**Settings → Recording → Export folder** sets the default destination for exported videos and project copies. Changing it leaves your library in place.
+**Settings → Recording → Export folder** sets the default destination for exported videos, GIFs and project copies. It starts as `~/Scrunny Projects/Models`. Changing it leaves your library in place.
 
 **Export a copy of the project…** creates a single editable `.scrunny` file. Screenshots use the same extension for a package. The exported project includes the original recording, even the parts you cut, covered or blurred. To share only the edited result, export an MP4 or GIF and review it first.
 
