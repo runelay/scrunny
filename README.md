@@ -245,6 +245,16 @@ Once a day at most, Scrunny asks GitHub's public API which release is the latest
 
 Edits go back to the library on copy, save and close.
 
+## Record an iPhone or iPad over USB (Pro)
+
+1. Connect your device to your Mac with a USB data cable. Unlock it and tap **Trust** if prompted.
+2. Press **⌘⇧6**, click **Device** and select your iPhone or iPad by name. If macOS asks for camera access, allow it to receive the screen video over USB.
+3. Choose whether to include your webcam, microphone and device audio. Device audio starts off. Click **Record** and keep the device unlocked and in the same orientation.
+
+Scrunny saves an editable project in your library. With **Auto zoom** on, Scrunny analyzes changes in the video on your Mac to highlight actions. USB recordings don’t include tap locations. You can move, resize or remove each zoom on the timeline. In an older project, turn on **Auto zoom** in the editor’s **Zoom** panel to generate zooms around your existing manual edits.
+
+New iPhone recordings have **iPhone frame** turned on by default in the editor’s **Frame** panel. Cropping the screen hides the frame until you remove the crop.
+
 ## 📸 After a capture
 
 The framed image is on the clipboard and the thumbnail shows up. It goes away after 6 seconds or when you click elsewhere, and waits while the pointer is over it. In **Ajustes** you can open the editor right away instead, or copy without the frame.
@@ -343,7 +353,7 @@ Scrunny uses Apple’s Vision framework to read text on your Mac after each capt
 - No account and no telemetry. If Scrunny crashes, it shows you the report on the next launch and only sends it if you click **Send**. It never includes captures or recordings.
 - [Agents (MCP)](#-agents-mcp) talk to the app over a local socket only, readable by your user alone, and add no network request. Once you connect an agent, it can capture your screen without asking each time, so connect only agents you trust.
 - Text recognition (OCR) runs on the Mac with Apple's Vision framework.
-- The only permission it asks for is Screen Recording. It does not ask for Accessibility. macOS may ask for access to the Desktop folder when Scrunny saves there.
+- Scrunny requests Screen Recording for Mac captures, Camera for your webcam or an iPhone or iPad screen over USB, and Microphone to record your voice. macOS may ask for access to the Desktop folder when Scrunny saves there.
 - The capture itself is taken by macOS (`/usr/sbin/screencapture`).
 - Scrunny saves the source app and window title in `.meta.json` to organize captures. Its local search index also stores the app name, bundle ID, and recognized text. Check the window title and text for private information before sharing a `.scrunny` folder.
 - **Pixelate covers the image you export, not the original.** `original.png` stays untouched on disk. Share the copied or saved image, not the folder.

@@ -62,7 +62,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Scrunny records your camera when you turn on the webcam for a screen recording.</string>
+	<string>Scrunny uses camera access to record the screen of the iPhone or iPad you select via USB, or your webcam when you turn it on.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Scrunny saves captures to your Desktop.</string>
 	<key>NSHighResolutionCapable</key>

@@ -1,5 +1,5 @@
 "NSDesktopFolderUsageDescription" = "O Scrunny salva as capturas na sua Mesa.";
 "NSScreenCaptureUsageDescription" = "O Scrunny precisa gravar a tela para capturar a área que você selecionar.";
 "NSMicrophoneUsageDescription" = "O Scrunny grava o seu microfone quando você o liga numa gravação de tela.";
-"NSCameraUsageDescription" = "O Scrunny grava a sua câmera quando você liga a webcam numa gravação de tela.";
+"NSCameraUsageDescription" = "O Scrunny usa o acesso à câmera para gravar a tela do iPhone ou iPad que você escolher via USB ou a webcam quando você a ligar.";
 "NSSpeechRecognitionUsageDescription" = "O Scrunny transcreve a fala das suas gravações para criar legendas.";
