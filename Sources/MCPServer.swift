@@ -146,7 +146,8 @@ enum MCPServer {
     static let instructions = """
     Scrunny is the user's macOS app to capture the screen, record it as video and edit those videos. With it you can \
     take screenshots, record the screen, edit and export the recordings, and keep the library organized. Every capture is a package \
-    in ~/Scrunny Projects, filed in folders (at most 2 levels, like "Safari/GitHub") and shown live in the Scrunny window.
+    in ~/Scrunny Projects, with screenshots under \(ProjectLayout.pictures) and recordings under \(ProjectLayout.videos), and shown live in the Scrunny window. \
+    Both share the same folders (at most 2 levels, like "Safari/GitHub"), and a folder path never includes \(ProjectLayout.pictures) or \(ProjectLayout.videos).
 
     - Use take_screenshot to see the screen. Prefer target "window" with app (for example "Safari" or "com.apple.Safari") \
     to capture one app; use "screen" for the whole display and "region" for exact coordinates in points. \
