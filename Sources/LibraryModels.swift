@@ -8,7 +8,7 @@ struct FrameSettings: Codable, Equatable {
 
     var isProportional: Bool { proportionalPadding ?? false }
 
-    static let fallback = FrameSettings(background: BackgroundStyle.all[1], padding: 56, cornerRadius: 12)
+    static let fallback = FrameSettings(background: .sky, padding: 56, cornerRadius: 12)
 
     init(background: BackgroundStyle, padding: Double, cornerRadius: Double, proportionalPadding: Bool? = nil) {
         self.background = background
@@ -225,7 +225,7 @@ struct FolderMarker: Codable, Equatable {
 }
 
 struct FolderInfo: Identifiable, Equatable {
-    static let palette: [UInt32] = [0x8C86E8, 0x4B8DF8, 0xE8B33D, 0xE0663C, 0x3CC6A4, 0xE86CA8, 0x9AA1AE]
+    static let palette: [UInt32] = [Theme.accentHex, 0x4B8DF8, 0xE8B33D, 0xE0663C, 0x3CC6A4, 0xE86CA8, 0x9AA1AE]
 
     let path: String
     var marker: FolderMarker

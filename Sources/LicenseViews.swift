@@ -152,7 +152,7 @@ struct UpgradeView: View {
         .padding(.top, 44)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(PaywallBackdrop(glow: Color(red: 0.47, green: 0.36, blue: 0.92), core: Color(red: 0.84, green: 0.79, blue: 1)))
+        .background(PaywallBackdrop(glow: Theme.accentEdge, core: Theme.accentTop.opacity(0.6)))
         .ignoresSafeArea()
     }
 
@@ -326,7 +326,7 @@ struct LicenseSettings: View {
                     VStack(spacing: 8) {
                         Image(systemName: feature.symbol)
                             .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(license.isPro ? Theme.accentTop : Theme.secondaryText)
+                            .foregroundStyle(license.isPro ? Theme.accentInk : Theme.secondaryText)
                             .frame(height: 28)
                             .accessibilityHidden(true)
                         Text(feature.title)

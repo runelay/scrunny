@@ -563,7 +563,7 @@ struct UpdateCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: selected ? "checkmark.circle.fill" : symbol)
                     .font(.system(size: 18))
-                    .foregroundStyle(selected ? Theme.accentTop : Theme.primaryText)
+                    .foregroundStyle(selected ? Theme.accentInk : Theme.primaryText)
                     .frame(height: 22)
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))

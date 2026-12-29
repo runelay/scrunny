@@ -259,7 +259,7 @@
 "library.folder.color" = "Color";
 "library.folder.delete" = "Delete folder";
 "library.color.automatic" = "Automatic";
-"library.color.lilac" = "Lilac";
+"library.color.sky" = "Sky blue";
 "library.color.blue" = "Blue";
 "library.color.yellow" = "Yellow";
 "library.color.orange" = "Orange";
@@ -401,6 +401,7 @@
 "background.frame.padding" = "Padding";
 "background.frame.corners" = "Corners";
 "background.style.none" = "No frame";
+"background.style.sky" = "Sky blue";
 "background.style.violet" = "Violet";
 "background.style.sunset" = "Sunset";
 "background.style.ocean" = "Ocean";
@@ -528,7 +529,18 @@
 "recording.selection.hint.window" = "Hover a window and click Record.";
 "recording.bar.camera_blocked" = "Camera blocked";
 "recording.bar.microphone_blocked" = "Microphone blocked";
-"recording.hint.camera_missing" = "No camera found. Connect one and try again.";
+"recording.source.default" = "System default";
+"recording.source.default_name" = "%@ (system default)";
+"recording.source.unavailable" = "Unavailable device";
+"recording.source.all_apps" = "Record audio from all apps";
+"recording.source.selected_apps" = "Record audio from selected apps only";
+"recording.source.no_audio" = "Don’t record system audio";
+"recording.source.app_missing" = "%@ (not running)";
+"recording.source.no_apps" = "No apps available";
+"recording.hint.camera_missing" = "The selected camera is unavailable. Reconnect it, choose another camera, or record without one.";
+"recording.hint.microphone_missing" = "The selected microphone is unavailable. Reconnect it, choose another microphone, or record without one.";
+"recording.hint.audio_apps_empty" = "Select at least one app or turn off system audio.";
+"recording.hint.audio_apps_missing" = "A selected app is unavailable. Open it or deselect it in the audio menu.";
 "recording.bar.record" = "Record";
 "recording.bar.record.pick" = "Pick a window or area first";
 "recording.bar.library" = "Recent recordings";
@@ -553,6 +565,11 @@
 "recording.preparing" = "Preparing…";
 "recording.error.no_frames" = "The screen didn’t send any image. Check the Screen Recording permission and try again.";
 "recording.error.camera" = "The camera didn’t start. Close other apps using it or turn the camera off.";
+"recording.error.microphone" = "Couldn’t record with the selected microphone. Check its connection and access permission.";
+"recording.error.system_audio" = "Couldn’t record system audio. Check the selected apps and the screen and audio recording permission.";
+"recording.error.source_disconnected" = "A recording source became unavailable. Check the selected devices and apps.";
+"recording.error.start" = "Couldn’t start recording";
+"recording.error.interrupted_saved" = "Recording stopped. Your recording was saved to the library.";
 "preview.edit_video" = "Edit video";
 "video.player.help" = "Click to play or pause (Space)";
 "video.error.missing" = "This recording has no readable video.";
@@ -922,7 +939,7 @@
 "video.marker.remove" = "Remove marker";
 "video.marker.help" = "Click to edit, drag to move";
 "video.marker.name" = "Marker name";
-"video.marker.color.indigo" = "Indigo";
+"video.marker.color.indigo" = "Sky blue";
 "video.marker.color.blue" = "Blue";
 "video.marker.color.green" = "Green";
 "video.marker.color.orange" = "Orange";

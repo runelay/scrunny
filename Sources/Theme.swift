@@ -67,16 +67,29 @@ enum Theme {
     static let scrim = Color(nsColor: .adaptive(light: NSColor(white: 0, alpha: 0.22), dark: NSColor(white: 0, alpha: 0.55)))
     static let shadow = Color(nsColor: .adaptive(light: NSColor(white: 0, alpha: 0.14), dark: NSColor(white: 0, alpha: 0.4)))
     static let floating = Color(nsColor: .adaptive(light: NSColor(white: 1, alpha: 0.94), dark: NSColor(white: 0, alpha: 0.72)))
-    static let badgeText = Color(nsColor: .adaptive(light: 0x1F56C8, dark: 0x8FB4FF))
-    static let badgeFill = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.13), dark: BackgroundStyle.rgb(0x3B6FE0).withAlphaComponent(0.28)))
+    static let accentHex: UInt32 = 0x80B5FF
+    static let accentTop = Color(nsColor: BackgroundStyle.rgb(accentHex))
+    static let accentBottom = Color(nsColor: BackgroundStyle.rgb(0x65A3FA))
+    static let accentEdge = Color(nsColor: BackgroundStyle.rgb(0x397ACB))
+    static let accentGradient = LinearGradient(colors: [accentTop, accentBottom], startPoint: .top, endPoint: .bottom)
+    static let accentForeground = Color(nsColor: BackgroundStyle.rgb(0x0A203D))
+    static let accentInk = Color(nsColor: .adaptive(light: 0x1353A2, dark: accentHex))
+
+    static func primaryButtonLabel(_ contrast: ColorSchemeContrast) -> Color {
+        contrast == .increased ? accentForeground : .white
+    }
+
+    static let badgeText = accentInk
+    static let badgeFill = accentTop.opacity(0.18)
     static let nsStudio = NSColor.adaptive(light: 0xEEEEF1, dark: 0x151618)
     static let studio = Color(nsColor: nsStudio)
     static let card = Color(nsColor: .adaptive(light: 0xFFFFFF, dark: 0x222326))
     static let lane = Color(nsColor: .ink(light: 0.045, dark: 0.045))
     static let clip = Color(nsColor: .adaptive(light: 0xE8AC3C, dark: 0xD79B2B))
     static let clipText = Color(nsColor: .adaptive(light: BackgroundStyle.rgb(0x2E2000).withAlphaComponent(0.86), dark: BackgroundStyle.rgb(0x2B1C00).withAlphaComponent(0.88)))
-    static let violet = Color(nsColor: .adaptive(light: 0x7C5CF2, dark: 0x8E6CFF))
-    static let zoomBlock = violet
+    @available(*, deprecated, renamed: "accentTop")
+    static let violet = accentTop
+    static let zoomBlock = accentTop
     static let layoutBlock = Color(nsColor: .adaptive(light: 0x3B6FE0, dark: 0x4477E8))
     static let maskBlock = Color(nsColor: .adaptive(light: 0x5F6673, dark: 0x6F7785))
     static let recordingBlock = Color(nsColor: .adaptive(light: 0xD23A34, dark: 0xE5484D))
@@ -98,10 +111,6 @@ enum Theme {
     static let silverTop = Color(nsColor: .adaptive(light: 0x4D535D, dark: 0xFFFFFF))
     static let silverBottom = Color(nsColor: .adaptive(light: 0x2A2D33, dark: 0x9AA1AE))
     static let silverGradient = LinearGradient(colors: [silverTop, silverBottom], startPoint: .top, endPoint: .bottom)
-    static let accentTop = Color(nsColor: NSColor(srgbRed: 0x6E / 255, green: 0x68 / 255, blue: 0xC8 / 255, alpha: 1))
-    static let accentBottom = Color(nsColor: NSColor(srgbRed: 0x4E / 255, green: 0x47 / 255, blue: 0xA8 / 255, alpha: 1))
-    static let accentEdge = Color(nsColor: NSColor(srgbRed: 0x3F / 255, green: 0x39 / 255, blue: 0x8F / 255, alpha: 1))
-    static let accentGradient = LinearGradient(colors: [accentTop, accentBottom], startPoint: .top, endPoint: .bottom)
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.84)
     static let elastic = Animation.spring(response: 0.42, dampingFraction: 0.6)
     static let settle = Animation.spring(response: 0.3, dampingFraction: 0.74)
@@ -217,11 +226,12 @@ struct PillButtonStyle: ButtonStyle {
     var height: CGFloat = 30
     var fontSize: CGFloat = 13
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: fontSize, weight: .medium))
-            .foregroundStyle(prominent ? Color.white : Theme.primaryText)
+            .foregroundStyle(prominent ? Theme.primaryButtonLabel(contrast) : Theme.primaryText)
             .padding(.horizontal, 14)
             .frame(height: height)
             .background(
