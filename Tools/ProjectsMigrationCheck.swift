@@ -75,6 +75,264 @@ struct ProjectsMigrationCheck {
         try verify(untouched, at: target)
         try verify(blocked, at: old)
         try verify(expected, at: new)
+
+        try checkLayout(in: root.appendingPathComponent("Layout", isDirectory: true))
+        try checkUpgrade(in: root.appendingPathComponent("Upgrade", isDirectory: true))
+        try checkReservedNames(in: root.appendingPathComponent("Reserved", isDirectory: true))
+        try checkRefusals(in: root.appendingPathComponent("Refusals", isDirectory: true))
+        try checkExports(in: root.appendingPathComponent("Exports", isDirectory: true))
+    }
+
+    private static func checkLayout(in root: URL) throws {
+        let library = root.appendingPathComponent("Scrunny Projects", isDirectory: true)
+        let models = library.appendingPathComponent("Models", isDirectory: true)
+        let custom = library.appendingPathComponent("Client", isDirectory: true)
+        let outside = root.appendingPathComponent("Outside", isDirectory: true)
+        try write([
+            "Shot.scrunny/original.png": "root shot",
+            "Old.moldura/original.png": "legacy shot",
+            "Clip.scrunnyrec/screen.mp4": "root clip",
+            "Clip.scrunnyrec/project.json": "edits",
+            ".scrunny/settings.json": "settings",
+            ".scrunny/backgrounds/blue.png": "background",
+            "Safari/.scrunny-folder": "blue",
+            "Safari/.DS_Store": "finder",
+            "Safari/Page.scrunny/original.png": "page",
+            "Safari/Demo.scrunnyrec/screen.mp4": "demo",
+            "Safari/GitHub/.scrunny-folder": "gray",
+            "Safari/GitHub/PR.scrunnyrec/screen.mp4": "pull request",
+            "Empty/.scrunny-folder": "red",
+            "Mixed/.scrunny-folder": "green",
+            "Mixed/Shot.scrunny/original.png": "mixed shot",
+            "Mixed/notes.txt": "notes",
+            "Personal/video.mp4": "personal",
+            "Personal/A/B/Deep.scrunny/original.png": "too deep",
+            "Client/.scrunny-folder": "client",
+            "Client/Brief.scrunny/original.png": "brief",
+            "Pictures/Shot.scrunny/original.png": "new shot",
+            "Pictures/Safari/Page.scrunny/original.png": "new page",
+            "Pictures/Safari/.scrunny-folder": "purple",
+            "Pictures/Stray.scrunnyrec/screen.mp4": "stray",
+            "Clip.mp4": "clip export",
+            "Clip 2.gif": "clip gif",
+            "Gravação 2026-12-20 10.11.12.mp4": "dated export",
+            "Project.scrunny": "project copy",
+            "Holiday.mp4": "holiday",
+            "readme.txt": "readme",
+            "Models/Clip.mp4": "existing export",
+            "Models/Finder.scrunny/original.png": "finder shot",
+            "Models/Finder.scrunnyrec/screen.mp4": "finder clip",
+            "Models/Backup/Copy.scrunny/original.png": "backup",
+            "Models/Acme/.scrunny-folder": "acme",
+            "Models/Acme/Ad.scrunnyrec/screen.mp4": "ad",
+            "Models/Acme/ad.mp4": "ad export",
+            "Models/Sent.scrunny": "sent copy",
+            "Models/Plain/notes.txt": "plain"
+        ], to: library)
+        try write(["Far.scrunny/original.png": "outside"], to: outside)
+        let links = ["Linked", "Linked.scrunny", "Linked.mp4", "Models/Linked", "Models/Linked.scrunny"]
+        for name in links {
+            try files.createSymbolicLink(at: library.appendingPathComponent(name), withDestinationURL: outside)
+        }
+        let empty = ["Models/Cliente", "Vendor", "Personal/Drafts", "Pictures/Loose"].map {
+            library.appendingPathComponent($0, isDirectory: true)
+        }
+        for folder in empty { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        var expected = [
+            "Pictures/Shot.scrunny/original.png": "new shot",
+            "Pictures/Shot 2.scrunny/original.png": "root shot",
+            "Pictures/Old.moldura/original.png": "legacy shot",
+            "Videos/Clip.scrunnyrec/screen.mp4": "root clip",
+            "Videos/Clip.scrunnyrec/project.json": "edits",
+            "Videos/Stray.scrunnyrec/screen.mp4": "stray",
+            ".scrunny/settings.json": "settings",
+            ".scrunny/backgrounds/blue.png": "background",
+            "Pictures/Safari/.scrunny-folder": "purple",
+            "Pictures/Safari/Page.scrunny/original.png": "new page",
+            "Pictures/Safari/Page 2.scrunny/original.png": "page",
+            "Videos/Safari/.scrunny-folder": "blue",
+            "Videos/Safari/Demo.scrunnyrec/screen.mp4": "demo",
+            "Videos/Safari/GitHub/.scrunny-folder": "gray",
+            "Videos/Safari/GitHub/PR.scrunnyrec/screen.mp4": "pull request",
+            "Pictures/Empty/.scrunny-folder": "red",
+            "Pictures/Mixed/.scrunny-folder": "green",
+            "Pictures/Mixed/Shot.scrunny/original.png": "mixed shot",
+            "Mixed/notes.txt": "notes",
+            "Personal/video.mp4": "personal",
+            "Personal/A/B/Deep.scrunny/original.png": "too deep",
+            "Pictures/Client/.scrunny-folder": "client",
+            "Pictures/Client/Brief.scrunny/original.png": "brief",
+            "Models/Clip.mp4": "existing export",
+            "Pictures/Models/Finder.scrunny/original.png": "finder shot",
+            "Videos/Models/Finder.scrunnyrec/screen.mp4": "finder clip",
+            "Pictures/Models/Backup/Copy.scrunny/original.png": "backup",
+            "Videos/Models/Acme/.scrunny-folder": "acme",
+            "Videos/Models/Acme/Ad.scrunnyrec/screen.mp4": "ad",
+            "Models/Acme/ad.mp4": "ad export",
+            "Models/Sent.scrunny": "sent copy",
+            "Models/Plain/notes.txt": "plain",
+            "Models/Clip 2.mp4": "clip export",
+            "Models/Clip 2.gif": "clip gif",
+            "Models/Gravação 2026-12-20 10.11.12.mp4": "dated export",
+            "Models/Project.scrunny": "project copy",
+            "Holiday.mp4": "holiday",
+            "readme.txt": "readme"
+        ]
+        let migration = ProjectsMigration(source: nil, destination: library, exports: models, customExports: custom)
+        try expect(!migration.isOrganized(), "pending layout")
+        for _ in 0..<3 {
+            try expect(migration.organize(), "finished exports")
+            let conflicts = library.appendingPathComponent(".scrunny/conflicts", isDirectory: true)
+            let ids = try files.contentsOfDirectory(atPath: conflicts.path)
+            try expect(ids.count == 1, "conflicting markers")
+            expected[".scrunny/conflicts/\(ids[0])/Safari/.scrunny-folder"] = "blue"
+            try verify(expected, at: library)
+            let pictures = try files.contentsOfDirectory(atPath: library.appendingPathComponent("Pictures/Safari").path)
+            try expect(Set(pictures) == [".scrunny-folder", "Page.scrunny", "Page 2.scrunny"], "folder that can be trashed")
+            try expect(migration.isOrganized(), "finished layout")
+            for folder in empty { try expect(exists(folder), "unmarked folder \(folder.lastPathComponent)") }
+            try expect(!exists(library.appendingPathComponent("Safari")), "emptied app folder")
+            try expect(!exists(library.appendingPathComponent("Empty")), "emptied manual folder")
+            try expect(!exists(library.appendingPathComponent("Pictures/Safari/GitHub")), "folder without screenshots")
+            try expect(exists(custom), "custom export folder")
+            for name in links {
+                let target = try files.destinationOfSymbolicLink(atPath: library.appendingPathComponent(name).path)
+                try expect(target == outside.path, "link \(name)")
+            }
+        }
+        try verify(["Far.scrunny/original.png": "outside"], at: outside)
+
+        try write(["Later.scrunny/original.png": "later", "Later/.scrunny-folder": "later"], to: library)
+        try migration.prepareRoots()
+        try verify(expected.merging([
+            "Later.scrunny/original.png": "later", "Later/.scrunny-folder": "later"
+        ]) { value, _ in value }, at: library)
+    }
+
+    private static func checkUpgrade(in root: URL) throws {
+        let old = root.appendingPathComponent("Scrunny", isDirectory: true)
+        let library = root.appendingPathComponent("Scrunny Projects", isDirectory: true)
+        try write([
+            "Mail/.scrunny-folder": "mail",
+            "Mail/Inbox.scrunny/original.png": "inbox",
+            "Mail/Reply.scrunnyrec/screen.mp4": "reply",
+            ".scrunny/settings.json": "settings"
+        ], to: old)
+        let migration = ProjectsMigration(source: old, destination: library)
+        for _ in 0..<2 {
+            try migration.run()
+            try migration.organize()
+            try expect(!exists(old), "old library after upgrade")
+            try expect(!exists(library.appendingPathComponent("Mail")), "app folder after upgrade")
+            try verify([
+                "Pictures/Mail/.scrunny-folder": "mail",
+                "Pictures/Mail/Inbox.scrunny/original.png": "inbox",
+                "Videos/Mail/.scrunny-folder": "mail",
+                "Videos/Mail/Reply.scrunnyrec/screen.mp4": "reply",
+                ".scrunny/settings.json": "settings"
+            ], at: library)
+        }
+    }
+
+    private static func checkReservedNames(in library: URL) throws {
+        try write([
+            "Pictures/.scrunny-folder": "manual",
+            "Pictures/Web/Clip.scrunnyrec/screen.mp4": "clip",
+            "Pictures/Shot.scrunny/original.png": "shot",
+            ".scrunny-legacy-Videos/.scrunny-folder": "interrupted",
+            ".scrunny-legacy-Videos/Take.scrunnyrec/screen.mp4": "take"
+        ], to: library)
+        let migration = ProjectsMigration(source: nil, destination: library)
+        try expect(!migration.isOrganized(), "pending reserved names")
+        for _ in 0..<2 {
+            try migration.organize()
+            try verify([
+                "Pictures/Pictures/.scrunny-folder": "manual",
+                "Pictures/Pictures/Shot.scrunny/original.png": "shot",
+                "Videos/Pictures/.scrunny-folder": "manual",
+                "Videos/Pictures/Web/Clip.scrunnyrec/screen.mp4": "clip",
+                "Videos/Videos/.scrunny-folder": "interrupted",
+                "Videos/Videos/Take.scrunnyrec/screen.mp4": "take"
+            ], at: library)
+            try expect(migration.isOrganized(), "finished reserved names")
+        }
+    }
+
+    private static func checkRefusals(in root: URL) throws {
+        let library = root.appendingPathComponent("Library", isDirectory: true)
+        let outside = root.appendingPathComponent("Outside", isDirectory: true)
+        let link = root.appendingPathComponent("Link", isDirectory: true)
+        let entries = [
+            "A.scrunny/original.png": "first",
+            "App/.scrunny-folder": "app",
+            "App/B.scrunny/original.png": "second",
+            "App/C.scrunnyrec/screen.mp4": "third"
+        ]
+        try write(entries, to: library)
+        try write(["keep.txt": "keep"], to: outside)
+        try files.createSymbolicLink(at: link, withDestinationURL: library)
+        try expectRefusal { try ProjectsMigration(source: nil, destination: link).organize() }
+        try expectRefusal { _ = try ProjectsMigration(source: nil, destination: link).isOrganized() }
+
+        let videos = library.appendingPathComponent("Videos", isDirectory: true)
+        let migration = ProjectsMigration(source: nil, destination: library)
+        try files.createSymbolicLink(at: videos, withDestinationURL: outside)
+        try expectRefusal { try migration.organize() }
+        try expectRefusal { _ = try migration.isOrganized() }
+        try expectRefusal { try migration.prepareRoots() }
+        try verify(entries, at: library)
+        try verify(["keep.txt": "keep"], at: outside)
+        try files.removeItem(at: videos)
+
+        let app = library.appendingPathComponent("App", isDirectory: true)
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: app.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: app.path) }
+        try expectRefusal { try migration.organize() }
+        try expectRefusal { _ = try migration.isOrganized() }
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: app.path)
+        try verify(entries, at: library)
+
+        let locked = library.appendingPathComponent("App/C.scrunnyrec")
+        try files.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        defer { try? files.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+        try expectRefusal { try migration.organize() }
+        try verify(entries, at: library)
+        try expect(!exists(videos), "layout after rollback")
+        try files.setAttributes([.immutable: false], ofItemAtPath: locked.path)
+        try migration.organize()
+        try expect(migration.isOrganized(), "layout after retry")
+    }
+
+    private static func checkExports(in root: URL) throws {
+        let library = root.appendingPathComponent("Library", isDirectory: true)
+        let entries = ["Project.scrunny": "project copy"]
+        try write(entries, to: library)
+        try write(["blocker": "file"], to: root)
+        let link = root.appendingPathComponent("Link", isDirectory: true)
+        try files.createSymbolicLink(at: link, withDestinationURL: root)
+        let blocked = root.appendingPathComponent("blocker/Exports", isDirectory: true)
+        for (folder, isComplete) in [(nil, true), (library, true), (link, false), (blocked, false)] {
+            let migration = ProjectsMigration(source: nil, destination: library, exports: folder)
+            try expect(migration.organize() == isComplete, "export result")
+            try verify(entries, at: library)
+        }
+        let models = library.appendingPathComponent("Models", isDirectory: true)
+        try ProjectsMigration(source: nil, destination: library, exports: models).organize()
+        try verify(["Models/Project.scrunny": "project copy"], at: library)
+    }
+
+    private static func expect(_ condition: Bool, _ detail: String) throws {
+        guard condition else { throw Failure.mismatch(detail) }
+    }
+
+    private static func exists(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0
+    }
+
+    private static func expectRefusal(_ action: () throws -> Void) throws {
+        do { try action() } catch { return }
+        throw Failure.mismatch("unsafe layout succeeded")
     }
 
     private static func expectRefusal(_ migration: ProjectsMigration) throws {

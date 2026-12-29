@@ -55,7 +55,15 @@ enum Exporter {
 
     static let recordingsFolderKey = "recordingExportFolder"
 
+    static var defaultRecordingsFolder: URL {
+        LibraryDisk.projectsRoot.appendingPathComponent("Models", isDirectory: true)
+    }
+
     static var recordingsFolder: URL {
+        chosenRecordingsFolder ?? preparedDefaultFolder() ?? defaultRecordingsFolder
+    }
+
+    private static var chosenRecordingsFolder: URL? {
         let files = FileManager.default
         if let path = UserDefaults.standard.string(forKey: recordingsFolderKey), !path.isEmpty {
             var isDirectory: ObjCBool = false
@@ -63,7 +71,15 @@ enum Exporter {
                 return URL(fileURLWithPath: path, isDirectory: true)
             }
         }
-        return LibraryDisk.projectsRoot
+        return nil
+    }
+
+    private static func preparedDefaultFolder() -> URL? {
+        let folder = defaultRecordingsFolder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var info = stat()
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return folder
     }
 
     static func recordingsFolderRelocation(from source: URL, to destination: URL) -> (() -> Void)? {
@@ -72,7 +88,7 @@ enum Exporter {
         let folder = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         let root = source.standardizedFileURL
         if folder.path == root.path {
-            return { defaults.set(destination.path, forKey: recordingsFolderKey) }
+            return { defaults.removeObject(forKey: recordingsFolderKey) }
         }
         guard folder.pathComponents.starts(with: root.pathComponents),
               let reference = CFURLCreateFileReferenceURL(nil, folder as CFURL, nil)?.takeRetainedValue() else { return nil }
@@ -93,7 +109,8 @@ enum Exporter {
     }
 
     static func copyToRecordings(_ file: URL, name: String) -> URL? {
-        copy(file, name: name, to: recordingsFolder)
+        guard let folder = chosenRecordingsFolder ?? preparedDefaultFolder() else { return nil }
+        return copy(file, name: name, to: folder)
     }
 
     private static func copy(_ file: URL, name: String, to folder: URL) -> URL? {

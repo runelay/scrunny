@@ -697,8 +697,9 @@ final class Library: ObservableObject {
     func createFolder(named name: String, moving: [CaptureItem]) {
         let disk = disk
         let urls = moving.map(\.url)
+        let onlyVideos = !moving.isEmpty && moving.allSatisfy(\.isVideo)
         perform({ () -> (String?, [Relocation]) in
-            guard let folder = try? disk.createFolder(named: name) else { return (nil, []) }
+            guard let folder = try? disk.createFolder(named: name, video: onlyVideos) else { return (nil, []) }
             return (folder, urls.compactMap { try? disk.moveCapture($0, toFolder: folder) })
         }, then: { [weak self] folder, moved in
             guard let self else { return }
@@ -721,8 +722,8 @@ final class Library: ObservableObject {
                 showToast(L10n.tr("library.toast.rename_folder_failed"))
                 return
             }
-            if let relocation = result.relocation {
-                onRelocated?([relocation])
+            if !result.relocations.isEmpty {
+                onRelocated?(result.relocations)
                 if !folders.contains(result.name) {
                     folderInfos = folderInfos.map { $0.path == folder ? FolderInfo(path: result.name, marker: $0.marker) : $0 }
                 }
@@ -794,19 +795,19 @@ final class Library: ObservableObject {
             onWillRemove?(urls)
         }
         let disk = disk
-        perform({ () -> (done: [Relocation], nested: [Relocation], folder: Relocation?) in
+        perform({ () -> (done: [Relocation], nested: [Relocation], folder: [Relocation]) in
             let done = urls.compactMap { trashingCaptures ? try? disk.trashCapture($0) : try? disk.moveCapture($0, toFolder: nil, byUser: false) }
-            let nested = subfolders.compactMap { disk.trashFolderIfEmpty($0) }
+            let nested = subfolders.flatMap { disk.trashFolderIfEmpty($0) }
             return (done, nested, disk.trashFolderIfEmpty(folder))
         }, then: { [weak self] result in
             guard let self else { return }
             if !trashingCaptures {
                 onRelocated?(result.done)
             }
-            let undo = result.done + result.nested + [result.folder].compactMap { $0 }
+            let undo = result.done + result.nested + result.folder
             let count = Format.captures(result.done.count)
             let deleted = trashingCaptures ? L10n.tr("library.toast.folder_deleted_trashed", count) : L10n.tr("library.toast.folder_deleted_unfiled", count)
-            if result.folder != nil {
+            if !result.folder.isEmpty {
                 showToast(urls.isEmpty ? L10n.tr("library.toast.folder_trashed", folder) : deleted, undo: undo)
             } else {
                 showToast(L10n.tr("library.toast.folder_kept", folder), undo: undo)

@@ -78,6 +78,7 @@ struct LibraryDisk {
     static let thumbnailName = ".thumb-2.jpg"
     static let staleThumbnailName = ".thumb.jpg"
     static let folderMarker = ".scrunny-folder"
+    private static let folderClutter = [folderMarker, Migration.legacyMarker, ".DS_Store"]
     static let supportName = ".scrunny"
     static let thumbnailPixels: CGFloat = 640
     static let maxFolderDepth = 2
@@ -175,60 +176,112 @@ struct LibraryDisk {
     func prepare() throws {
         try files.createDirectory(at: backgroundsDirectory, withIntermediateDirectories: true)
         try files.createDirectory(at: incomingDirectory, withIntermediateDirectories: true)
+        bases.forEach { _ = try? ensureDirectory([], in: $0) }
     }
 
     private func isRealDirectory(_ url: URL) -> Bool {
-        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
-        return values.isDirectory == true && values.isSymbolicLink != true
+        FileStatus(url.path)?.isDirectory == true
     }
 
     private func samePath(_ a: URL, _ b: URL) -> Bool {
         a.resolvingSymlinksInPath().standardizedFileURL.path == b.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    private func depthBelowRoot(_ directory: URL) -> Int? {
+    private static func nameKey(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive], locale: nil)
+    }
+
+    private var bases: [URL] { [base(video: false), base(video: true)] }
+
+    private func base(video: Bool) -> URL {
+        root.appendingPathComponent(video ? ProjectLayout.videos : ProjectLayout.pictures, isDirectory: true)
+    }
+
+    private func location(of directory: URL) -> (base: URL, components: [String])? {
         var current = directory
-        for depth in 0...Self.maxFolderDepth {
-            if samePath(current, root) { return depth }
+        var components: [String] = []
+        while FileStatus(current.path)?.isDirectory != false {
+            if let base = bases.first(where: { samePath(current, $0) }) {
+                return FileStatus(base.path)?.isDirectory == false ? nil : (base, components)
+            }
             let name = current.lastPathComponent
-            guard !name.hasPrefix("."), !Self.isCaptureExtension(current.pathExtension) else { return nil }
+            guard components.count < Self.maxFolderDepth, !name.hasPrefix("."), !Self.isCaptureExtension(current.pathExtension) else { return nil }
+            components.insert(name, at: 0)
             current = current.deletingLastPathComponent()
         }
         return nil
     }
 
-    func directory(forFolder folder: String?) -> URL? {
-        guard let folder else { return root }
+    func folder(of capture: URL) -> String? {
+        guard let components = location(of: capture.deletingLastPathComponent())?.components, !components.isEmpty else { return nil }
+        return components.joined(separator: "/")
+    }
+
+    private func child(named name: String, of parent: URL) -> URL? {
+        guard !name.hasPrefix("."), !Self.isCaptureExtension((name as NSString).pathExtension) else { return nil }
+        let matches = FileStatus.names(in: parent.path).filter { Self.nameKey($0) == Self.nameKey(name) }
+        guard let match = matches.first(where: { $0 == name }) ?? matches.first else { return nil }
+        let url = parent.appendingPathComponent(match, isDirectory: true)
+        return isRealDirectory(url) ? url : nil
+    }
+
+    private func directories(forFolder folder: String) -> [URL] {
         let components = folder.components(separatedBy: "/")
-        guard components.count <= Self.maxFolderDepth else { return nil }
-        var url = root
-        for component in components {
-            guard !component.isEmpty, !component.hasPrefix(".") else { return nil }
-            guard !Self.isCaptureExtension((component as NSString).pathExtension) else { return nil }
-            url.appendPathComponent(component, isDirectory: true)
-            guard isRealDirectory(url) else { return nil }
+        guard components.count <= Self.maxFolderDepth else { return [] }
+        return bases.filter(isRealDirectory).compactMap { base in
+            components.reduce(base as URL?) { parent, name in parent.flatMap { child(named: name, of: $0) } }
+        }
+    }
+
+    private func parents(of components: [String]) -> [URL] {
+        components.count < 2 ? bases : directories(forFolder: components.dropLast().joined(separator: "/"))
+    }
+
+    private func ensureDirectory(_ components: [String], in base: URL, bundleID: String? = nil) throws -> URL {
+        if !isRealDirectory(base) {
+            try files.createDirectory(at: base, withIntermediateDirectories: true)
+            guard isRealDirectory(base) else { throw LibraryError.missingFolder }
+        }
+        var url = base
+        for (index, component) in components.enumerated() {
+            if let existing = child(named: component, of: url) {
+                url = existing
+                continue
+            }
+            let twins = directories(forFolder: components[...index].joined(separator: "/"))
+            let marker = twins.isEmpty
+                ? FolderMarker(color: bundleID.flatMap(AppIcons.dominantColor), bundleID: index == 0 ? bundleID : nil)
+                : twins.lazy.compactMap(readMarker).first ?? FolderMarker()
+            url.appendPathComponent(twins.first?.lastPathComponent ?? component, isDirectory: true)
+            try files.createDirectory(at: url, withIntermediateDirectories: false)
+            markFolder(url, marker: marker)
         }
         return url
+    }
+
+    func capture(withID id: String) -> URL {
+        let url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : root.appendingPathComponent(id, isDirectory: true)
+        let media = [Self.originalName, Self.economyName, Self.videoName, Self.webcamName, Self.exportVideoName, Self.exportGIFName]
+        return media.contains(url.lastPathComponent) ? url.deletingLastPathComponent() : url
     }
 
     func isOwnedCapture(_ url: URL) -> Bool {
         guard Self.isExactCaptureExtension(url.pathExtension), !url.lastPathComponent.hasPrefix(".") else { return false }
         guard isRealDirectory(url), hasMedia(url) else { return false }
-        return depthBelowRoot(url.deletingLastPathComponent()) != nil
+        return location(of: url.deletingLastPathComponent()) != nil
     }
 
     private func hasMedia(_ capture: URL) -> Bool {
         files.fileExists(atPath: (Self.isVideo(capture) ? Self.video(in: capture) : Self.original(in: capture)).path)
     }
 
-    private func isInsideRoot(_ url: URL) -> Bool {
-        depthBelowRoot(url.deletingLastPathComponent()) != nil
-    }
-
     func scan(cache: ScanCache) -> LibrarySnapshot {
         var snapshot = LibrarySnapshot()
         var seen: [String: ScanCache.Entry] = [:]
-        scan(root, folder: nil, depth: 0, cache: cache, seen: &seen, into: &snapshot)
+        var indices: [String: Int] = [:]
+        for base in bases where isRealDirectory(base) {
+            scan(base, folder: nil, depth: 0, cache: cache, seen: &seen, indices: &indices, into: &snapshot)
+        }
         snapshot.folders.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         cache.entries = seen
         return snapshot
@@ -240,6 +293,7 @@ struct LibraryDisk {
         depth: Int,
         cache: ScanCache,
         seen: inout [String: ScanCache.Entry],
+        indices: inout [String: Int],
         into snapshot: inout LibrarySnapshot
     ) {
         let parent = directory.path
@@ -251,9 +305,17 @@ struct LibraryDisk {
                     snapshot.items.append(item)
                 }
             } else if depth < Self.maxFolderDepth, !Self.isCaptureExtension(url.pathExtension) {
-                let path = folder.map { "\($0)/\(name)" } ?? name
-                snapshot.folders.append(FolderInfo(path: path, marker: readMarker(url) ?? FolderMarker()))
-                scan(url, folder: path, depth: depth + 1, cache: cache, seen: &seen, into: &snapshot)
+                var path = folder.map { "\($0)/\(name)" } ?? name
+                let marker = readMarker(url)
+                if let index = indices[Self.nameKey(path)] {
+                    path = snapshot.folders[index].path
+                    snapshot.folders[index].marker.color = snapshot.folders[index].marker.color ?? marker?.color
+                    snapshot.folders[index].marker.bundleID = snapshot.folders[index].marker.bundleID ?? marker?.bundleID
+                } else {
+                    indices[Self.nameKey(path)] = snapshot.folders.count
+                    snapshot.folders.append(FolderInfo(path: path, marker: marker ?? FolderMarker()))
+                }
+                scan(url, folder: path, depth: depth + 1, cache: cache, seen: &seen, indices: &indices, into: &snapshot)
             }
         }
     }
@@ -384,6 +446,7 @@ struct LibraryDisk {
         try prepare()
         let isVideo = temporary.pathExtension == Self.recordingExtension
         let ext = isVideo ? Self.recordingExtension : Self.captureExtension
+        let directory = try ensureDirectory([], in: base(video: isVideo))
         let staging = incomingDirectory.appendingPathComponent("\(UUID().uuidString).\(ext)", isDirectory: true)
         if isVideo {
             try files.moveItem(at: temporary, to: staging)
@@ -395,8 +458,8 @@ struct LibraryDisk {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let base = L10n.tr(isVideo ? "library.recording_name" : "library.capture_name", formatter.string(from: metadata.createdAt))
-        let destination = Self.uniqueURL(in: root, base: base, ext: ext)
+        let name = L10n.tr(isVideo ? "library.recording_name" : "library.capture_name", formatter.string(from: metadata.createdAt))
+        let destination = Self.uniqueURL(in: directory, base: name, ext: ext)
         try files.moveItem(at: staging, to: destination)
         return destination
     }
@@ -500,8 +563,8 @@ struct LibraryDisk {
             for name in (try? files.contentsOfDirectory(atPath: incoming.path)) ?? [] {
                 let staging = incoming.appendingPathComponent(name, isDirectory: true)
                 guard Self.isExactCaptureExtension(staging.pathExtension), isRealDirectory(staging) else { continue }
-                guard hasMedia(staging) else { continue }
-                try? files.moveItem(at: staging, to: Self.uniqueURL(in: root, base: L10n.tr("library.capture_name.recovered"), ext: staging.pathExtension))
+                guard hasMedia(staging), let directory = try? ensureDirectory([], in: base(video: Self.isVideo(staging))) else { continue }
+                try? files.moveItem(at: staging, to: Self.uniqueURL(in: directory, base: L10n.tr("library.capture_name.recovered"), ext: staging.pathExtension))
             }
         }
     }
@@ -537,16 +600,15 @@ struct LibraryDisk {
         return name.isEmpty ? nil : name
     }
 
-    private func availableFolderName(_ raw: String, in parent: URL, excluding current: String?) throws -> String {
+    private func availableFolderName(_ raw: String, in parents: [URL], excluding current: String?) throws -> String {
         guard let base = Self.sanitizedFolderName(raw) else { throw LibraryError.invalidName }
-        let key = { (name: String) in name.folding(options: [.caseInsensitive], locale: nil) }
-        var taken = Set(((try? files.contentsOfDirectory(atPath: parent.path)) ?? []).map(key))
+        var taken = Set(parents.flatMap { FileStatus.names(in: $0.path) }.map(Self.nameKey))
         if let current {
-            taken.remove(key(current))
+            taken.remove(Self.nameKey(current))
         }
         var candidate = base
         var index = 2
-        while taken.contains(key(candidate)) {
+        while taken.contains(Self.nameKey(candidate)) {
             candidate = "\(base) \(index)"
             index += 1
         }
@@ -567,33 +629,23 @@ struct LibraryDisk {
     }
 
     func setFolderColor(_ color: UInt32?, folder: String) {
-        guard let url = directory(forFolder: folder) else { return }
-        guard hasMarker(url) else { return }
-        var marker = readMarker(url) ?? FolderMarker()
-        marker.color = color ?? marker.bundleID.flatMap(AppIcons.dominantColor)
-        markFolder(url, marker: marker)
+        for url in directories(forFolder: folder) where hasMarker(url) {
+            var marker = readMarker(url) ?? FolderMarker()
+            marker.color = color ?? marker.bundleID.flatMap(AppIcons.dominantColor)
+            markFolder(url, marker: marker)
+        }
     }
 
-    func ensureFolder(_ destination: OrganizeDestination, created: inout [String]) throws -> String {
+    func ensureFolder(_ destination: OrganizeDestination, video: Bool, created: inout [String]) throws -> String {
         var path: [String] = []
-        var parent = root
-        for (index, component) in destination.components.enumerated() {
-            let key = { (name: String) in name.folding(options: [.caseInsensitive], locale: nil) }
-            let existing = ((try? files.contentsOfDirectory(atPath: parent.path)) ?? []).first {
-                key($0) == key(component) && directory(forFolder: (path + [$0]).joined(separator: "/")) != nil
+        for component in destination.components {
+            if let existing = directories(forFolder: (path + [component]).joined(separator: "/")).first {
+                path.append(existing.lastPathComponent)
+                continue
             }
-            if let existing {
-                path.append(existing)
-            } else {
-                let name = try availableFolderName(component, in: parent, excluding: nil)
-                let url = parent.appendingPathComponent(name, isDirectory: true)
-                try files.createDirectory(at: url, withIntermediateDirectories: false)
-                let bundleID = index == 0 ? destination.bundleID : nil
-                markFolder(url, marker: FolderMarker(color: destination.bundleID.flatMap(AppIcons.dominantColor), bundleID: bundleID))
-                path.append(name)
-                created.append(path.joined(separator: "/"))
-            }
-            parent.appendPathComponent(path[index], isDirectory: true)
+            path.append(try availableFolderName(component, in: parents(of: path + [component]), excluding: nil))
+            _ = try ensureDirectory(path, in: base(video: video), bundleID: destination.bundleID)
+            created.append(path.joined(separator: "/"))
         }
         return path.joined(separator: "/")
     }
@@ -602,7 +654,7 @@ struct LibraryDisk {
         var created: [String] = []
         var moved: [Relocation] = []
         for move in plan.moves {
-            guard let folder = try? ensureFolder(move.destination, created: &created) else { continue }
+            guard let folder = try? ensureFolder(move.destination, video: Self.isVideo(move.capture), created: &created) else { continue }
             if let relocation = try? moveCapture(move.capture, toFolder: folder, byUser: false) {
                 moved.append(relocation)
             }
@@ -621,35 +673,43 @@ struct LibraryDisk {
         return plan
     }
 
-    func createFolder(named raw: String) throws -> String {
-        let name = try availableFolderName(raw, in: root, excluding: nil)
-        let url = root.appendingPathComponent(name, isDirectory: true)
-        try files.createDirectory(at: url, withIntermediateDirectories: false)
-        markFolder(url)
+    func createFolder(named raw: String, video: Bool = false) throws -> String {
+        let name = try availableFolderName(raw, in: bases, excluding: nil)
+        _ = try ensureDirectory([name], in: base(video: video))
         return name
     }
 
-    func renameFolder(_ folder: String, to raw: String) throws -> (name: String, relocation: Relocation?) {
-        guard let source = directory(forFolder: folder) else { throw LibraryError.missingFolder }
-        let parent = source.deletingLastPathComponent()
-        let current = source.lastPathComponent
-        let name = try availableFolderName(raw, in: parent, excluding: current)
-        guard name != current else { return (folder, nil) }
-        let destination = parent.appendingPathComponent(name, isDirectory: true)
-        guard rename(source.path, destination.path) == 0 else {
-            throw CocoaError(.fileWriteUnknown)
+    func renameFolder(_ folder: String, to raw: String) throws -> (name: String, relocations: [Relocation]) {
+        let sources = directories(forFolder: folder)
+        guard let current = sources.first?.lastPathComponent else { throw LibraryError.missingFolder }
+        let components = folder.components(separatedBy: "/")
+        let name = try availableFolderName(raw, in: parents(of: components), excluding: current)
+        var relocations: [Relocation] = []
+        for source in sources where source.lastPathComponent != name {
+            let destination = source.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+            guard rename(source.path, destination.path) == 0 else {
+                relocations.reversed().forEach { _ = rename($0.destination.path, $0.origin.path) }
+                throw CocoaError(.fileWriteUnknown)
+            }
+            relocations.append(Relocation(origin: source, destination: destination))
         }
-        let path = (folder.components(separatedBy: "/").dropLast() + [name]).joined(separator: "/")
-        return (path, Relocation(origin: source, destination: destination))
+        return ((components.dropLast() + [name]).joined(separator: "/"), relocations)
     }
 
     func moveCapture(_ capture: URL, toFolder folder: String?, byUser: Bool = true) throws -> Relocation? {
         guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
-        guard let target = directory(forFolder: folder) else { throw LibraryError.missingFolder }
-        guard !samePath(capture.deletingLastPathComponent(), target) else { return nil }
-        let base = capture.deletingPathExtension().lastPathComponent
-        let destination = Self.uniqueURL(in: target, base: base, ext: capture.pathExtension)
-        try files.moveItem(at: capture, to: destination)
+        if let folder, directories(forFolder: folder).isEmpty { throw LibraryError.missingFolder }
+        let target = try ensureDirectory(folder?.components(separatedBy: "/") ?? [], in: base(video: Self.isVideo(capture)))
+        let source = capture.deletingLastPathComponent()
+        guard !samePath(source, target) else { return nil }
+        let destination = Self.uniqueURL(in: target, base: capture.deletingPathExtension().lastPathComponent, ext: capture.pathExtension)
+        do {
+            try files.moveItem(at: capture, to: destination)
+        } catch {
+            removeEmptyMirror(target)
+            throw error
+        }
+        removeEmptyMirror(source)
         let previous = setPlacedByUser(byUser, at: destination)
         return Relocation(origin: capture, destination: destination, previouslyPlacedByUser: previous)
     }
@@ -714,21 +774,42 @@ struct LibraryDisk {
 
     func trashCapture(_ capture: URL) throws -> Relocation {
         guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
-        return try trash(capture)
+        let relocation = try trash(capture)
+        removeEmptyMirror(capture.deletingLastPathComponent())
+        return relocation
     }
 
-    func trashFolderIfEmpty(_ folder: String) -> Relocation? {
-        guard let url = directory(forFolder: folder) else { return nil }
-        guard let contents = try? files.contentsOfDirectory(atPath: url.path) else { return nil }
-        guard hasMarker(url) else { return nil }
-        guard contents.allSatisfy({ [Self.folderMarker, Migration.legacyMarker, ".DS_Store"].contains($0) }) else { return nil }
-        return try? trash(url)
+    private func isEmptyFolder(_ url: URL) -> Bool {
+        guard hasMarker(url), let contents = try? files.contentsOfDirectory(atPath: url.path) else { return false }
+        return contents.allSatisfy(Self.folderClutter.contains)
+    }
+
+    func removeEmptyMirror(_ directory: URL) {
+        guard let components = location(of: directory)?.components, !components.isEmpty, isEmptyFolder(directory) else { return }
+        let twins = directories(forFolder: components.joined(separator: "/")).filter { !samePath($0, directory) }
+        guard twins.contains(where: hasMarker) else { return }
+        let marker = readMarker(directory) ?? FolderMarker()
+        Self.folderClutter.forEach { unlink(directory.appendingPathComponent($0).path) }
+        guard rmdir(directory.path) == 0 else {
+            markFolder(directory, marker: marker)
+            return
+        }
+        removeEmptyMirror(directory.deletingLastPathComponent())
+    }
+
+    func trashFolderIfEmpty(_ folder: String) -> [Relocation] {
+        let urls = directories(forFolder: folder)
+        guard urls.allSatisfy(isEmptyFolder) else { return [] }
+        return urls.compactMap { try? trash($0) }
     }
 
     func trashEmptyAppFolders() -> [Relocation] {
-        FileStatus.names(in: root.path).compactMap { name in
-            guard let url = directory(forFolder: name), readMarker(url)?.bundleID != nil else { return nil }
-            return trashFolderIfEmpty(name)
+        bases.filter(isRealDirectory).flatMap { base in
+            FileStatus.names(in: base.path).flatMap { name -> [Relocation] in
+                let url = base.appendingPathComponent(name, isDirectory: true)
+                guard !name.hasPrefix("."), !Self.isCaptureExtension(url.pathExtension), isRealDirectory(url) else { return [] }
+                return readMarker(url)?.bundleID != nil && isEmptyFolder(url) ? trashFolderIfEmpty(name) : []
+            }
         }
     }
 
@@ -747,17 +828,14 @@ struct LibraryDisk {
     }
 
     func restore(_ relocation: Relocation) throws -> Relocation {
-        guard isInsideRoot(relocation.origin) else { throw LibraryError.notOwned }
-        let parent = relocation.origin.deletingLastPathComponent()
-        if !files.fileExists(atPath: parent.path) {
-            try files.createDirectory(at: parent, withIntermediateDirectories: true)
-            markFolder(parent)
-        }
-        var target = relocation.origin
+        guard let location = location(of: relocation.origin.deletingLastPathComponent()) else { throw LibraryError.notOwned }
+        let parent = try ensureDirectory(location.components, in: location.base)
+        var target = parent.appendingPathComponent(relocation.origin.lastPathComponent, isDirectory: true)
         if (try? target.checkResourceIsReachable()) == true {
             target = Self.uniqueURL(in: parent, base: target.deletingPathExtension().lastPathComponent, ext: target.pathExtension)
         }
         try files.moveItem(at: relocation.destination, to: target)
+        removeEmptyMirror(relocation.destination.deletingLastPathComponent())
         if let placed = relocation.previouslyPlacedByUser {
             setPlacedByUser(placed, at: target)
         }

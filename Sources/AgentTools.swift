@@ -170,21 +170,11 @@ enum AgentTools {
 
     private static func capture(_ id: String?, videos: Bool = false) throws -> URL {
         guard let id, !id.isEmpty else { throw AgentError("Missing id") }
-        var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
-        if [LibraryDisk.originalName, LibraryDisk.economyName].contains(url.lastPathComponent) || (videos && url.lastPathComponent == LibraryDisk.videoName) {
-            url = url.deletingLastPathComponent()
-        }
+        let url = disk.capture(withID: id)
         guard disk.isOwnedCapture(url), videos || !LibraryDisk.isVideo(url) else {
             throw AgentError("No screenshot with id \(id). Use list_screenshots or search_screenshots to get valid ids.")
         }
         return url
-    }
-
-    private static func folder(of capture: URL) -> String? {
-        let root = disk.root.resolvingSymlinksInPath().standardizedFileURL.path
-        let parent = capture.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
-        guard parent.hasPrefix(root + "/") else { return nil }
-        return String(parent.dropFirst(root.count + 1))
     }
 
     private static func appName(_ source: CaptureSource?) -> String? {
@@ -202,7 +192,7 @@ enum AgentTools {
             "id": capture.path,
             "name": capture.deletingPathExtension().lastPathComponent,
             "path": original.path,
-            "folder": folder(of: capture) ?? NSNull(),
+            "folder": disk.folder(of: capture) ?? NSNull(),
             "app": appName(metadata?.source) ?? NSNull(),
             "width": Int(size.width),
             "height": Int(size.height),
@@ -356,7 +346,7 @@ enum AgentTools {
                 var current = start
                 if let components {
                     var created: [String] = []
-                    if let path = try? disk.ensureFolder(OrganizeDestination(components: components, bundleID: nil), created: &created),
+                    if let path = try? disk.ensureFolder(OrganizeDestination(components: components, bundleID: nil), video: false, created: &created),
                        let relocation = try? disk.moveCapture(current, toFolder: path, byUser: true) {
                         current = relocation.destination
                     }
@@ -540,11 +530,12 @@ enum AgentTools {
             do { urls.append(try capture(id, videos: true)) } catch let error as AgentError { failed.append(["id": id, "error": error.message]) }
         }
         let disk = disk
+        let onlyVideos = !urls.isEmpty && urls.allSatisfy(LibraryDisk.isVideo)
         let outcome = onLibrary { () -> (folder: String?, created: [String], moved: [Relocation], errors: [URL]) in
             var created: [String] = []
             var folder: String?
             if let components {
-                guard let path = try? disk.ensureFolder(OrganizeDestination(components: components, bundleID: nil), created: &created) else {
+                guard let path = try? disk.ensureFolder(OrganizeDestination(components: components, bundleID: nil), video: onlyVideos, created: &created) else {
                     return (nil, [], [], urls)
                 }
                 folder = path
@@ -619,7 +610,7 @@ enum AgentTools {
         let disk = disk
         let outcome = onLibrary { () -> (path: String?, created: [String]) in
             var created: [String] = []
-            let path = try? disk.ensureFolder(OrganizeDestination(components: components, bundleID: nil), created: &created)
+            let path = try? disk.ensureFolder(OrganizeDestination(components: components, bundleID: nil), video: false, created: &created)
             return (path, created)
         }
         guard let path = outcome.path else { throw AgentError("Could not create the folder") }
@@ -651,9 +642,11 @@ enum AgentTools {
             }
         }
         done.wait()
-        onMain { Library.shared.rescan() }
         let trashed = box.value ?? [:]
         let paths = Dictionary(trashed.map { ($0.key.standardizedFileURL.path, $0.value.path) }, uniquingKeysWith: { first, _ in first })
+        let disk = disk
+        let parents = urls.filter { paths[$0.standardizedFileURL.path] != nil }.map { $0.deletingLastPathComponent() }
+        onLibrary { parents.forEach(disk.removeEmptyMirror) }
         var removed: [[String: Any]] = []
         for url in urls {
             if let destination = paths[url.standardizedFileURL.path] {
@@ -674,7 +667,7 @@ enum AgentTools {
         return result([
             "moved": outcome.moved.count,
             "created_folders": outcome.created,
-            "moves": outcome.moved.map { ["previous_id": $0.origin.path, "id": $0.destination.path, "folder": folder(of: $0.destination) ?? NSNull()] as [String: Any] }
+            "moves": outcome.moved.map { ["previous_id": $0.origin.path, "id": $0.destination.path, "folder": disk.folder(of: $0.destination) ?? NSNull()] as [String: Any] }
         ])
     }
 
@@ -687,10 +680,7 @@ enum AgentTools {
 
     private static func shareScreenshot(_ args: Arguments) throws -> [String: Any] {
         guard let id = args.string("id") else { throw AgentError("Missing id") }
-        var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
-        if [LibraryDisk.originalName, LibraryDisk.economyName, LibraryDisk.videoName].contains(url.lastPathComponent) {
-            url = url.deletingLastPathComponent()
-        }
+        let url = disk.capture(withID: id)
         guard disk.isOwnedCapture(url) else {
             throw AgentError("No screenshot or recording with id \(id). Use list_screenshots or search_screenshots to get valid ids.")
         }
@@ -811,7 +801,7 @@ enum AgentTools {
             "id": stored.path,
             "path": video.path,
             "duration": await VideoFiles.duration(video) ?? NSNull(),
-            "folder": folder(of: stored) ?? NSNull()
+            "folder": disk.folder(of: stored) ?? NSNull()
         ])
     }
 
@@ -845,10 +835,7 @@ enum AgentTools {
 
     private static func recording(_ id: String?) throws -> URL {
         guard let id, !id.isEmpty else { throw AgentError("Missing id") }
-        var url = id.hasPrefix("/") ? URL(fileURLWithPath: id, isDirectory: true) : disk.root.appendingPathComponent(id, isDirectory: true)
-        if !LibraryDisk.isVideo(url) {
-            url = url.deletingLastPathComponent()
-        }
+        let url = disk.capture(withID: id)
         guard LibraryDisk.isVideo(url), disk.isOwnedCapture(url) else {
             throw AgentError("No recording with id \(id). Use list_screenshots with type \"video\" to get valid ids.")
         }
