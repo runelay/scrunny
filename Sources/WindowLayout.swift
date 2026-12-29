@@ -59,7 +59,8 @@ extension NSWindow {
 
     func centerTrafficLights(inBarOfHeight height: CGFloat, leading: CGFloat) {
         guard !styleMask.contains(.fullScreen) else { return }
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap(standardWindowButton)
+        standardWindowButton(.zoomButton)?.isHidden = true
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton].compactMap(standardWindowButton)
         guard let container = buttons.first?.superview?.superview else { return }
         container.frame = NSRect(x: 0, y: frame.height - height, width: frame.width, height: height)
         for (index, button) in buttons.enumerated() {
