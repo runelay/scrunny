@@ -119,6 +119,16 @@ Menu Scrunny → "Refazer configuração" repete tudo. Se algo quebrar depois, o
 
 O atalho padrão é `HotKeyConfig.standard` em `Sources/HotKey.swift`.
 
+## Gravar um iPhone ou iPad por USB (Pro)
+
+1. Conecte o aparelho ao Mac com um cabo USB de dados. Desbloqueie a tela e toque em **Confiar** se o aviso aparecer.
+2. Pressione **⌘⇧6**, clique em **Dispositivo** e selecione o aparelho pelo nome. Se o macOS pedir acesso à câmera, permita para receber a imagem da tela pelo cabo.
+3. Escolha se quer incluir a webcam, o microfone e o áudio do aparelho. O áudio do aparelho começa desligado. Clique em **Gravar** e mantenha a tela ligada e na mesma orientação.
+
+O vídeo fica na biblioteca como um projeto editável. Com o **Zoom automático** ligado, o Scrunny analisa as mudanças na imagem no próprio Mac e aproxima as áreas de interesse. A gravação USB não traz as posições dos toques. Você pode mover, redimensionar ou remover cada zoom na linha do tempo. Para aplicar o recurso a um projeto antigo, abra o painel **Zoom** no editor e ligue **Zoom automático**. Os zooms manuais são preservados.
+
+Nas novas gravações de iPhone, a opção **Moldura do iPhone** já vem ligada no painel **Moldura** do editor. Se você recortar a tela, a moldura fica oculta até remover o recorte.
+
 ## Depois da captura
 
 A imagem emoldurada já vai para a área de transferência e aparece uma miniatura no canto inferior direito, sem tirar o foco do app em que você está. Dela dá para salvar, editar, fechar ou arrastar. Some em 6 s ou ao clicar fora. Em Ajustes dá para voltar a abrir o editor direto, ou copiar sem a moldura.
@@ -252,5 +262,5 @@ Depois de cada captura, o Scrunny usa o Vision da Apple para ler o texto no Mac 
 - Sem conta e sem telemetria. Se o Scrunny fechar sozinho, ele mostra o relatório na próxima abertura e só envia se você clicar em **Enviar**. Capturas e gravações nunca vão junto.
 - Os [agentes (MCP)](#-agentes-mcp) falam com o app só por um socket local, que só o seu usuário lê, e não fazem nenhuma requisição de rede. Depois de conectado, um agente consegue capturar a tela sem pedir a cada vez, então conecte só agentes em que você confia.
 - O reconhecimento de texto (OCR) roda no Mac, com o Vision da Apple.
-- A única permissão pedida é Gravação de Tela. O macOS pode pedir acesso à Mesa quando o Scrunny salva lá.
+- O Scrunny pede Gravação de Tela para capturar o Mac, Câmera para a webcam ou a tela de um iPhone ou iPad via USB e Microfone para gravar sua voz. O macOS pode pedir acesso à Mesa quando o Scrunny salva lá.
 - O Scrunny salva o app de origem e o título da janela no `.meta.json` para organizar as capturas. O índice de busca local também guarda o nome e o identificador do app e o texto reconhecido. Antes de compartilhar uma pasta `.scrunny`, confira se o título ou o texto contêm informações privadas.
