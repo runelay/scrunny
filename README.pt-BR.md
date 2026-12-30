@@ -139,7 +139,7 @@ Cada captura vai para a pasta do app de origem. Nos navegadores, para a subpasta
 
 ## Onde ficam as capturas
 
-O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as gravações editáveis em `~/Scrunny Projects/Videos`. Os MP4, GIFs e cópias de projetos `.scrunny` exportados vão para `~/Scrunny Projects/Videos`. Na primeira abertura depois da atualização, o app move a biblioteca que você já tem, inclusive a de `~/Pictures/Scrunny`, para essas pastas.
+O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as gravações editáveis em `~/Scrunny Projects/Models`. Os MP4, GIFs e cópias de projetos `.scrunny` exportados vão para `~/Scrunny Projects/Videos`. Na primeira abertura depois da atualização, o app move a biblioteca que você já tem, inclusive a de `~/Pictures/Scrunny`, para essas pastas.
 
 ```
 ~/Scrunny Projects/
@@ -151,10 +151,11 @@ O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as 
     Trabalho/                            pasta sua (até 2 níveis)
       .scrunny-folder                    cor e app da pasta
       Captura ….scrunny/
-  Videos/                                gravações editáveis, com as mesmas pastas (até 2 níveis)
+  Models/                                gravações editáveis, com as mesmas pastas (até 2 níveis)
     Demonstração.scrunnyrec/             pacote da gravação editável
       screen.mp4                         gravação original
       project.json                       edições, quando houver
+  Videos/                                exportações
     Demonstração.mp4                     vídeo ou GIF exportado
     Demonstração.scrunny                 cópia do projeto
   .scrunny/                              settings.json, backgrounds/, incoming/

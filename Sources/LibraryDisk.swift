@@ -194,7 +194,7 @@ struct LibraryDisk {
     private var bases: [URL] { [base(video: false), base(video: true)] }
 
     private func base(video: Bool) -> URL {
-        root.appendingPathComponent(video ? ProjectLayout.videos : ProjectLayout.pictures, isDirectory: true)
+        root.appendingPathComponent(video ? ProjectLayout.models : ProjectLayout.pictures, isDirectory: true)
     }
 
     private func location(of directory: URL) -> (base: URL, components: [String])? {

@@ -76,6 +76,7 @@ struct ProjectsMigrationCheck {
         try verify(blocked, at: old)
         try verify(expected, at: new)
 
+        try checkRecordingFolders(in: root.appendingPathComponent("RecordingFolders"))
         try checkLayout(in: root.appendingPathComponent("Layout", isDirectory: true))
         try checkUpgrade(in: root.appendingPathComponent("Upgrade", isDirectory: true))
         try checkReservedNames(in: root.appendingPathComponent("Reserved", isDirectory: true))
@@ -83,9 +84,42 @@ struct ProjectsMigrationCheck {
         try checkExports(in: root.appendingPathComponent("Exports", isDirectory: true))
     }
 
+    private static func checkRecordingFolders(in library: URL) throws {
+        try write([
+            "Videos/Device Hub/.scrunny-folder": "app",
+            "Videos/Device Hub/Take.scrunnyrec/screen.mp4": "original",
+            "Videos/Device Hub/Take.scrunnyrec/project.json": "edits",
+            "Videos/Device Hub/Take.scrunnyrec/export.mp4": "cache",
+            "Videos/Pen/Work/Clip.scrunnyrec/screen.mp4": "nested",
+            "Videos/Take.mp4": "new export",
+            "Models/Take.mp4": "previous export",
+            "Models/Other.GIF": "gif",
+            "Models/notes.txt": "notes",
+            "Models/Device Hub/Take.scrunnyrec/screen.mp4": "existing"
+        ], to: library)
+        let migration = ProjectsMigration(source: nil, destination: library, exports: library.appendingPathComponent("Videos"))
+        try expect(!migration.isOrganized(), "pending recording move")
+        for _ in 0..<2 {
+            try expect(migration.organize(), "recording migration")
+            try expect(migration.isOrganized(), "finished recording move")
+            try verify([
+                "Models/Device Hub/.scrunny-folder": "app",
+                "Models/Device Hub/Take 2.scrunnyrec/screen.mp4": "original",
+                "Models/Device Hub/Take 2.scrunnyrec/project.json": "edits",
+                "Models/Device Hub/Take 2.scrunnyrec/export.mp4": "cache",
+                "Models/Pen/Work/Clip.scrunnyrec/screen.mp4": "nested",
+                "Videos/Take.mp4": "new export",
+                "Videos/Take 2.mp4": "previous export",
+                "Videos/Other.GIF": "gif",
+                "Models/notes.txt": "notes",
+                "Models/Device Hub/Take.scrunnyrec/screen.mp4": "existing"
+            ], at: library)
+        }
+    }
+
     private static func checkLayout(in root: URL) throws {
         let library = root.appendingPathComponent("Scrunny Projects", isDirectory: true)
-        let models = library.appendingPathComponent("Models", isDirectory: true)
+        let exports = library.appendingPathComponent("Exports", isDirectory: true)
         let custom = library.appendingPathComponent("Client", isDirectory: true)
         let outside = root.appendingPathComponent("Outside", isDirectory: true)
         try write([
@@ -119,22 +153,22 @@ struct ProjectsMigrationCheck {
             "Project.scrunny": "project copy",
             "Holiday.mp4": "holiday",
             "readme.txt": "readme",
-            "Models/Clip.mp4": "existing export",
-            "Models/Finder.scrunny/original.png": "finder shot",
-            "Models/Finder.scrunnyrec/screen.mp4": "finder clip",
-            "Models/Backup/Copy.scrunny/original.png": "backup",
-            "Models/Acme/.scrunny-folder": "acme",
-            "Models/Acme/Ad.scrunnyrec/screen.mp4": "ad",
-            "Models/Acme/ad.mp4": "ad export",
-            "Models/Sent.scrunny": "sent copy",
-            "Models/Plain/notes.txt": "plain"
+            "Exports/Clip.mp4": "existing export",
+            "Exports/Finder.scrunny/original.png": "finder shot",
+            "Exports/Finder.scrunnyrec/screen.mp4": "finder clip",
+            "Exports/Backup/Copy.scrunny/original.png": "backup",
+            "Exports/Acme/.scrunny-folder": "acme",
+            "Exports/Acme/Ad.scrunnyrec/screen.mp4": "ad",
+            "Exports/Acme/ad.mp4": "ad export",
+            "Exports/Sent.scrunny": "sent copy",
+            "Exports/Plain/notes.txt": "plain"
         ], to: library)
         try write(["Far.scrunny/original.png": "outside"], to: outside)
-        let links = ["Linked", "Linked.scrunny", "Linked.mp4", "Models/Linked", "Models/Linked.scrunny"]
+        let links = ["Linked", "Linked.scrunny", "Linked.mp4", "Exports/Linked", "Exports/Linked.scrunny"]
         for name in links {
             try files.createSymbolicLink(at: library.appendingPathComponent(name), withDestinationURL: outside)
         }
-        let empty = ["Models/Cliente", "Vendor", "Personal/Drafts", "Pictures/Loose"].map {
+        let empty = ["Exports/Cliente", "Vendor", "Personal/Drafts", "Pictures/Loose"].map {
             library.appendingPathComponent($0, isDirectory: true)
         }
         for folder in empty { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
@@ -142,18 +176,18 @@ struct ProjectsMigrationCheck {
             "Pictures/Shot.scrunny/original.png": "new shot",
             "Pictures/Shot 2.scrunny/original.png": "root shot",
             "Pictures/Old.moldura/original.png": "legacy shot",
-            "Videos/Clip.scrunnyrec/screen.mp4": "root clip",
-            "Videos/Clip.scrunnyrec/project.json": "edits",
-            "Videos/Stray.scrunnyrec/screen.mp4": "stray",
+            "Models/Clip.scrunnyrec/screen.mp4": "root clip",
+            "Models/Clip.scrunnyrec/project.json": "edits",
+            "Models/Stray.scrunnyrec/screen.mp4": "stray",
             ".scrunny/settings.json": "settings",
             ".scrunny/backgrounds/blue.png": "background",
             "Pictures/Safari/.scrunny-folder": "purple",
             "Pictures/Safari/Page.scrunny/original.png": "new page",
             "Pictures/Safari/Page 2.scrunny/original.png": "page",
-            "Videos/Safari/.scrunny-folder": "blue",
-            "Videos/Safari/Demo.scrunnyrec/screen.mp4": "demo",
-            "Videos/Safari/GitHub/.scrunny-folder": "gray",
-            "Videos/Safari/GitHub/PR.scrunnyrec/screen.mp4": "pull request",
+            "Models/Safari/.scrunny-folder": "blue",
+            "Models/Safari/Demo.scrunnyrec/screen.mp4": "demo",
+            "Models/Safari/GitHub/.scrunny-folder": "gray",
+            "Models/Safari/GitHub/PR.scrunnyrec/screen.mp4": "pull request",
             "Pictures/Empty/.scrunny-folder": "red",
             "Pictures/Mixed/.scrunny-folder": "green",
             "Pictures/Mixed/Shot.scrunny/original.png": "mixed shot",
@@ -162,23 +196,23 @@ struct ProjectsMigrationCheck {
             "Personal/A/B/Deep.scrunny/original.png": "too deep",
             "Pictures/Client/.scrunny-folder": "client",
             "Pictures/Client/Brief.scrunny/original.png": "brief",
-            "Models/Clip.mp4": "existing export",
-            "Pictures/Models/Finder.scrunny/original.png": "finder shot",
-            "Videos/Models/Finder.scrunnyrec/screen.mp4": "finder clip",
-            "Pictures/Models/Backup/Copy.scrunny/original.png": "backup",
-            "Videos/Models/Acme/.scrunny-folder": "acme",
-            "Videos/Models/Acme/Ad.scrunnyrec/screen.mp4": "ad",
-            "Models/Acme/ad.mp4": "ad export",
-            "Models/Sent.scrunny": "sent copy",
-            "Models/Plain/notes.txt": "plain",
-            "Models/Clip 2.mp4": "clip export",
-            "Models/Clip 2.gif": "clip gif",
-            "Models/Gravação 2026-12-20 10.11.12.mp4": "dated export",
-            "Models/Project.scrunny": "project copy",
+            "Exports/Clip.mp4": "existing export",
+            "Pictures/Exports/Finder.scrunny/original.png": "finder shot",
+            "Models/Exports/Finder.scrunnyrec/screen.mp4": "finder clip",
+            "Pictures/Exports/Backup/Copy.scrunny/original.png": "backup",
+            "Models/Exports/Acme/.scrunny-folder": "acme",
+            "Models/Exports/Acme/Ad.scrunnyrec/screen.mp4": "ad",
+            "Exports/Acme/ad.mp4": "ad export",
+            "Exports/Sent.scrunny": "sent copy",
+            "Exports/Plain/notes.txt": "plain",
+            "Exports/Clip 2.mp4": "clip export",
+            "Exports/Clip 2.gif": "clip gif",
+            "Exports/Gravação 2026-12-20 10.11.12.mp4": "dated export",
+            "Exports/Project.scrunny": "project copy",
             "Holiday.mp4": "holiday",
             "readme.txt": "readme"
         ]
-        let migration = ProjectsMigration(source: nil, destination: library, exports: models, customExports: custom)
+        let migration = ProjectsMigration(source: nil, destination: library, exports: exports, customExports: custom)
         try expect(!migration.isOrganized(), "pending layout")
         for _ in 0..<3 {
             try expect(migration.organize(), "finished exports")
@@ -227,8 +261,8 @@ struct ProjectsMigrationCheck {
             try verify([
                 "Pictures/Mail/.scrunny-folder": "mail",
                 "Pictures/Mail/Inbox.scrunny/original.png": "inbox",
-                "Videos/Mail/.scrunny-folder": "mail",
-                "Videos/Mail/Reply.scrunnyrec/screen.mp4": "reply",
+                "Models/Mail/.scrunny-folder": "mail",
+                "Models/Mail/Reply.scrunnyrec/screen.mp4": "reply",
                 ".scrunny/settings.json": "settings"
             ], at: library)
         }
@@ -249,10 +283,10 @@ struct ProjectsMigrationCheck {
             try verify([
                 "Pictures/Pictures/.scrunny-folder": "manual",
                 "Pictures/Pictures/Shot.scrunny/original.png": "shot",
-                "Videos/Pictures/.scrunny-folder": "manual",
-                "Videos/Pictures/Web/Clip.scrunnyrec/screen.mp4": "clip",
-                "Videos/Videos/.scrunny-folder": "interrupted",
-                "Videos/Videos/Take.scrunnyrec/screen.mp4": "take"
+                "Models/Pictures/.scrunny-folder": "manual",
+                "Models/Pictures/Web/Clip.scrunnyrec/screen.mp4": "clip",
+                "Models/Videos/.scrunny-folder": "interrupted",
+                "Models/Videos/Take.scrunnyrec/screen.mp4": "take"
             ], at: library)
             try expect(migration.isOrganized(), "finished reserved names")
         }

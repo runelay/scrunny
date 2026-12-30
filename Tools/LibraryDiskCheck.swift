@@ -51,7 +51,7 @@ struct LibraryDiskCheck {
         let root = work.appendingPathComponent("Library", isDirectory: true)
         let disk = LibraryDisk(root: root)
         let pictures = root.appendingPathComponent(ProjectLayout.pictures, isDirectory: true)
-        let videos = root.appendingPathComponent(ProjectLayout.videos, isDirectory: true)
+        let videos = root.appendingPathComponent(ProjectLayout.models, isDirectory: true)
         func exists(_ base: URL, _ path: String) -> Bool { files.fileExists(atPath: base.appendingPathComponent(path).path) }
         func store(video: Bool) throws -> URL {
             let source = CaptureSource(appBundleID: "test.app", appName: "Demo")
@@ -86,7 +86,7 @@ struct LibraryDiskCheck {
         let filedClip = second.moved[0].destination.lastPathComponent
         let filedImage = first.moved[0].destination.lastPathComponent
         func accepts(_ id: String) -> Bool { disk.isOwnedCapture(disk.capture(withID: id)) }
-        let clipID = "\(ProjectLayout.videos)/Work/\(filedClip)"
+        let clipID = "\(ProjectLayout.models)/Work/\(filedClip)"
         let imageID = "\(ProjectLayout.pictures)/Work/\(filedImage)"
         for id in [clipID, imageID, "\(clipID)/screen.mp4", "\(imageID)/original.png"] {
             try expect(accepts(id) && accepts(root.appendingPathComponent(id).path), "current id \(id)")

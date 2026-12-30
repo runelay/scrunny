@@ -23,7 +23,7 @@ private func otherInstanceIsRunning() -> Bool {
         .contains { $0.processIdentifier != getpid() && !$0.isTerminated }
 }
 
-private let layoutKey = "organizedScrunnyProjects"
+private let layoutKey = "organizedScrunnyModels"
 
 @MainActor
 private func organizeLibrary(at root: URL) throws {
