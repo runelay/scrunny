@@ -578,7 +578,21 @@ final class Library: ObservableObject {
 
     func openProjects(_ files: [URL]) {
         guard License.shared.requirePro() else { return }
-        importMedia(files.map { ($0, $0.deletingPathExtension().lastPathComponent) }, to: nil, opening: true)
+        var imports: [URL] = []
+        for file in files {
+            guard LibraryDisk.isVideo(file) else {
+                imports.append(file)
+                continue
+            }
+            let capture = file.standardizedFileURL
+            guard disk.isOwnedCapture(capture) else {
+                showToast(L10n.tr("library.toast.recording_unavailable"))
+                continue
+            }
+            RecordingEditorWindow.show(capture: capture)
+        }
+        guard !imports.isEmpty else { return }
+        importMedia(imports.map { ($0, $0.deletingPathExtension().lastPathComponent) }, to: nil, opening: true)
     }
 
     func importMedia(from pasteboard: NSPasteboard, to target: LibrarySection? = nil) {

@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             await SetupHealth.shared.refresh()
             if let failing = SetupHealth.shared.failingStep {
                 showSetup(at: failing, isRepair: true)
-            } else if !isLoginLaunch {
+            } else if !isLoginLaunch && libraryWindow == nil {
                 showLibrary()
                 CrashReporter.offer()
             }
@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        openProjects(urls.filter { $0.isFileURL && ProjectFile.isProject($0) })
+        openProjects(urls.filter { $0.isFileURL && (LibraryDisk.isVideo($0) || ProjectFile.isProject($0)) })
         urls.filter { !$0.isFileURL }.forEach {
             License.shared.handle($0)
             if Cloud.isAvailable {
