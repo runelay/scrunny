@@ -261,6 +261,7 @@ struct Relocation {
     let origin: URL
     let destination: URL
     var previouslyPlacedByUser: Bool?
+    var exportIdentity: String?
 }
 
 enum LibraryError: Error {

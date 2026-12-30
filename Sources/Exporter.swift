@@ -117,6 +117,7 @@ enum Exporter {
         let destination = LibraryDisk.uniqueURL(in: folder, base: name, ext: file.pathExtension)
         do {
             try FileManager.default.copyItem(at: file, to: destination)
+            ExportLibrary.register(destination)
             return destination
         } catch {
             return nil

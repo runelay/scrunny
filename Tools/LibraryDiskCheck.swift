@@ -42,6 +42,49 @@ struct LibraryDiskCheck {
         try expect(Exporter.copyToRecordings(clip, name: "Clip").map { real($0.deletingLastPathComponent()) } == real(chosen), "export to chosen folder")
         prefer(home.appendingPathComponent("Missing", isDirectory: true))
         try expect(Exporter.copyToRecordings(clip, name: "Clip").map { real($0.deletingLastPathComponent()) } == real(videos), "export fallback")
+        let project = home.appendingPathComponent("Scrunny Projects/Models/Take.scrunnyrec", isDirectory: true)
+        try files.createDirectory(at: project, withIntermediateDirectories: true)
+        let internalVideo = project.appendingPathComponent("export.mp4")
+        let other = chosen.appendingPathComponent("Personal.mp4")
+        let gif = videos.appendingPathComponent("Preview.GIF")
+        let external = chosen.appendingPathComponent("Clip.mp4")
+        let saved = videos.appendingPathComponent("Clip.mp4")
+        for url in [internalVideo, other, gif, videos.appendingPathComponent("Take.scrunny")] {
+            try Data("sample".utf8).write(to: url)
+        }
+        try files.createSymbolicLink(at: videos.appendingPathComponent("Linked.mp4"), withDestinationURL: internalVideo)
+        ExportLibrary.register(internalVideo)
+        let exports = try ExportLibrary.scan()
+        try expect(Set(exports.map { real($0.url) }) == Set([gif, saved, external].map(real)), "export scope")
+        let gifs = try ExportLibrary.scan(type: "gif")
+        let movies = try ExportLibrary.scan(type: "mp4", sort: .oldest)
+        let largest = try ExportLibrary.scan(sort: .largest)
+        try expect(gifs.count == 1 && real(gifs[0].url) == real(gif), "GIF filter")
+        try expect(movies.count == 2 && movies[0].modified <= movies[1].modified, "MP4 oldest")
+        try expect(largest.first?.url == gifs.first?.url, "largest export")
+        try expect(ExportLibrary.cleanupTargets(gifs, before: .distantPast).isEmpty, "cleanup cutoff")
+        try expect(ExportLibrary.cleanupTargets(gifs, before: nil) == gifs, "cleanup only shown exports")
+        let matches = try ExportLibrary.scan(query: "pre gif")
+        try expect(matches.count == 1 && real(matches[0].url) == real(gif), "export filename search")
+        guard let unrelated = ExportedFile(other) else { throw Mismatch(label: "missing fixture") }
+        try expect(!ExportLibrary.contains(unrelated), "untracked custom file excluded")
+        guard let item = exports.first(where: { real($0.url) == real(external) }),
+              let stale = exports.first(where: { real($0.url) == real(saved) }) else {
+            throw Mismatch(label: "missing export")
+        }
+        let disk = LibraryDisk.standard
+        try Data("replacement".utf8).write(to: saved, options: .atomic)
+        try expect((try? disk.trashExport(stale)) == nil && files.fileExists(atPath: saved.path), "replaced export")
+        let removed = try disk.trashExport(item)
+        try expect(!files.fileExists(atPath: external.path) && files.fileExists(atPath: internalVideo.path), "trash export only")
+        try Data("new export".utf8).write(to: external)
+        let restored = try disk.restore(removed)
+        let restoredBytes = try Data(contentsOf: restored.destination)
+        let newBytes = try Data(contentsOf: external)
+        try expect(restoredBytes == Data("video".utf8) && newBytes == Data("new export".utf8), "undo avoids overwrite")
+        let updated = try ExportLibrary.scan()
+        try expect(updated.contains { real($0.url) == real(restored.destination) }, "restored export listed")
+        try expect(!updated.contains { real($0.url) == real(external) }, "unrelated replacement excluded")
     }
 
     private static func check() throws {

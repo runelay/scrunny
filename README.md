@@ -289,6 +289,8 @@ The framed image is rendered when you copy, save or drag. If `.meta.json` is mis
 
 In the video editor, **Save project** (⌘S) saves edits immediately to the library. Autosave stays on. Reopen the recording in the library to continue editing.
 
+Open **Exports** in the library to search by filename, preview a video or GIF in Quick Look, reveal it in Finder, or move it to the Trash. **Undo** restores the export. Your editable project stays in Models. The list includes MP4s and GIFs directly in Videos and new exports Scrunny saves elsewhere.
+
 **Settings → Recording → Export folder** sets the default destination for exported videos, GIFs and project copies. It starts as `~/Scrunny Projects/Videos`. Changing it leaves your library in place.
 
 **Export a copy of the project…** creates a single editable `.scrunny` file. Screenshots use the same extension for a package. The exported project includes the original recording, even the parts you cut, covered or blurred. To share only the edited result, export an MP4 or GIF and review it first.

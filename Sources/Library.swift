@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum LibrarySection: Hashable {
-    case all, today, unfiled
+    case all, today, unfiled, exports
     case folder(String)
 }
 
@@ -268,7 +268,7 @@ final class Library: ObservableObject {
         switch section {
         case .all: cards = subfolders(of: nil)
         case .folder(let path): cards = subfolders(of: path)
-        case .today, .unfiled: cards = []
+        case .today, .unfiled, .exports: cards = []
         }
         let latest = { (folder: FolderInfo) in self.folderLatest[folder.path]?.first?.createdAt ?? .distantPast }
         return cards.sorted { latest($0) > latest($1) }
@@ -279,6 +279,7 @@ final class Library: ObservableObject {
     var sectionTitle: String {
         switch section {
         case .all: return L10n.tr("library.section.all")
+        case .exports: return L10n.tr("library.section.exports")
         case .today: return L10n.tr("library.section.today")
         case .unfiled: return L10n.tr("library.section.unfiled")
         case .folder(let name): return (name as NSString).lastPathComponent
@@ -463,6 +464,11 @@ final class Library: ObservableObject {
     }
 
     private func search(_ needle: String, refreshing: Bool) {
+        guard section != .exports else {
+            isSearching = false
+            setVisible([])
+            return
+        }
         let flag = CancelFlag()
         searchFlag = flag
         if !refreshing, !isSearching { isSearching = true }
@@ -498,6 +504,7 @@ final class Library: ObservableObject {
         var result = items.filter { item in
             switch section {
             case .all: return true
+            case .exports: return false
             case .today: return item.createdAt >= startOfDay
             case .unfiled: return item.folder == nil
             case .folder(let name): return item.folder == name || item.folder?.hasPrefix(name + "/") == true
@@ -528,6 +535,7 @@ final class Library: ObservableObject {
     func items(in section: LibrarySection) -> [CaptureItem] {
         switch section {
         case .all: return items
+        case .exports: return []
         case .today: return items.filter { Calendar.current.isDateInToday($0.createdAt) }
         case .unfiled: return items.filter { $0.folder == nil }
         case .folder(let name): return itemsUnder(folder: name)
@@ -771,7 +779,7 @@ final class Library: ObservableObject {
         switch section {
         case .unfiled: move(moving, to: nil)
         case .folder(let name): move(moving, to: name)
-        case .all, .today: break
+        case .all, .today, .exports: break
         }
     }
 
@@ -786,6 +794,17 @@ final class Library: ObservableObject {
     func requestCleanup(olderThanDays days: Int) {
         let limit = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? .distantPast
         requestTrash(items.filter { $0.createdAt < limit }, title: L10n.tr("library.cleanup.older_than_title", days))
+    }
+
+    func trashExports(_ files: [ExportedFile]) {
+        let disk = disk
+        perform({ files.compactMap { try? disk.trashExport($0) } }, then: { [weak self] moves in
+            let failed = files.count - moves.count
+            let message = moves.isEmpty ? L10n.tr("exports.trash_failed") :
+                moves.count == 1 ? L10n.tr("exports.trashed") : L10n.tr("exports.trashed_many", moves.count)
+            let suffix = failed > 0 && !moves.isEmpty ? L10n.tr("library.toast.trash_failed_suffix", failed) : ""
+            self?.showToast(message + suffix, undo: moves)
+        })
     }
 
     func trash(_ targets: [CaptureItem]) {

@@ -165,6 +165,8 @@ A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.
 
 No editor de vídeo, **Salvar projeto** (⌘S) grava as edições imediatamente na biblioteca. O salvamento automático continua ativo. Para retomar a edição, abra a gravação na biblioteca.
 
+Abra **Exportados** na biblioteca para buscar pelo nome, reproduzir um vídeo ou GIF na Visualização Rápida, mostrar o arquivo no Finder ou enviá-lo para o Lixo. **Desfazer** recupera a exportação. O projeto editável continua em Models. A lista inclui os MP4 e GIFs salvos diretamente em Videos e as novas exportações que o Scrunny salvar em outras pastas.
+
 Em **Ajustes → Gravação → Pasta de exportação**, você escolhe o destino padrão dos vídeos e GIFs exportados e das cópias de projetos. O padrão é `~/Scrunny Projects/Videos`. Mudar esse destino mantém a biblioteca no mesmo lugar.
 
 **Exportar uma cópia do projeto…** gera um arquivo editável `.scrunny`. Nos prints, a mesma extensão identifica um pacote. A cópia do projeto inclui a gravação original, até o que você cortou, cobriu ou desfocou. Para compartilhar só o resultado editado, exporte em MP4 ou GIF e revise o vídeo antes de enviar.
