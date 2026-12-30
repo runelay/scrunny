@@ -193,6 +193,7 @@
 "library.toast.organized" = "%@ organized";
 "library.toast.importing" = "Importing… %d%%";
 "library.toast.imported" = "%@ added to the library";
+"library.toast.recording_unavailable" = "Check that the project is in Scrunny Projects/Videos and contains screen.mp4.";
 "library.toast.import_failed" = "Couldn't import";
 "library.toast.import_failed_suffix" = ", %ld couldn't be imported";
 "library.sidebar.stats" = "%1$@ · %2$@";
