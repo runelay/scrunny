@@ -237,7 +237,7 @@ struct Sidebar: View {
         .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
     }
 
-    private func navLabel(_ title: String, symbol: String, badge: Int) -> some View {
+    private func navLabel(_ title: String, symbol: String, badge: Int, highlighted: Bool = false) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 12.5, weight: .regular))
@@ -245,13 +245,18 @@ struct Sidebar: View {
             Text(title).lineLimit(1)
             Spacer(minLength: 4)
             if badge > 0 {
-                Text("\(badge)")
+                let count = Text("\(badge)")
                     .font(.system(size: 9.5, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.badgeText)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 18, minHeight: 15)
-                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.badgeFill))
+                if highlighted {
+                    count
+                        .foregroundStyle(Theme.badgeText)
+                        .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.badgeFill))
+                } else {
+                    count
+                }
             }
         }
         .font(.system(size: 12.5, weight: .regular))
@@ -262,7 +267,7 @@ struct Sidebar: View {
         rowButton(isActive: library.section == section, isTarget: library.dropTarget == section, height: 32) {
             library.section = section
         } label: {
-            navLabel(title, symbol: symbol, badge: badge)
+            navLabel(title, symbol: symbol, badge: badge, highlighted: section == .unfiled)
         }
         .background(frameReader(section, droppable: droppable))
     }
