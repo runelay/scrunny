@@ -263,7 +263,7 @@ Sorting uses the app under the pointer when the selection ends. For browsers, th
 
 ## 📁 Where captures live
 
-Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and editable recordings in `~/Scrunny Projects/Videos`. Exported MP4s, GIFs and `.scrunny` project copies go to `~/Scrunny Projects/Videos`. The first time you open Scrunny after updating, it moves your existing library, including one in `~/Pictures/Scrunny`, into these folders.
+Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and editable recordings in `~/Scrunny Projects/Models`. Exported MP4s, GIFs and `.scrunny` project copies go to `~/Scrunny Projects/Videos`. The first time you open Scrunny after updating, it moves your existing library, including one in `~/Pictures/Scrunny`, into these folders.
 
 ```
 ~/Scrunny Projects/
@@ -275,10 +275,11 @@ Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and edi
     Safari/                              a folder (up to 2 levels)
       .scrunny-folder                    folder color and app
       Screenshot ….scrunny/
-  Videos/                                editable recordings, with the same folders (up to 2 levels)
+  Models/                                editable recordings, with the same folders (up to 2 levels)
     Walkthrough.scrunnyrec/              editable recording package
       screen.mp4                         original recording
       project.json                       edits, when present
+  Videos/                                exports
     Walkthrough.mp4                      exported video or GIF
     Walkthrough.scrunny                  project copy
   .scrunny/                              settings.json, backgrounds/, incoming/

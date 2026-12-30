@@ -2,6 +2,7 @@ import Foundation
 
 enum ProjectLayout {
     static let pictures = "Pictures"
+    static let models = "Models"
     static let videos = "Videos"
 }
 
@@ -58,18 +59,18 @@ struct ProjectsMigration {
 
     func isOrganized() throws -> Bool {
         guard try library(at: destination) != nil else { throw failure(ENOENT, destination) }
-        for kind in Self.kinds {
+        for kind in Self.roots {
             guard try directory(at: layout(kind)) != nil else { continue }
             if try hasMarker(layout(kind)) { return false }
             guard try kinds(inside: scan(layout(kind), depth: 0), home: kind).subtracting([kind]).isEmpty else { return false }
         }
-        for kind in Self.kinds where try status(staging(kind)) != nil { return false }
+        for kind in Self.roots where try status(staging(kind)) != nil { return false }
         return try kinds(inside: scan(destination, depth: 0), home: nil).isEmpty
     }
 
     func prepareRoots() throws {
         guard try library(at: destination) != nil else { throw failure(ENOENT, destination) }
-        for kind in Self.kinds where try directory(at: layout(kind)) == nil {
+        for kind in Self.roots where try directory(at: layout(kind)) == nil {
             try FileManager.default.createDirectory(at: layout(kind), withIntermediateDirectories: false)
         }
     }
@@ -77,13 +78,14 @@ struct ProjectsMigration {
     @discardableResult
     func organize() throws -> Bool {
         guard try library(at: destination) != nil else { throw failure(ENOENT, destination) }
-        for kind in Self.kinds { _ = try directory(at: layout(kind)) }
+        for kind in Self.roots { _ = try directory(at: layout(kind)) }
         let preserved = Set([exports, customExports].compactMap { $0.flatMap(identity) })
         var changes = Changes()
         do {
             try prepareLayout(&changes)
+            try relocateVideoExports(&changes)
             let targets = Dictionary(uniqueKeysWithValues: Self.kinds.map { ($0, layout($0)) })
-            for home in [nil] + Self.kinds.map(Optional.some) {
+            for home in [nil] + Self.roots.map(Optional.some) {
                 let folder = try scan(home.map(layout) ?? destination, depth: 0)
                 try distribute(folder, home: home, targets: targets, changes: &changes)
             }
@@ -102,7 +104,8 @@ struct ProjectsMigration {
         return moveExports()
     }
 
-    private static let kinds = [ProjectLayout.pictures, ProjectLayout.videos]
+    private static let kinds = [ProjectLayout.pictures, ProjectLayout.models]
+    private static let roots = kinds + [ProjectLayout.videos]
     private static let markers = [".scrunny-folder", ".moldura-folder"]
     private static let recordingName = #"^(Recording|Gravação) \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}( \d+)?$"#
 
@@ -143,7 +146,7 @@ struct ProjectsMigration {
     private func kind(ofCapture name: String) -> String? {
         switch (name as NSString).pathExtension {
         case "scrunny", "moldura": return ProjectLayout.pictures
-        case "scrunnyrec": return ProjectLayout.videos
+        case "scrunnyrec": return ProjectLayout.models
         default: return nil
         }
     }
@@ -151,7 +154,7 @@ struct ProjectsMigration {
     private func scan(_ url: URL, depth: Int) throws -> Folder {
         var folder = Folder(url: url)
         let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
-        let reserved = depth == 0 && identity(url) == identity(destination) ? Self.kinds.compactMap { identity(layout($0)) } : []
+        let reserved = depth == 0 && identity(url) == identity(destination) ? Self.roots.compactMap { identity(layout($0)) } : []
         for name in names.sorted() {
             let item = url.appendingPathComponent(name)
             if Self.markers.contains(name) {
@@ -175,11 +178,12 @@ struct ProjectsMigration {
     private func kinds(of folder: Folder, home: String?) -> Set<String> {
         let inside = kinds(inside: folder, home: home)
         guard inside.isEmpty else { return inside }
-        return folder.markers.isEmpty ? [] : [home ?? ProjectLayout.pictures]
+        if folder.markers.isEmpty { return [] }
+        return [home == ProjectLayout.videos ? ProjectLayout.models : home ?? ProjectLayout.pictures]
     }
 
     private func prepareLayout(_ changes: inout Changes) throws {
-        for kind in Self.kinds {
+        for kind in Self.roots {
             let root = layout(kind)
             let staged = staging(kind)
             if try directory(at: staged) == nil, try hasMarker(root) {
@@ -268,6 +272,18 @@ struct ProjectsMigration {
         rmdir(folder.path)
     }
 
+    private func relocateVideoExports(_ changes: inout Changes) throws {
+        let models = layout(ProjectLayout.models)
+        let videos = layout(ProjectLayout.videos)
+        if let customExports, identity(customExports) == identity(models) { return }
+        for name in try FileManager.default.contentsOfDirectory(atPath: models.path).sorted() {
+            let file = models.appendingPathComponent(name)
+            guard !name.hasPrefix("."), ["mp4", "gif"].contains(file.pathExtension.lowercased()),
+                  try isType(S_IFREG, file) else { continue }
+            try move(file, to: vacant(name, in: videos), changes: &changes)
+        }
+    }
+
     private func moveExports() -> Bool {
         guard let exports, identity(exports) != identity(destination) else { return true }
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: destination.path) else { return false }
@@ -292,7 +308,7 @@ struct ProjectsMigration {
     }
 
     private func recordingNames(in folder: Folder) -> [String] {
-        folder.captures.filter { $0.kind == ProjectLayout.videos }.map { $0.url.deletingPathExtension().lastPathComponent }
+        folder.captures.filter { $0.kind == ProjectLayout.models }.map { $0.url.deletingPathExtension().lastPathComponent }
             + folder.children.flatMap(recordingNames)
     }
 
