@@ -121,6 +121,7 @@ struct Sidebar: View {
 
             nav(.all, title: L10n.tr("library.section.all"), symbol: "house")
             nav(.today, title: L10n.tr("library.section.today"), symbol: "clock", badge: library.todayCount)
+            nav(.exports, title: L10n.tr("library.section.exports"), symbol: "square.and.arrow.up")
             nav(.unfiled, title: L10n.tr("library.section.unfiled"), symbol: "tray", badge: library.unfiledCount, droppable: true)
             rowButton(isActive: false, isTarget: false, height: 32) {
                 SettingsWindowController.shared.show(library: library)
@@ -184,6 +185,10 @@ struct Sidebar: View {
         .onPreferenceChange(SidebarFramesKey.self, perform: onFrames)
     }
 
+    private var searchHelp: String {
+        L10n.tr(library.section == .exports ? "exports.search" : "library.search.help")
+    }
+
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
@@ -191,13 +196,13 @@ struct Sidebar: View {
                 .foregroundStyle(searchFocused ? Theme.emphasis : Theme.secondaryText)
                 .frame(width: 14)
                 .accessibilityHidden(true)
-            TextField(L10n.tr("library.search"), text: $library.query)
+            TextField(L10n.tr(library.section == .exports ? "exports.search" : "library.search"), text: $library.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.primaryText)
                 .focused($searchFocused)
-                .accessibilityLabel(L10n.tr("library.search.help"))
-                .help(L10n.tr("library.search.help"))
+                .accessibilityLabel(searchHelp)
+                .help(searchHelp)
             Group {
                 if library.query.isEmpty {
                     Text("⌘K")
@@ -232,7 +237,7 @@ struct Sidebar: View {
         .onChange(of: library.searchFocusRequests) { _ in searchFocused = true }
     }
 
-    private func navLabel(_ title: String, symbol: String, badge: Int) -> some View {
+    private func navLabel(_ title: String, symbol: String, badge: Int, highlighted: Bool = false) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 12.5, weight: .regular))
@@ -240,13 +245,18 @@ struct Sidebar: View {
             Text(title).lineLimit(1)
             Spacer(minLength: 4)
             if badge > 0 {
-                Text("\(badge)")
+                let count = Text("\(badge)")
                     .font(.system(size: 9.5, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.badgeText)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 18, minHeight: 15)
-                    .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.badgeFill))
+                if highlighted {
+                    count
+                        .foregroundStyle(Theme.badgeText)
+                        .background(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.badgeFill))
+                } else {
+                    count
+                }
             }
         }
         .font(.system(size: 12.5, weight: .regular))
@@ -257,7 +267,7 @@ struct Sidebar: View {
         rowButton(isActive: library.section == section, isTarget: library.dropTarget == section, height: 32) {
             library.section = section
         } label: {
-            navLabel(title, symbol: symbol, badge: badge)
+            navLabel(title, symbol: symbol, badge: badge, highlighted: section == .unfiled)
         }
         .background(frameReader(section, droppable: droppable))
     }
@@ -341,6 +351,10 @@ struct LibraryHeader: View {
     @ObservedObject var library: Library
     @ObservedObject var hotKey = HotKeyCenter.shared
 
+    var exportType: Binding<String>?
+    var cleanupExports: ((Int?) -> Void)?
+    var hasExports = false
+
     @MainActor
     static func height(for library: Library) -> CGFloat {
         var height = printsHeight
@@ -370,16 +384,28 @@ struct LibraryHeader: View {
                 .padding(.bottom, 16)
             }
             HStack(spacing: 8) {
-                title(L10n.tr("library.prints"))
+                title(L10n.tr(exportType == nil ? "library.prints" : "library.section.exports"))
                 Spacer(minLength: 8)
-                pillMenu(L10n.tr("library.filter"), symbol: "line.3.horizontal.decrease") {
-                    Picker(L10n.tr("library.filter"), selection: $library.filter) {
-                        ForEach(MediaFilter.allCases) { filter in
-                            Label(filter.title, systemImage: filter.symbol).tag(filter)
+                if let exportType {
+                    pillMenu(exportType.wrappedValue.isEmpty ? L10n.tr("library.filter") : exportType.wrappedValue.uppercased(), symbol: "line.3.horizontal.decrease") {
+                        Picker(L10n.tr("library.filter"), selection: exportType) {
+                            Text(L10n.tr("library.filter.all")).tag("")
+                            Text("MP4").tag("mp4")
+                            Text("GIF").tag("gif")
                         }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
+                } else {
+                    pillMenu(L10n.tr("library.filter"), symbol: "line.3.horizontal.decrease") {
+                        Picker(L10n.tr("library.filter"), selection: $library.filter) {
+                            ForEach(MediaFilter.allCases) { filter in
+                                Label(filter.title, systemImage: filter.symbol).tag(filter)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    }
                 }
                 pillMenu(library.sort.title, symbol: "arrow.up.arrow.down") {
                     ForEach(SortOrder.allCases) { order in
@@ -387,16 +413,24 @@ struct LibraryHeader: View {
                     }
                 }
                 pillMenu(L10n.tr("library.cleanup"), symbol: "sparkles") {
-                    Button(L10n.tr("library.cleanup.older_than", 7)) { library.requestCleanup(olderThanDays: 7) }
-                    Button(L10n.tr("library.cleanup.older_than", 30)) { library.requestCleanup(olderThanDays: 30) }
-                    Divider()
-                    Button(L10n.tr("library.cleanup.this_folder")) {
-                        library.requestTrash(library.items(in: library.section), title: L10n.tr("library.cleanup.this_folder_title", library.sectionTitle))
+                    if let cleanupExports {
+                        Button(L10n.tr("library.cleanup.older_than", 7)) { cleanupExports(7) }
+                        Button(L10n.tr("library.cleanup.older_than", 30)) { cleanupExports(30) }
+                        Divider()
+                        Button(L10n.tr("exports.cleanup")) { cleanupExports(nil) }
+                    } else {
+                        Button(L10n.tr("library.cleanup.older_than", 7)) { library.requestCleanup(olderThanDays: 7) }
+                        Button(L10n.tr("library.cleanup.older_than", 30)) { library.requestCleanup(olderThanDays: 30) }
+                        Divider()
+                        Button(L10n.tr("library.cleanup.this_folder")) {
+                            library.requestTrash(library.items(in: library.section), title: L10n.tr("library.cleanup.this_folder_title", library.sectionTitle))
+                        }
+                        .disabled(library.section == .all || library.section == .today)
+                        Button(L10n.tr("library.cleanup.everything")) { library.requestTrash(library.items, title: L10n.tr("library.cleanup.everything_title")) }
                     }
-                    .disabled(library.section == .all || library.section == .today)
-                    Button(L10n.tr("library.cleanup.everything")) { library.requestTrash(library.items, title: L10n.tr("library.cleanup.everything_title")) }
                 }
-                if library.unfiledCount > 0 {
+                .disabled(exportType != nil && !hasExports)
+                if exportType == nil && library.unfiledCount > 0 {
                     Button(L10n.tr("library.organize_now")) { library.requestOrganize() }
                         .buttonStyle(PillButtonStyle(height: 28, fontSize: 12))
                 }
@@ -409,7 +443,9 @@ struct LibraryHeader: View {
             }
             .padding(.trailing, 19)
             .frame(height: Self.printsHeight)
-            if library.visible.isEmpty {
+            if exportType != nil {
+                if hasExports && library.showsList { tableHeader }
+            } else if library.visible.isEmpty {
                 if library.hasLoaded {
                     emptyState.frame(height: Self.emptyHeight)
                 }
@@ -449,7 +485,7 @@ struct LibraryHeader: View {
                 UnevenTopShape(radius: 12).fill(Theme.table)
                 Rectangle().fill(Theme.hairline).frame(height: 1).frame(maxHeight: .infinity, alignment: .bottom)
                 Text(L10n.tr("library.column.name")).offset(x: columns.name)
-                Text(L10n.tr("library.column.app")).offset(x: columns.app)
+                Text(L10n.tr(exportType == nil ? "library.column.app" : "library.filter")).offset(x: columns.app)
                 Text(L10n.tr("library.column.size")).offset(x: columns.size)
                 Text(L10n.tr("library.column.date")).offset(x: columns.date)
             }
@@ -615,7 +651,11 @@ struct LibraryView: View {
                     notice(failing).padding(.top, 10)
                 }
                 ZStack(alignment: .bottom) {
-                    LibraryGrid(library: library, onCreated: onGridCreated)
+                    if library.section == .exports {
+                        ExportLibraryView(library: library)
+                    } else {
+                        LibraryGrid(library: library, onCreated: onGridCreated)
+                    }
                     VStack(spacing: 8) {
                         if let job = library.job {
                             jobView(job)
@@ -672,9 +712,23 @@ struct LibraryView: View {
                 }
             }
             Spacer(minLength: 0)
+            if library.section == .exports {
+                Button { NotificationCenter.default.post(name: ExportLibrary.changed, object: nil) } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(GhostIconButtonStyle(size: 28))
+                .help(L10n.tr("exports.refresh"))
+                .accessibilityLabel(L10n.tr("exports.refresh"))
+                Button { NSWorkspace.shared.open(Exporter.recordingsFolder) } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(GhostIconButtonStyle(size: 28))
+                .help(L10n.tr("exports.folder"))
+                .accessibilityLabel(L10n.tr("exports.folder"))
+            }
             LibrarySearchStatus(
-                pending: library.pendingSearchCount,
-                unavailable: library.searchUnavailable,
+                pending: library.section == .exports ? 0 : library.pendingSearchCount,
+                unavailable: library.section != .exports && library.searchUnavailable,
                 searching: library.isSearching && !library.visible.isEmpty
             )
             .layoutPriority(1)

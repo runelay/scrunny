@@ -772,6 +772,14 @@ struct LibraryDisk {
         try writeMetadata(metadata, at: capture)
     }
 
+    func trashExport(_ file: ExportedFile) throws -> Relocation {
+        guard ExportLibrary.contains(file) else { throw LibraryError.notOwned }
+        var move = try trash(file.url)
+        move.exportIdentity = file.identity
+        ExportLibrary.forget(file)
+        return move
+    }
+
     func trashCapture(_ capture: URL) throws -> Relocation {
         guard isOwnedCapture(capture) else { throw LibraryError.notOwned }
         let relocation = try trash(capture)
@@ -828,6 +836,16 @@ struct LibraryDisk {
     }
 
     func restore(_ relocation: Relocation) throws -> Relocation {
+        if let identity = relocation.exportIdentity {
+            let origin = relocation.origin
+            let parent = origin.deletingLastPathComponent()
+            guard ExportedFile(relocation.destination)?.identity == identity,
+                  parent.resolvingSymlinksInPath().path == parent.path else { throw LibraryError.notOwned }
+            let target = Self.uniqueURL(in: parent, base: origin.deletingPathExtension().lastPathComponent, ext: origin.pathExtension)
+            try files.moveItem(at: relocation.destination, to: target)
+            ExportLibrary.register(target)
+            return Relocation(origin: relocation.destination, destination: target)
+        }
         guard let location = location(of: relocation.origin.deletingLastPathComponent()) else { throw LibraryError.notOwned }
         let parent = try ensureDirectory(location.components, in: location.base)
         var target = parent.appendingPathComponent(relocation.origin.lastPathComponent, isDirectory: true)

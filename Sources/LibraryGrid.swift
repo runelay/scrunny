@@ -233,6 +233,12 @@ final class GridScrollView: NSScrollView {
         updateItemSize()
     }
 
+    static func cardSize(available: CGFloat, spacing: CGFloat) -> NSSize {
+        let columns = max(1, floor((available + spacing) / (200 + spacing)))
+        let width = floor((available - spacing * (columns - 1)) / columns)
+        return NSSize(width: width, height: floor(width * 0.66) + 44)
+    }
+
     private func updateItemSize() {
         guard let layout = (documentView as? NSCollectionView)?.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
         let available = contentSize.width - layout.sectionInset.left - layout.sectionInset.right
@@ -247,9 +253,7 @@ final class GridScrollView: NSScrollView {
         }
         layout.minimumLineSpacing = 10
         let spacing = layout.minimumInteritemSpacing
-        let columns = max(1, floor((available + spacing) / (200 + spacing)))
-        let width = floor((available - spacing * (columns - 1)) / columns)
-        let size = NSSize(width: width, height: floor(width * 0.66) + 44)
+        let size = Self.cardSize(available: available, spacing: spacing)
         if layout.itemSize != size {
             layout.itemSize = size
         }

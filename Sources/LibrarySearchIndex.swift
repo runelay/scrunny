@@ -178,6 +178,7 @@ final class LibrarySearchIndex {
             parameters.append(.text(prefixes.joined(separator: " AND ")))
         }
         switch section {
+        case .exports: return []
         case .all: break
         case .today:
             clauses.append("created >= ?")
