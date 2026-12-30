@@ -262,6 +262,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return menu
     }
 
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let save = menu.items.first(where: { $0.action == #selector(EditorWindow.moldSave(_:)) }) else { return }
+        save.title = L10n.tr(RecordingEditorWindow.isEditingVideo ? "video.project.save" : "menu.save_to_desktop")
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
         let available = UpdateCenter.shared.available
         updateMenuItem?.title = available.map { L10n.tr("menu.update_to", $0.version) } ?? ""
@@ -300,6 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let fileMenu = NSMenu(title: L10n.tr("menu.file"))
         let libraryItem = NSMenuItem(title: L10n.tr("menu.open_library"), action: #selector(showLibrary), keyEquivalent: "0")
         libraryItem.target = self
+        fileMenu.delegate = self
         fileMenu.addItem(libraryItem)
         let fileRecordItem = NSMenuItem(title: L10n.tr("menu.record"), action: #selector(recordFromMenu), keyEquivalent: "")
         fileRecordItem.target = self

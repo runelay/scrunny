@@ -316,9 +316,11 @@ struct ProjectsMigrationCheck {
             try expect(migration.organize() == isComplete, "export result")
             try verify(entries, at: library)
         }
-        let models = library.appendingPathComponent("Models", isDirectory: true)
-        try ProjectsMigration(source: nil, destination: library, exports: models).organize()
-        try verify(["Models/Project.scrunny": "project copy"], at: library)
+        let videos = library.appendingPathComponent(ProjectLayout.videos, isDirectory: true)
+        let migration = ProjectsMigration(source: nil, destination: library, exports: videos)
+        try migration.organize()
+        try migration.organize()
+        try verify(["Videos/Project.scrunny": "project copy"], at: library)
     }
 
     private static func expect(_ condition: Bool, _ detail: String) throws {

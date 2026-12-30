@@ -662,6 +662,9 @@
 "video.timeline.trim" = "Drag to trim";
 "video.timeline.zoom_empty" = "Double-click to add a zoom";
 "video.timeline.zoom_help" = "Drag to move, drag the edges to resize";
+"video.project.save" = "Save project";
+"video.project.help" = "Save edits to the library (⌘S)";
+"video.project.error" = "Could not save the project. Check that the recording folder is available and that you have enough disk space.";
 "video.export.open" = "Export";
 "video.export.help" = "Export an MP4, GIF or editable project copy (⌘E)";
 "video.export.format" = "Format";

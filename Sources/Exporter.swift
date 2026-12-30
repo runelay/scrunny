@@ -56,7 +56,7 @@ enum Exporter {
     static let recordingsFolderKey = "recordingExportFolder"
 
     static var defaultRecordingsFolder: URL {
-        LibraryDisk.projectsRoot.appendingPathComponent("Models", isDirectory: true)
+        LibraryDisk.projectsRoot.appendingPathComponent(ProjectLayout.videos, isDirectory: true)
     }
 
     static var recordingsFolder: URL {
