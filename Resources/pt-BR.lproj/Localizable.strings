@@ -662,6 +662,9 @@
 "video.timeline.trim" = "Arraste para aparar";
 "video.timeline.zoom_empty" = "Clique duas vezes para adicionar um zoom";
 "video.timeline.zoom_help" = "Arraste para mover, arraste as bordas para redimensionar";
+"video.project.save" = "Salvar projeto";
+"video.project.help" = "Salvar edições na biblioteca (⌘S)";
+"video.project.error" = "Não foi possível salvar o projeto. Verifique se a pasta da gravação está disponível e se há espaço em disco.";
 "video.export.open" = "Exportar";
 "video.export.help" = "Exportar em MP4, GIF ou como cópia editável do projeto (⌘E)";
 "video.export.format" = "Formato";

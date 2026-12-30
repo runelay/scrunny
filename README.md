@@ -263,7 +263,7 @@ Sorting uses the app under the pointer when the selection ends. For browsers, th
 
 ## 📁 Where captures live
 
-Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and editable recordings in `~/Scrunny Projects/Videos`. Exported MP4s, GIFs and `.scrunny` project copies go to `~/Scrunny Projects/Models`. The first time you open Scrunny after updating, it moves your existing library, including one in `~/Pictures/Scrunny`, into these folders.
+Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and editable recordings in `~/Scrunny Projects/Videos`. Exported MP4s, GIFs and `.scrunny` project copies go to `~/Scrunny Projects/Videos`. The first time you open Scrunny after updating, it moves your existing library, including one in `~/Pictures/Scrunny`, into these folders.
 
 ```
 ~/Scrunny Projects/
@@ -279,7 +279,6 @@ Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and edi
     Walkthrough.scrunnyrec/              editable recording package
       screen.mp4                         original recording
       project.json                       edits, when present
-  Models/                                exported files
     Walkthrough.mp4                      exported video or GIF
     Walkthrough.scrunny                  project copy
   .scrunny/                              settings.json, backgrounds/, incoming/
@@ -287,7 +286,9 @@ Scrunny automatically saves screenshots in `~/Scrunny Projects/Pictures` and edi
 
 The framed image is rendered when you copy, save or drag. If `.meta.json` is missing or broken, the capture stays in the library with the default background.
 
-**Settings → Recording → Export folder** sets the default destination for exported videos, GIFs and project copies. It starts as `~/Scrunny Projects/Models`. Changing it leaves your library in place.
+In the video editor, **Save project** (⌘S) saves edits immediately to the library. Autosave stays on. Reopen the recording in the library to continue editing.
+
+**Settings → Recording → Export folder** sets the default destination for exported videos, GIFs and project copies. It starts as `~/Scrunny Projects/Videos`. Changing it leaves your library in place.
 
 **Export a copy of the project…** creates a single editable `.scrunny` file. Screenshots use the same extension for a package. The exported project includes the original recording, even the parts you cut, covered or blurred. To share only the edited result, export an MP4 or GIF and review it first.
 

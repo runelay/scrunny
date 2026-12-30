@@ -27,8 +27,8 @@ struct LibraryDiskCheck {
         guard CommandLine.arguments.count > 1 else { throw Mismatch(label: "missing temporary home") }
         let home = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try expect(real(LibraryDisk.projectsRoot.deletingLastPathComponent()) == real(home), "temporary home")
-        let models = home.appendingPathComponent("Scrunny Projects/Models", isDirectory: true)
-        try expect(real(Exporter.recordingsFolder) == real(models) && files.fileExists(atPath: models.path), "default export folder")
+        let videos = home.appendingPathComponent("Scrunny Projects/Videos", isDirectory: true)
+        try expect(real(Exporter.recordingsFolder) == real(videos) && files.fileExists(atPath: videos.path), "default export folder")
 
         let chosen = home.appendingPathComponent("Chosen", isDirectory: true)
         let clip = home.appendingPathComponent("clip.mp4")
@@ -41,7 +41,7 @@ struct LibraryDiskCheck {
         try expect(real(Exporter.recordingsFolder) == real(chosen), "chosen export folder")
         try expect(Exporter.copyToRecordings(clip, name: "Clip").map { real($0.deletingLastPathComponent()) } == real(chosen), "export to chosen folder")
         prefer(home.appendingPathComponent("Missing", isDirectory: true))
-        try expect(Exporter.copyToRecordings(clip, name: "Clip").map { real($0.deletingLastPathComponent()) } == real(models), "export fallback")
+        try expect(Exporter.copyToRecordings(clip, name: "Clip").map { real($0.deletingLastPathComponent()) } == real(videos), "export fallback")
     }
 
     private static func check() throws {

@@ -74,6 +74,8 @@ final class RecordingController {
 
 @MainActor
 enum RecordingEditorWindow {
+    static let isEditingVideo = false
+
     static func show(capture: URL) {
         NSWorkspace.shared.open(LibraryDisk.shareableVideo(in: capture))
     }

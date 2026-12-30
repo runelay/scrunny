@@ -139,7 +139,7 @@ Cada captura vai para a pasta do app de origem. Nos navegadores, para a subpasta
 
 ## Onde ficam as capturas
 
-O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as gravações editáveis em `~/Scrunny Projects/Videos`. Os MP4, GIFs e cópias de projetos `.scrunny` exportados vão para `~/Scrunny Projects/Models`. Na primeira abertura depois da atualização, o app move a biblioteca que você já tem, inclusive a de `~/Pictures/Scrunny`, para essas pastas.
+O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as gravações editáveis em `~/Scrunny Projects/Videos`. Os MP4, GIFs e cópias de projetos `.scrunny` exportados vão para `~/Scrunny Projects/Videos`. Na primeira abertura depois da atualização, o app move a biblioteca que você já tem, inclusive a de `~/Pictures/Scrunny`, para essas pastas.
 
 ```
 ~/Scrunny Projects/
@@ -155,7 +155,6 @@ O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as 
     Demonstração.scrunnyrec/             pacote da gravação editável
       screen.mp4                         gravação original
       project.json                       edições, quando houver
-  Models/                                arquivos exportados
     Demonstração.mp4                     vídeo ou GIF exportado
     Demonstração.scrunny                 cópia do projeto
   .scrunny/                              settings.json, backgrounds/, incoming/
@@ -163,7 +162,9 @@ O Scrunny salva os prints automaticamente em `~/Scrunny Projects/Pictures` e as 
 
 A imagem emoldurada é gerada na hora de copiar, salvar ou arrastar. Sem `.meta.json`, ou com ele corrompido, a captura continua na biblioteca com o fundo padrão.
 
-Em **Ajustes → Gravação → Pasta de exportação**, você escolhe o destino padrão dos vídeos e GIFs exportados e das cópias de projetos. O padrão é `~/Scrunny Projects/Models`. Mudar esse destino mantém a biblioteca no mesmo lugar.
+No editor de vídeo, **Salvar projeto** (⌘S) grava as edições imediatamente na biblioteca. O salvamento automático continua ativo. Para retomar a edição, abra a gravação na biblioteca.
+
+Em **Ajustes → Gravação → Pasta de exportação**, você escolhe o destino padrão dos vídeos e GIFs exportados e das cópias de projetos. O padrão é `~/Scrunny Projects/Videos`. Mudar esse destino mantém a biblioteca no mesmo lugar.
 
 **Exportar uma cópia do projeto…** gera um arquivo editável `.scrunny`. Nos prints, a mesma extensão identifica um pacote. A cópia do projeto inclui a gravação original, até o que você cortou, cobriu ou desfocou. Para compartilhar só o resultado editado, exporte em MP4 ou GIF e revise o vídeo antes de enviar.
 
